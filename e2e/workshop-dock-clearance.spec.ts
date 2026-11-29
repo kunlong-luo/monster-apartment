@@ -1093,10 +1093,23 @@ test('R10.6 displays independently approved full-body worker art on PC with opt-
 
   await page.route('**/assets/workers/brook.webp',route=>
     route.fulfill({status:404,body:'not approved',contentType:'text/plain'}));
-  await page.goto('/workshop/');
+  // The initial portrait may render before the art index arrives. Require the
+  // full-body request to really fail, then wait for the replacement image
+  // to finish decoding rather than sampling naturalWidth during its mount.
+  const [failedArt]=await Promise.all([
+    page.waitForResponse(response=>
+      response.url().endsWith('/assets/workers/brook.webp')&&response.status()===404,
+      {timeout:45_000}),
+    page.goto('/workshop/')
+  ]);
+  expect(failedArt.status()).toBe(404);
   await expect(page.locator('#root')).toHaveAttribute('data-runtime-ready','true',{timeout:45_000});
   await expect(worker).toHaveAttribute('data-art-tier','portrait',{timeout:15_000});
-  expect(await image.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(image).not.toHaveAttribute('src',/\/assets\/workers\/brook\.webp/);
+  await expect.poll(()=>image.evaluate(el=>{
+    const portrait=el as HTMLImageElement;
+    return portrait.complete?portrait.naturalWidth:0;
+  }),{timeout:15_000}).toBeGreaterThan(0);
   // The review simulation does not edit inventories, art approval or saves.
   expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:workshop-v2-lab')))
     .toBe(saved);
