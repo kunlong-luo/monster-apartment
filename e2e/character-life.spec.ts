@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import type {Page} from '@playwright/test';
-import {WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
+import {WORKSHOP_SAVE_LOCK,parseWorkshopSnapshot} from '../engine/src/workshop-save-transaction';
 import {assignWorker,moveMachine,placeMachine,runShift,newWorkshop} from '../engine/src/workshop-engine';
 import {decideWorker,inspectCharacterRoom,newCharacterLife,visitCharacter} from '../src/core/character-life';
 
@@ -22,6 +22,16 @@ async function releaseLifeTestLock(page:Page){
   await page.evaluate(()=>window.dispatchEvent(new Event('u10-release-life-test-lock')));
 }
 
+// A rendered room or animation is not proof that the asynchronous save has
+// initialized. Capture the real validated primary, never a null baseline.
+async function initializedWorkshopRaw(page:Page){
+  const read=()=>page.evaluate(()=>localStorage.getItem('monster-apartment:workshop-v2-lab'));
+  await expect.poll(async()=>parseWorkshopSnapshot(await read())).not.toBeNull();
+  const raw=await read();
+  if(!raw||!parseWorkshopSnapshot(raw))throw Error('Workshop primary is not valid');
+  return raw;
+}
+
 test('Moonsha private room preserves a meaningful first choice without changing apartment money',async({page})=>{
   await page.goto('/apartment/');
   await page.getByRole('button',{name:'与女主人月纱交流'}).click();
@@ -39,10 +49,10 @@ test('Moonsha private room preserves a meaningful first choice without changing 
   await expect(page.getByTestId('room-resident-present-yuesha')).toHaveCount(1);
   await page.screenshot({path:'test-results/room-yuesha-desktop.png'});
   await expect(page.getByTestId('life-profile-yuesha')).toContainText('谨慎而机敏');
-  const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('monster-apartment:workshop-v2-lab')||'{}').coins);
+  const before=await initializedWorkshopRaw(page);
   await page.getByTestId('yuesha-choice-transparent').click();
   await expect(page.getByTestId('yuesha-dialogue')).toContainText('账本摊开');
-  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('monster-apartment:workshop-v2-lab')||'{}').coins)).toBe(before);
+  expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:workshop-v2-lab'))).toBe(before);
   await expect(page.getByTestId('room-topic-yuesha-contract')).toBeDisabled();
   await expect(page.getByTestId('yuesha-memory-progress')).toContainText('0 / 4');
   await expect(page.getByTestId('yuesha-memory-card-contract')).toBeDisabled();
@@ -182,7 +192,14 @@ test('cinematic conversation auto-advances, can skip, and never rewrites lore de
   await expect(page.getByTestId('room-resident-layer')).toHaveAttribute('data-pose','idle');
   await page.getByTestId('scene-object-tea').click();
   await expect(page.getByTestId('room-resident-layer')).toHaveAttribute('data-pose','warm');
-  const before=await page.evaluate(()=>localStorage.getItem('monster-apartment:character-life:v1'));
+  // Pose changes immediately; the inspection is queued behind the shared lock.
+  // Wait for the actual persisted visit AND observation before replaying it.
+  const readLore=()=>page.evaluate(()=>localStorage.getItem('monster-apartment:character-life:v1'));
+  await expect.poll(async()=>JSON.parse(await readLore()||'{}')).toMatchObject({
+    visited:['yuesha'],observations:{yuesha:['tea']},decisions:{},
+  });
+  const before=await readLore();
+  expect(before).not.toBeNull();
   await page.getByTestId('room-topic-yuesha-tea').click();
   await expect(page.getByTestId('room-dialogue-theater')).toBeVisible();
   await expect(page.getByTestId('room-theater-line')).toContainText('桂皮');
@@ -221,7 +238,8 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     await expect.poll(()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)||'{}').visited,loreKey))
       .toEqual(['yuesha']);
     const before=await page.evaluate(key=>localStorage.getItem(key),loreKey);
-    const worldBefore=await page.evaluate(key=>localStorage.getItem(key),worldKey);
+    const worldBefore=await initializedWorkshopRaw(page);
+    expect(parseWorkshopSnapshot(worldBefore)).toEqual(newWorkshop());
     await page.evaluate(key=>{
       const set=Storage.prototype.setItem;
       Storage.prototype.setItem=function(name,value){

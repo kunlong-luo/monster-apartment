@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 候选（备份、剧情、召唤/奖励/收藏互斥及双端竞争断言；其余经营并发和完整 CI 待验） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 阻塞修复候选（1d441dc Gameplay 3 flaky；已修测试异步基线，待新 SHA 四项复验及余下经营并发） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+2026-12-02 · U10 验收阻塞修复候选：基线 [1d441dc](https://github.com/kunlong-luo/monster-apartment/commit/1d441dcbaad410da615fb0c4bb9669315a99167f) 同 SHA [Quality 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/46807359073/job/143208628087) 63文件/309 Vitest（gacha 18、worker story 5），[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/46807359086)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/46807359071) success；[Gameplay 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/46807359226/job/143208765654) 211 passed/3 skipped/3 flaky，工作流 failure（门禁不允许 flaky）。失败证据：character-life.spec 演出测试基线只有 visited，之后才持久化 tea；1440/390 两项首次选择竞争测试基线 null，后续得到正常新建 V2 主档。定位为断言取样早于异步写入完成，修复既有测试等待真实有效主档、真实已保存 visit/tea 后采集基线；保持完整原字节不变、真实并发与失败保护断言，旧首次对话资金检查升级为完整主档字节比较。无固定 sleep、无 skip、无重试调整、不修改产品逻辑或规则。新 SHA 四项 CI 及 0 flaky 待独立复验。初步回读 workshop-auto-runtime，两个标签对相同旧状态发 toggle 会在锁内依次反转，可能抵消同一明确意图；下一步需要显式目标状态及并发测试，尚未实施。余下真实经营并发、自动生产/履约、关闭/恢复及全仓审计待完成。仅修改既有3份文件；未本地 Chromium 或人工阅图，不将修复写作通过。U10 阻塞修复候选，PR #65 Draft，不进入 U11、不合并、不发布、不重评。
 
 2026-12-02 · U10 第三修复候选：基线 [cc55860](https://github.com/kunlong-luo/monster-apartment/commit/cc55860cb25b502cb4844b5d1095d7d666cb2003) 查询时 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/46806150656)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/46806150660) success；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/46806150779)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/46806150663) 尚运行，未完成/取消不计通过。修复召唤 journal 在 snapshot 读取中写入、多个标签奖励及收藏互相覆盖：复用原经营 Web Lock 保护两键 journal 恢复、抽卡、主题选择、真实进度奖励、试玩奖、打造/穿戴。render snapshot、状态查询只读，pending 阻断半结算；订阅/恢复事件在渲染外排队。奖励重新读取有效经营及 lore 进度，不依赖 UI 数值；保留原水位、一次性 marker、原概率、旧 key/格式和失败回滚。移除未见现行调用的收藏单独抽卡写入 action 及 hook 免费补给入口，保留纯领域函数，未完成全仓逐文件证明。界面 await 成功，召唤同页防重复提交，历史 ID 区分同毫秒不同累计抽次。扩展既有 Vitest 模拟串行锁/并发抽卡奖励打造/只读 pending/缺锁，保留原损坏、回滚及概率断言；双端 Chromium spec 实际两个标签争最后一票、同一试领奖励、完整两键和 journal 守恒、关闭刷新。仅种子为结算前存档，实际操作按钮和真实 Web Locks；测试未执行，不写成通过。新候选同 SHA 四项 CI、全仓逐文件审计及其他经营并发/异常（生产、轮班、自动履约、居民、委托、后台关闭、写失败）尚待核。无新增文件、目录、依赖、键或经济规则。U10 仍候选、PR Draft，不进入 U11、不合并、不发布、不重评。
 
