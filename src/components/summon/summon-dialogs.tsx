@@ -236,12 +236,13 @@ export function CharacterTrialModal({
   onClose,
   alreadyClaimed=false,
 }: {
-  onRewardClaimed: () => boolean;
+  onRewardClaimed: () => Promise<boolean>;
   onClose: () => void;
   alreadyClaimed?: boolean;
 }) {
   const [battleState, setBattleState] = useState<'intro' | 'action' | 'cleared'>('intro');
   const [rewardError, setRewardError] = useState('');
+  const [rewardPending,setRewardPending]=useState(false);
 
   return (
     <div
@@ -310,10 +311,15 @@ export function CharacterTrialModal({
             </p>
             <button
               type="button"
-              disabled={alreadyClaimed}
-              onClick={() => {
-                if(onRewardClaimed())onClose();
-                else setRewardError("奖励未能写入存档，请检查浏览器存储空间后重试。");
+              disabled={alreadyClaimed||rewardPending}
+              onClick={async() => {
+                if(rewardPending)return;
+                setRewardPending(true);
+                setRewardError('');
+                try{
+                  if(await onRewardClaimed())onClose();
+                  else setRewardError("奖励已领取或暂未写入存档，请检查领取状态与存储空间。");
+                }finally{setRewardPending(false);}
               }}
               className="min-h-10 rounded-lg border border-[#c49a62] bg-[#2e1929] px-6 py-2 text-xs font-semibold text-[#ffe3bd] hover:bg-[#48223d] disabled:opacity-50"
             >

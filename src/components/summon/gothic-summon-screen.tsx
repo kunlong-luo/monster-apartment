@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {SummonHeader} from './summon-header';
 import {SummonPoolRail} from './summon-pool-rail';
 import {SummonActionBar} from './summon-action-bar';
@@ -25,17 +25,9 @@ import {
   UtilityModal,
 } from './summon-dialogs';
 import {useCharacterCollection} from '@/lib/game/character-collection-store';
+import {subscribeSummonStorage} from '@/lib/game/summon-transaction';
 import {COVENANT_BEASTS} from '@/lib/summon/covenant-beasts';
 
-function observeGachaSave(callback:()=>void){
-  const event=()=>callback();
-  window.addEventListener('storage',event);
-  window.addEventListener('monster-apartment:gacha-updated',event);
-  return ()=>{
-    window.removeEventListener('storage',event);
-    window.removeEventListener('monster-apartment:gacha-updated',event);
-  };
-}
 export function GothicSummonScreen() {
   const {
     state,
@@ -75,6 +67,8 @@ export function GothicSummonScreen() {
   const [showReplenish, setShowReplenish] = useState(false);
   const [utilityModal, setUtilityModal] = useState<'bag' | 'mail' | 'notice' | 'settings' | null>(null);
   const [summonError, setSummonError] = useState('');
+  const [summonPending,setSummonPending]=useState(false);
+  const summonInFlight=useRef(false);
   const [showGalleryTab, setShowGalleryTab] = useState(false);
   const [currentQuote, setCurrentQuote] = useState('「……你也想，成为我的所有物吗？」');
 
@@ -82,17 +76,21 @@ export function GothicSummonScreen() {
 
   const workshop=useWorkshopWorld();
   const life=useCharacterLife();
-  const saveStatus=useSyncExternalStore(observeGachaSave,gachaSaveStatus,()=> 'unavailable');
+  const saveStatus=useSyncExternalStore(subscribeSummonStorage,gachaSaveStatus,()=> 'unavailable');
   useEffect(()=>{
-    if(workshop&&life.status==='ok')
-      claimProgressTickets(workshop.completed,life.progress.visited.length);
-  },[workshop,life.status,life.progress.visited.length]);
-  const performSummon=(count:1|10)=>{
+    if(workshop&&life.status==='ok'&&saveStatus==='ok')void claimProgressTickets();
+  },[workshop,life.status,life.progress.visited.length,saveStatus]);
+  const performSummon=async(count:1|10)=>{
+    if(summonInFlight.current)return;
+    summonInFlight.current=true;
+    setSummonPending(true);
     setSummonError('');
-    const result=summon(count);
-    if(result.success&&result.characters.length)
-      setRitualModal(previous=>({open:true,characters:result.characters,sequence:previous.sequence+1}));
-    else setSummonError(result.error??'召唤未完成，请检查资源。');
+    try{
+      const result=await summon(count);
+      if(result.success&&result.characters.length)
+        setRitualModal(previous=>({open:true,characters:result.characters,sequence:previous.sequence+1}));
+      else setSummonError(result.error??'召唤未完成，请检查资源。');
+    }finally{summonInFlight.current=false;setSummonPending(false);}
   };
   const handleSingleSummon=()=>performSummon(1);
   const handleTenSummon=()=>performSummon(10);
@@ -157,7 +155,7 @@ export function GothicSummonScreen() {
             summonError={summonError}
           />
   
-          <SummonActionBar disabled={saveStatus!=='ok'||ritualModal.open}
+          <SummonActionBar disabled={saveStatus!=='ok'||ritualModal.open||summonPending}
             pityCountdown={state.pityCountdown} onHistory={()=>setShowHistory(true)}
             onSingle={handleSingleSummon} onTen={handleTenSummon}/>
         </div>
@@ -182,7 +180,7 @@ export function GothicSummonScreen() {
           characters={ritualModal.characters}
           onClose={() => setRitualModal(previous=>({...previous,open:false,characters:[]}))}
           onSummonAgain={state.tickets+Math.floor(state.crystals/160)>=ritualModal.characters.length
-            &&collectionStatus==='ok'&&saveStatus==='ok'
+            &&collectionStatus==='ok'&&saveStatus==='ok'&&!summonPending
             ?()=>performSummon(ritualModal.characters.length===10?10:1):undefined}
           onViewCollection={()=>{
             setRitualModal(previous=>({...previous,open:false,characters:[]}));

@@ -6,7 +6,10 @@
 
 import type { CardKey } from '../../core/character-collection';
 import { COLLECTION_KEY, decodeCollection } from '../game/character-collection-store';
-import {SUMMON_GACHA_KEY,commitSummonTransaction,recoverPendingSummon} from '../game/summon-transaction';
+import {SUMMON_GACHA_KEY,SUMMON_GACHA_EVENT,SUMMON_COLLECTION_EVENT,commitSummonTransaction,readSettledSummonKey,withSummonSave} from '../game/summon-transaction';
+import {decodeCharacterLife,readLifeSnapshot} from '../game/character-life-store';
+import {WORKSHOP_SAVE_KEY,parseWorkshopSnapshot} from '../../../engine/src/workshop-save-transaction';
+import {validCharacterCollection} from '../../core/character-collection';
 
 export type GachaRarity = 'SSR-Mythic' | 'SSR-Legend' | 'SR' | 'R' | 'N';
 
@@ -112,7 +115,6 @@ export interface GachaState {
 }
 
 export const GACHA_STATE_KEY = SUMMON_GACHA_KEY;
-const GACHA_EVENT = 'monster-apartment:gacha-updated';
 
 /** New accounts begin at the actual first-time grant, not screenshot mock data. */
 export const INITIAL_GACHA_STATE: GachaState = {
@@ -134,65 +136,64 @@ export function validGachaState(value:unknown):value is GachaState{
 }
 export function gachaSaveStatus(): 'ok'|'corrupt'|'unavailable'{
   if(typeof window==='undefined')return 'unavailable';
-  if(!recoverPendingSummon())return 'unavailable';
-  try {
-    const raw=window.localStorage.getItem(GACHA_STATE_KEY);
-    if(raw===null)return 'ok';
-    return validGachaState(JSON.parse(raw))?'ok':'corrupt';
-  } catch {return 'unavailable';}
+  let raw:string|null;
+  try{raw=readSettledSummonKey(GACHA_STATE_KEY);}
+  catch{return 'unavailable';}
+  if(raw===null)return 'ok';
+  try{return validGachaState(JSON.parse(raw))?'ok':'corrupt';}
+  catch{return 'corrupt';}
 }
-/** Earn additional summon tickets from real workshop completions and first-time
- * character visits; safe to call on every React render, no double awards. */
-export function claimProgressTickets(completed:number,visited:number):number{
-  if(typeof window==='undefined'||gachaSaveStatus()!=='ok')return 0;
-  if(!Number.isSafeInteger(completed)||completed<0||!Number.isSafeInteger(visited)||visited<0)return 0;
-  const eligible=Math.min(1000,completed+Math.min(4,visited));
-  const current=readGachaState();
-  const credited=Math.max(0,...current.claimedProgressRewards.filter(n=>Number.isSafeInteger(n)));
-  if(eligible<=credited)return 0;
-  const grant=eligible-credited;
-  // Keep independent one-time reward markers (e.g. -1 means the trial ticket
-  // was already taken) when the workshop/visit progress counter advances.
-  const markers=current.claimedProgressRewards.filter(n=>Number.isSafeInteger(n)&&n<0);
-  return saveGachaState({...current,tickets:current.tickets+grant,
-    claimedProgressRewards:[...markers,eligible]}) ? grant : 0;
+function readValidGacha():GachaState|null{
+  const raw=readSettledSummonKey(GACHA_STATE_KEY);
+  if(raw===null)return INITIAL_GACHA_STATE;
+  const parsed:unknown=JSON.parse(raw);
+  return validGachaState(parsed)?parsed:null;
 }
-
-/** Grant the skill showcase prize at most once per saved collection. */
-export function claimTrialTicket():boolean{
-  if(typeof window==='undefined'||gachaSaveStatus()!=='ok')return false;
-  const state=readGachaState();
-  if(state.claimedProgressRewards.includes(-1))return false;
-  return saveGachaState({...state,tickets:state.tickets+1,
-    claimedProgressRewards:[...state.claimedProgressRewards,-1]});
-}
-export function readGachaState(): GachaState {
-  if (typeof window === 'undefined') return INITIAL_GACHA_STATE;
-  if(!recoverPendingSummon())return INITIAL_GACHA_STATE;
-  try {
-    const raw = window.localStorage.getItem(GACHA_STATE_KEY);
-    if (!raw) return INITIAL_GACHA_STATE;
-    const parsed = JSON.parse(raw);
-    if (validGachaState(parsed)) {
-      return parsed;
-    }
-  } catch {
-    /* fallback to initial */
-  }
-  return INITIAL_GACHA_STATE;
+/** Re-read both authoritative progress sources under the existing shared lock.
+ * Neither a stale render nor a competing claimant can manufacture a reward. */
+export function claimProgressTickets():Promise<number>{
+  return withSummonSave(()=>{
+    const current=readValidGacha();
+    const workshop=parseWorkshopSnapshot(window.localStorage.getItem(WORKSHOP_SAVE_KEY));
+    const life=decodeCharacterLife(readLifeSnapshot());
+    if(!current||!workshop||life.status!=='ok')return 0;
+    const eligible=Math.min(1000,workshop.completed+Math.min(4,life.progress.visited.length));
+    const credited=Math.max(0,...current.claimedProgressRewards.filter(n=>Number.isSafeInteger(n)));
+    if(eligible<=credited)return 0;
+    const grant=eligible-credited;
+    const markers=current.claimedProgressRewards.filter(n=>Number.isSafeInteger(n)&&n<0);
+    return saveGachaStateLocked({...current,tickets:current.tickets+grant,
+      claimedProgressRewards:[...markers,eligible]})?grant:0;
+  },0);
 }
 
-export function saveGachaState(state: GachaState): boolean {
-  if (typeof window === 'undefined') return false;
-  if(!recoverPendingSummon())return false;
-  try {
-    window.localStorage.setItem(GACHA_STATE_KEY, JSON.stringify(state));
-  } catch {
-    return false;
-  }
-  try { window.dispatchEvent(new Event(GACHA_EVENT)); }
-  catch { /* The save succeeded even if a UI observer failed. */ }
+export function claimTrialTicket():Promise<boolean>{
+  return withSummonSave(()=>{
+    const state=readValidGacha();
+    if(!state||state.claimedProgressRewards.includes(-1))return false;
+    return saveGachaStateLocked({...state,tickets:state.tickets+1,
+      claimedProgressRewards:[...state.claimedProgressRewards,-1]});
+  },false);
+}
+export function readGachaState():GachaState{
+  if(typeof window==='undefined')return INITIAL_GACHA_STATE;
+  try{return readValidGacha()??INITIAL_GACHA_STATE;}
+  catch{return INITIAL_GACHA_STATE;}
+}
+function saveGachaStateLocked(state:GachaState):boolean{
+  if(!validGachaState(state))return false;
+  try{window.localStorage.setItem(GACHA_STATE_KEY,JSON.stringify(state));}
+  catch{return false;}
+  try{window.dispatchEvent(new Event(SUMMON_GACHA_EVENT));}
+  catch{/* The save succeeded even if a UI observer failed. */}
   return true;
+}
+export function selectGachaPool(id:string):Promise<boolean>{
+  if(!GACHA_POOLS.some(pool=>pool.id===id))return Promise.resolve(false);
+  return withSummonSave(()=>{
+    const current=readValidGacha();
+    return !!current&&(current.activePoolId===id||saveGachaStateLocked({...current,activePoolId:id}));
+  },false);
 }
 
 /**
@@ -257,13 +258,15 @@ export function rollSingleGacha(
 /**
  * Perform a 1-pull or 10-pull and return the updated state & generated records.
  */
-export function executeSummon(
-  count: 1 | 10,
-  poolId: string = 'mythic-eclipse'
-): { success: boolean; characters: SummonableCharacter[]; error?: string; newState?: GachaState } {
+type SummonResult={success:boolean;characters:SummonableCharacter[];error?:string;newState?:GachaState};
+export function executeSummon(count:1|10,poolId='mythic-eclipse'):Promise<SummonResult>{
+  return withSummonSave<SummonResult>(()=>executeSummonLocked(count,poolId),
+    {success:false,characters:[],error:'召唤存档暂不可用，或浏览器不支持安全事务；请检查存储后重试。'});
+}
+function executeSummonLocked(count:1|10,poolId:string):SummonResult{
   if(gachaSaveStatus()!=='ok')return {success:false,characters:[],error:'召唤存档不可读取；为保护已有进度，操作已停止。'};
-  // Snapshot both original saves BEFORE rolling. A concurrent update must
-  // fail the commit precondition rather than be overwritten by stale results.
+  // Both original saves are read after acquiring the shared lock, before RNG.
+  // Keep the journal precondition as protection against external storage edits.
   let previousGacha:string|null;
   let previousCollection:string|null;
   try{
@@ -320,7 +323,7 @@ export function executeSummon(
   // Create new history records
   const now = Date.now();
   const newRecords: SummonRecord[] = results.map((c, idx) => ({
-    id: `rec-${now}-${idx}`,
+    id: `rec-${now}-${current.totalSummons+idx}`,
     timestamp: now,
     poolId: pool.id,
     poolName: pool.name,
@@ -364,18 +367,20 @@ export function executeSummon(
   }
   // Journal both keys BEFORE modifying either one. A crash after only one
   // write is recoverable on the next read; a completed write is not rerolled.
+  const nextCollection={...collection,draws,shards};
+  if(!validGachaState(nextState)||!validCharacterCollection(nextCollection))
+    return {success:false,characters:[],error:'召唤存档容量或数值超过有效范围；未消耗资源。'};
   const settled=commitSummonTransaction(
     {gacha:previousGacha,collection:previousCollection},
-    {gacha:JSON.stringify(nextState),
-     collection:JSON.stringify({...collection,draws,shards})}
+    {gacha:JSON.stringify(nextState),collection:JSON.stringify(nextCollection)}
   );
   if(settled==='pending')
     return {success:false,characters:[],error:'召唤结算暂未恢复一致；为保护资源和契约已暂停操作，请检查浏览器存储并重新打开页面。'};
   if(settled==='failed')
     return {success:false,characters:[],error:'本地存储写入失败或存档已更新；未确认召唤，请检查存储空间后重试。'};
   try{
-    window.dispatchEvent(new Event('monster-apartment:collection-updated'));
-    window.dispatchEvent(new Event(GACHA_EVENT));
+    window.dispatchEvent(new Event(SUMMON_COLLECTION_EVENT));
+    window.dispatchEvent(new Event(SUMMON_GACHA_EVENT));
   }catch{/* Settlement was saved; UI observers can refresh the next snapshot. */}
   return { success: true, characters: results, newState: nextState };
 }

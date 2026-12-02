@@ -1,5 +1,7 @@
 import {expect,test} from '@playwright/test';
 import {GAME_UI_RELEASE} from '../src/core/game-release';
+import {WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
+import {INITIAL_GACHA_STATE} from '../src/lib/summon/gacha-engine';
 
 test('the image-guided full-screen summon is a real scene with one persisted pull',async({page})=>{
   test.setTimeout(90_000);
@@ -303,3 +305,95 @@ test('320px and 390px summon HUD keeps resource row and core actions in first sc
     await expect(ten).toBeEnabled();
   }
 });
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`two actual summon tabs compete for the last ticket and one trial reward at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(120_000);
+    const gachaKey='monster-apartment:gacha-v2';
+    const collectionKey='monster-apartment:character-collection:v1';
+    const journalKey='monster-apartment:summon-settlement:v1';
+    const initial=JSON.stringify({...INITIAL_GACHA_STATE,tickets:1});
+    await page.setViewportSize(viewport);
+    await page.addInitScript(({key,initial})=>{
+      if(localStorage.getItem(key)===null)localStorage.setItem(key,initial);
+    },{key:gachaKey,initial});
+    await page.goto('/characters/#summon-screen');
+    await expect(page.getByTestId('collection-tickets')).toHaveText('1');
+    const peer=await context.newPage();
+    const hold=()=>page.evaluate(lock=>new Promise<void>((ready,reject)=>{
+      void navigator.locks.request(lock,()=>new Promise<void>(release=>{
+        window.addEventListener('u10-release-summon-test-lock',()=>release(),{once:true});
+        ready();
+      })).catch(reject);
+    }),WORKSHOP_SAVE_LOCK);
+    const release=()=>page.evaluate(()=>window.dispatchEvent(new Event('u10-release-summon-test-lock')));
+    const contenders=()=>expect.poll(()=>page.evaluate(async lock=>
+      (await navigator.locks.query()).pending?.filter(entry=>entry.name===lock).length??0,
+      WORKSHOP_SAVE_LOCK),{timeout:15_000}).toBeGreaterThanOrEqual(2);
+    const read=()=>page.evaluate(({gachaKey,collectionKey,journalKey})=>({
+      gacha:JSON.parse(localStorage.getItem(gachaKey)||'null'),
+      collection:JSON.parse(localStorage.getItem(collectionKey)||'null'),
+      journal:localStorage.getItem(journalKey),
+    }),{gachaKey,collectionKey,journalKey});
+    try{
+      await peer.setViewportSize(viewport);
+      await peer.goto('/characters/#summon-screen');
+      for(const tab of [page,peer]){
+        await expect(tab.getByTestId('collection-tickets')).toHaveText('1');
+        await expect(tab.getByTestId('collection-summon')).toBeEnabled();
+      }
+      await hold();
+      try{
+        await Promise.all([page,peer].map(tab=>tab.getByTestId('collection-summon').click()));
+        await contenders();
+        expect((await read()).gacha.tickets).toBe(1);
+        expect((await read()).collection).toBeNull();
+      }finally{await release();}
+      await expect.poll(async()=> (await read()).gacha.totalSummons).toBe(1);
+      await expect.poll(async()=>Number(await page.getByTestId('collection-reveal').isVisible())+
+        Number(await peer.getByTestId('collection-reveal').isVisible()),{timeout:25_000}).toBe(1);
+      const winner=await page.getByTestId('collection-reveal').isVisible()?page:peer;
+      const loser=winner===page?peer:page;
+      await expect(loser.getByText(/契约信物与血晶不足/)).toBeVisible();
+      const settled=await read();
+      expect(settled.gacha).toMatchObject({tickets:0,totalSummons:1});
+      expect(settled.gacha.history).toHaveLength(1);
+      expect(settled.collection.draws).toEqual([settled.gacha.history[0].characterId]);
+      expect(settled.collection.shards).toBe(1);
+      expect(settled.journal).toBeNull();
+      await expect(winner.getByTestId('collection-reveal-close')).toBeVisible();
+      await winner.getByTestId('collection-reveal-close').click();
+      for(const tab of [page,peer]){
+        await expect(tab.getByTestId('collection-tickets')).toHaveText('0');
+        await tab.getByTestId('summon-yuesha-trial').click();
+        await tab.getByRole('button',{name:/施放终极绝技/}).click();
+        await expect(tab.getByRole('button',{name:'领取 1 张契约信物并返回'})).toBeEnabled();
+      }
+      await hold();
+      try{
+        await Promise.all([page,peer].map(tab=>tab.getByRole('button',{name:'领取 1 张契约信物并返回'}).click()));
+        await contenders();
+        expect((await read()).gacha.tickets).toBe(0);
+      }finally{await release();}
+      await expect.poll(async()=>(await read()).gacha.tickets).toBe(1);
+      await expect.poll(async()=>Number(await page.getByText('角色技能展示',{exact:true}).isVisible())+
+        Number(await peer.getByText('角色技能展示',{exact:true}).isVisible())).toBe(1);
+      for(const tab of [page,peer]){
+        const exit=tab.getByRole('button',{name:'退出试玩'});
+        if(await exit.isVisible()){
+          await expect(tab.getByRole('button',{name:'首通奖励已领取'})).toBeDisabled();
+          await exit.click();
+        }
+        await expect(tab.getByTestId('collection-tickets')).toHaveText('1');
+      }
+      const rewarded=await read();
+      expect(rewarded.gacha).toMatchObject({tickets:1,totalSummons:1,claimedProgressRewards:[-1]});
+      expect(rewarded.collection).toEqual(settled.collection);
+      expect(rewarded.journal).toBeNull();
+      await peer.close();
+      await page.reload();
+      await expect(page.getByTestId('collection-tickets')).toHaveText('1');
+      expect(await read()).toEqual(rewarded);
+    }finally{if(!peer.isClosed())await peer.close();}
+  });
+}
