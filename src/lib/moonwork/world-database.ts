@@ -7,7 +7,9 @@ import {SAVE_KEY,parseSavedWorld} from './world-store';
  * source of truth while Dexie provides a durable, indexed recovery copy. */
 type SaveRecord={key:string;day:number;updatedAt:number;payload:WorkshopState};
 let database:Dexie|null=null;
-let writes:Promise<void>=Promise.resolve();
+// Only a transient retry flag, never another economic snapshot.
+let mirrorRequested=false;
+let mirrorRunning:Promise<void>|null=null;
 
 function openDatabase():Dexie|null{
   if(typeof window==='undefined'||!('indexedDB' in window))return null;
@@ -35,18 +37,37 @@ export async function readWorkshopBackup():Promise<WorkshopState|null>{
  * on the same object store serialize across tabs, including same-day changes.
  * An invalid or missing primary must never replace the last valid backup. */
 export function mirrorWorkshopSave():void{
-  const db=openDatabase();
-  if(!db)return;
-  writes=writes.catch(()=>undefined).then(async()=>{
-    const table=db.table<SaveRecord,string>('saves');
-    await db.transaction('rw',table,async()=>{
-      // A completed request ensures the native transaction has acquired its
-      // turn; reading localStorage before that request could capture old data.
-      await table.get(SAVE_KEY);
-      const payload=parseSavedWorld(window.localStorage.getItem(SAVE_KEY));
-      if(!payload)return;
-      await table.put({key:SAVE_KEY,day:payload.day,updatedAt:Date.now(),payload});
-    });
-  });
-  void writes.catch(()=>undefined);
+  mirrorRequested=true;
+  retryWorkshopMirror();
+}
+
+/** Retry on a later valid change or lifecycle wake, even if the primary
+ * bytes did not change. Never spin on denied storage or replay a trade. */
+export function retryWorkshopMirror():void{
+  if(!mirrorRequested||mirrorRunning)return;
+  // Defer the loop until mirrorRunning is assigned, including a synchronous
+  // database-construction failure. Coalesce duplicate requests while active.
+  mirrorRunning=Promise.resolve().then(async()=>{
+    while(mirrorRequested){
+      mirrorRequested=false;
+      try{
+        const db=openDatabase();
+        if(!db){mirrorRequested=true;return;}
+        const table=db.table<SaveRecord,string>('saves');
+        await db.transaction('rw',table,async()=>{
+          // The completed request acquires this native transaction's turn.
+          const prior=await table.get(SAVE_KEY);
+          const payload=parseSavedWorld(window.localStorage.getItem(SAVE_KEY));
+          if(!payload)return;
+          if(prior&&validWorkshop(prior.payload)&&JSON.stringify(prior.payload)===JSON.stringify(payload))return;
+          await table.put({key:SAVE_KEY,day:payload.day,updatedAt:Date.now(),payload});
+        });
+      }catch{
+        // Retain the last valid backup. The next notification/resume can
+        // retry using fresh primary bytes, not a captured failed payload.
+        mirrorRequested=true;
+        return;
+      }
+    }
+  }).finally(()=>{mirrorRunning=null;});
 }

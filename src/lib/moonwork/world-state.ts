@@ -6,7 +6,7 @@ import type {WorkshopState} from '../../../engine/src/workshop-engine';
 import type {WorkshopSelectionSnapshot} from '../../../engine/src/workshop-runtime-contract';
 import {CHANGE_EVENT,SAVE_KEY,parseSavedWorld} from './world-store';
 import {withWorkshopSaveLock,subscribeSaveNotifications} from '../../../engine/src/workshop-save-transaction';
-import {mirrorWorkshopSave,readWorkshopBackup} from './world-database';
+import {mirrorWorkshopSave,readWorkshopBackup,retryWorkshopMirror} from './world-database';
 
 export const EMPTY_SELECTION:WorkshopSelectionSnapshot={
   worker:null,machine:null,movingFrom:null,selectedPlot:null,
@@ -43,7 +43,11 @@ let detach:(()=>void)|null=null;
 /** One event bridge for the Next UI and the Pixi runtime. */
 export function connectMoonworkState(){
   if(listeners++===0){
-    const sync=()=>useMoonworkState.getState().syncFromStorage();
+    const sync=()=>{
+      useMoonworkState.getState().syncFromStorage();
+      // A previous backup failure must not be hidden by raw-byte dedup.
+      if(useMoonworkState.getState().world)retryWorkshopMirror();
+    };
     detach=subscribeSaveNotifications([SAVE_KEY],[CHANGE_EVENT],sync);
     sync();
   }

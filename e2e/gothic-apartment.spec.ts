@@ -1,5 +1,5 @@
-import {test,expect} from '@playwright/test';
-import {newWorkshop,buyTownSupply} from '../engine/src/workshop-engine';
+import {test,expect,type Page} from '@playwright/test';
+import {newWorkshop,buyTownSupply,type WorkshopState} from '../engine/src/workshop-engine';
 import {WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
 
 const worldKey='monster-apartment:workshop-v2-lab';
@@ -217,3 +217,123 @@ test('PC Web YueSha room deep links stay in sync with browser history and art-re
   await expect(page).toHaveURL(/\/apartment\/?\?roomArtReview=1$/);
   await expect(dialogue).toHaveCount(0);
 });
+
+async function u10ReadBackup(tab:Page){
+  return tab.evaluate(async key=>{
+    const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+      const request=indexedDB.open('moonwork-local-v1');
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error);
+    });
+    try{
+      if(!db.objectStoreNames.contains('saves'))return null;
+      return await new Promise<unknown>((resolve,reject)=>{
+        const request=db.transaction('saves','readonly').objectStore('saves').get(key);
+        request.onsuccess=()=>resolve(request.result?.payload??null);
+        request.onerror=()=>reject(request.error);
+      });
+    }finally{db.close();}
+  },worldKey);
+}
+async function u10SeedTown(tab:Page,initial:WorkshopState){
+  await tab.addInitScript(({key,raw})=>{
+    if(localStorage.getItem(key)===null)localStorage.setItem(key,raw);
+  },{key:worldKey,raw:JSON.stringify(initial)});
+}
+const u10ReadPrimary=(tab:Page)=>tab.evaluate(key=>JSON.parse(localStorage.getItem(key)!),worldKey);
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`failed backup mirror retries the same primary on focus at ${viewport.width}px`,async({page})=>{
+    test.setTimeout(90_000);
+    await page.setViewportSize(viewport);
+    const initial={...newWorkshop(),coins:200,warehouse:{core:8}};
+    await u10SeedTown(page,initial);
+    await page.goto('/town/');
+    await expect(page.getByTestId('world-coins')).toHaveText('200');
+    await expect.poll(()=>u10ReadBackup(page),{timeout:15_000}).toEqual(initial);
+    // Fail only the existing backup object-store put, not localStorage or
+    // the actual town purchase. Keep failing until the player resumes.
+    await page.evaluate(()=>{
+      const original=IDBObjectStore.prototype.put;
+      document.documentElement.dataset.u10BackupFailures='0';
+      IDBObjectStore.prototype.put=function(...args:Parameters<IDBObjectStore['put']>){
+        if(this.name==='saves'&&this.transaction.db.name==='moonwork-local-v1'){
+          const root=document.documentElement;
+          root.dataset.u10BackupFailures=String(Number(root.dataset.u10BackupFailures)+1);
+          throw new DOMException('Injected backup quota failure','QuotaExceededError');
+        }
+        return original.apply(this,args);
+      };
+      window.addEventListener('u10-restore-backup-put',()=>{IDBObjectStore.prototype.put=original;},{once:true});
+    });
+    await page.getByTestId('town-offer-fiber').getByRole('button',{name:'购买本日货箱'}).click();
+    const expected=buyTownSupply(initial,'fiber');
+    await expect(page.getByTestId('world-coins')).toHaveText('176');
+    await expect.poll(()=>page.locator('html').getAttribute('data-u10-backup-failures'))
+      .not.toBe('0');
+    expect(await u10ReadPrimary(page)).toEqual(expected);
+    expect(await u10ReadBackup(page)).toEqual(initial);
+    // A completed readonly transaction also lets the failed write unwind.
+    // Resume without any new economic action or changed primary bytes.
+    await page.evaluate(()=>{
+      window.dispatchEvent(new Event('u10-restore-backup-put'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    await expect.poll(()=>u10ReadBackup(page),{timeout:15_000}).toEqual(expected);
+    expect(await u10ReadPrimary(page)).toEqual(expected);
+    await page.reload();
+    await expect(page.getByTestId('world-coins')).toHaveText('176');
+    expect(await u10ReadPrimary(page)).toEqual(expected);
+  });
+
+  test(`closing a queued town buyer cancels only its own request at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(90_000);
+    const initial={...newWorkshop(),coins:200,warehouse:{core:8}};
+    await page.setViewportSize(viewport);
+    await u10SeedTown(page,initial);
+    await page.goto('/town/');
+    await expect(page.getByTestId('world-coins')).toHaveText('200');
+    const peer=await context.newPage(),holder=await context.newPage();
+    const queue=()=>holder.evaluate(async name=>{
+      const q=await navigator.locks.query();
+      return {held:(q.held??[]).filter(l=>l.name===name).length,pending:(q.pending??[]).filter(l=>l.name===name).length};
+    },WORKSHOP_SAVE_LOCK);
+    try{
+      await peer.setViewportSize(viewport);
+      await peer.goto('/town/');
+      await expect(peer.getByTestId('world-coins')).toHaveText('200');
+      await holder.route('**/u10-queued-buyer-holder',route=>route.fulfill({
+        contentType:'text/html',body:'<!doctype html><title>U10 lock holder</title>'
+      }));
+      await holder.goto('/u10-queued-buyer-holder');
+      await holder.evaluate(name=>new Promise<void>((ready,reject)=>{
+        void navigator.locks.request(name,()=>new Promise<void>(()=>ready())).catch(reject);
+      }),WORKSHOP_SAVE_LOCK);
+      await peer.bringToFront();
+      await peer.getByTestId('town-offer-core').getByRole('button',{name:'购买本日货箱'}).click({timeout:15_000});
+      await expect.poll(queue,{timeout:15_000}).toEqual({held:1,pending:1});
+      await page.bringToFront();
+      await page.getByTestId('town-offer-fiber').getByRole('button',{name:'购买本日货箱'}).click({timeout:15_000});
+      await expect.poll(queue,{timeout:15_000}).toEqual({held:1,pending:2});
+      await peer.close();
+      await expect.poll(queue,{timeout:15_000}).toEqual({held:1,pending:1});
+      expect(await u10ReadPrimary(page)).toEqual(initial);
+      await holder.close();
+      const expected=buyTownSupply(initial,'fiber');
+      await expect(page.getByTestId('world-coins')).toHaveText('176');
+      await expect(page.getByTestId('market-status')).toContainText('今日交易已完成');
+      expect(await u10ReadPrimary(page)).toEqual(expected);
+      await expect.poll(()=>page.evaluate(async name=>{
+        const q=await navigator.locks.query();
+        return [...(q.held??[]),...(q.pending??[])].filter(l=>l.name===name).length;
+      },WORKSHOP_SAVE_LOCK),{timeout:15_000}).toBe(0);
+      await expect.poll(()=>u10ReadBackup(page),{timeout:15_000}).toEqual(expected);
+      await page.reload();
+      await expect(page.getByTestId('world-coins')).toHaveText('176');
+      expect(await u10ReadPrimary(page)).toEqual(expected);
+    }finally{
+      if(!peer.isClosed())await peer.close();
+      if(!holder.isClosed())await holder.close();
+    }
+  });
+}
