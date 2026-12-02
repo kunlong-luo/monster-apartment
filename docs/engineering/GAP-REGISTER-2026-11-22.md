@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | G4 编译阻塞修复候选（cbe87cb 四项通过；dcb9bd9 已正式整合，315 Vitest/Next构建通过、Pixi TS2322 两处；可空观测字节声明修复待复验） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | G5 阻塞修复候选（2c928b5 三项CI成功、315 Vitest、Gameplay 247/2失败/3跳过；桌面派工入口及手机受控漏通知恢复修复待复验） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U10-G5.2 浏览器专项阻塞修复（2026-12-03）：正式2c928b5 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/46992418885) success（63文件/315 Vitest、Next/Pixi严格编译与构建），Pixel success，Desktop重跑仅取消的scene-art-review [job](https://github.com/kunlong-luo/monster-apartment/actions/runs/46992419013/job/143870948255) 8 passed后整体success；[Gameplay原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/46992418888/job/143862869154) 252项/247 passed/2 failed/3 skipped/0 flaky。1440px搬动派工两次120s超时，retry明确在1135点击 console-tab-roster（gothic-workshop.css 桌面display:none），未完成事务竞争，改为实际激活、精确grid、仅手机可见栏目按需切换，桌面明确栏目隐藏并等待真实工匠；复用已验证双工坊原生命中两次稳定坐标+真实mouse.click，禁止force/DOM click。390px漏通知两次在采购前等待hidden失败（实际visible），不证明产品同步失败。改为明确故障注入：捕获真实主档storage通知及附带生命周期唤醒，验证真实采购、漏收计数、旧HUD与新全档并存；真实前台激活后显式解除故障并注入pageshow，验证真实HUD/Pixi库存、旧通知不回滚、选区和重绘计数、刷新全档字节不变。不伪造visibility、不改结果、不增加120s/15s限额；该用例是受控生命周期恢复而非真实OS后台/BFCache/物理进程中断证据，实际手机休眠恢复仍待外部实证。仅现有E2E及两份文档；无生产代码、经济、schema、依赖、CI门禁变化。G4已在旧SHA通过，新SHA需全量独立复验；G5/G6未关闭，同形ABA及物理中断仍待。不进入U11、不合并main、不发布、不重评。
 
 U10-G4 整合编译阻塞修复（2026-12-03）：正式父 cbe87cb 四项 CI success，Gameplay 227项/224 passed/3 skipped/0 flaky/0 failed、63文件/309 Vitest；PR #65 已非强制快进至 dcb9bd9，main 9e683cf 不变。整合 SHA dcb9bd9 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/46991174336) checks success（Next typecheck、Lint、63文件/315 Vitest），static-export success，pixi-v2-scaffold 在严格 engine typecheck 失败，[原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/46991174336/job/143858263538) TS2322 main.ts:155/352，string|null 不能赋给 string；[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/46991174466) success，Desktop/Gameplay 查询仍运行。根因：初始化有效存档分支将 raw 缩窄为 string，observedRaw 无显式注解导致推断 string，但后续锁内读取、通知桥需要记录真实可空原始字节。显式声明 observedRaw:string|null，保留 null 表示缺失，原校验、失败关闭、事务锁、通知去重、存档字节、测试和 strict/noEmit 不变，不使用断言或强转隐藏缺失。仅一处生产类型声明及两份现有文档更新；需新 SHA 四项独立验收，不复用旧 CI；当前无本地编译证据。临时 dcb9bd9 保留为整合检查点，正式 PR 独立推进修复，不再创建平行候选。同形 ABA、手机漏通知实证、真实物理进程中断仍待，不进入 U11、不合并 main、不发布、不重评。
 

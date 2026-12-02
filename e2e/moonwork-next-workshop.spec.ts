@@ -1,4 +1,4 @@
-import {test,expect,type Page,type BrowserContext} from '@playwright/test';
+import {test,expect,type Page,type BrowserContext,type Locator} from '@playwright/test';
 import {navigateScene,expectSceneNavigation} from './helpers/scene-navigation';
 import {newWorkshop,runShift,upgradeMachine,salvageMachine,moveMachine,assignWorker,buyTownSupply,type WorkshopState} from '../engine/src/workshop-engine';
 import {startWorkshopAuto,setWorkshopAutoDelivery,pauseWorkshopAuto,simulateWorkshopAutoUntil,AUTO_CONTRACT_DAY_MS} from '../engine/src/workshop-auto-production';
@@ -773,6 +773,36 @@ async function seedU10AutoWorkshop(page:Page){
 }
 const readU10Auto=(tab:Page)=>tab.evaluate(key=>JSON.parse(localStorage.getItem(key)!),WORKSHOP_SAVE_KEY);
 
+async function u10NativeButton(tab:Page,button:Locator,label:string){
+  await expect(button).toBeEnabled();
+  await button.evaluate(el=>el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'}));
+  // Chromium can stall the RAF-based locator stability wait when
+  // switching two WebGL tabs. Require two stable, unobscured native
+  // hit-test samples instead, then send one real mouse click.
+  let previous='';
+  let point={x:0,y:0};
+  await expect.poll(async()=>{
+    const hit=await button.evaluate((el:HTMLElement)=>{
+      const rect=el.getBoundingClientRect(),style=getComputedStyle(el);
+      const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+      const target=document.elementFromPoint(x,y);
+      const ready=document.visibilityState==='visible'&&
+        rect.width>0&&rect.height>0&&style.visibility==='visible'&&
+        style.display!=='none'&&!el.closest('[inert]')&&
+        !el.matches(':disabled,[aria-disabled="true"]')&&
+        target!==null&&el.contains(target);
+      return {ready,x,y,width:rect.width,height:rect.height};
+    });
+    const signature=JSON.stringify([hit.x,hit.y,hit.width,hit.height]);
+    const stable=hit.ready&&previous===signature;
+    previous=hit.ready?signature:'';
+    if(stable)point={x:hit.x,y:hit.y};
+    return stable;
+  },{timeout:15_000,message:`U10 ${label} real button must be stable and unobscured`}).toBe(true);
+  await tab.mouse.click(point.x,point.y);
+}
+
+
 for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   // One independent command per case: a failure in a renderer or the
   // paused UI cannot hide the result of a different command.
@@ -839,33 +869,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
           const clickVisible=async(tab:Page,label:string)=>{
             await activate(tab,label);
             await readyU10AutoWorkshop(tab);
-            const button=tab.getByTestId(id);
-            await expect(button).toBeEnabled();
-            await button.evaluate(el=>el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'}));
-            // Chromium can stall the RAF-based locator stability wait when
-            // switching two WebGL tabs. Require two stable, unobscured native
-            // hit-test samples instead, then send one real mouse click.
-            let previous='';
-            let point={x:0,y:0};
-            await expect.poll(async()=>{
-              const hit=await button.evaluate((el:HTMLElement)=>{
-                const rect=el.getBoundingClientRect(),style=getComputedStyle(el);
-                const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
-                const target=document.elementFromPoint(x,y);
-                const ready=document.visibilityState==='visible'&&
-                  rect.width>0&&rect.height>0&&style.visibility==='visible'&&
-                  style.display!=='none'&&!el.closest('[inert]')&&
-                  !el.matches(':disabled,[aria-disabled="true"]')&&
-                  target!==null&&el.contains(target);
-                return {ready,x,y,width:rect.width,height:rect.height};
-              });
-              const signature=JSON.stringify([hit.x,hit.y,hit.width,hit.height]);
-              const stable=hit.ready&&previous===signature;
-              previous=hit.ready?signature:'';
-              if(stable)point={x:hit.x,y:hit.y};
-              return stable;
-            },{timeout:15_000,message:`U10 ${label} real button must be stable and unobscured`}).toBe(true);
-            await tab.mouse.click(point.x,point.y);
+            await u10NativeButton(tab,tab.getByTestId(id),label);
           };
           await clickVisible(page,'first workshop');
           await expect.poll(async()=> (await queue(page)).pending,{timeout:15_000}).toBe(1);
@@ -1030,6 +1034,23 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   });
 }
 
+// Desktop has three columns; its mobile tab strip is intentionally hidden.
+// Wait for the real roster after activating and opening the precise grid.
+async function u10OpenRoster(tab:Page,mobile:boolean){
+  await expect.poll(async()=>{
+    await tab.bringToFront();
+    return tab.evaluate(()=>document.visibilityState);
+  },{timeout:15_000,message:'U10 roster tab activation'}).toBe('visible');
+  const grid=tab.getByTestId('workshop-view-grid');
+  if(await grid.isVisible())await u10NativeButton(tab,grid,'precise grid');
+  const rosterTab=tab.getByTestId('console-tab-roster');
+  if(mobile&&await rosterTab.getAttribute('aria-pressed')!=='true'){
+    await u10NativeButton(tab,rosterTab,'mobile roster');
+  }
+  if(!mobile)await expect(rosterTab).toBeHidden();
+  await expect(tab.getByTestId('v2-worker-brook')).toBeVisible({timeout:15_000});
+}
+  
 // Real Pixi pointer locations: the mobile canvas is a pannable full board.
 // Scroll its native viewport before tapping, rather than injecting dispatch.
 async function u10DevicePlot(tab:Page,index:number,mobile:boolean){
@@ -1129,11 +1150,10 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       await openU10AutoWorkshop(peer,viewport,u10AutoStart);
       await u10DevicePlot(page,5,mobile);
       await expect(page.getByTestId('v2-move')).toBeEnabled();
-      await page.getByTestId('v2-move').click();
+      await u10NativeButton(page,page.getByTestId('v2-move'),'move device');
       await expect(page.getByTestId('v2-move')).toHaveAttribute('aria-pressed','true');
-      await peer.bringToFront();
-      if(!await peer.getByTestId('v2-worker-brook').isVisible())await peer.getByTestId('console-tab-roster').click();
-      await peer.getByTestId('v2-worker-brook').click();
+      await u10OpenRoster(peer,mobile);
+      await u10NativeButton(peer,peer.getByTestId('v2-worker-brook'),'choose Brook');
       await expect(peer.getByTestId('v2-worker-brook')).toHaveAttribute('aria-pressed','true');
       await u10DeviceCompete(context,[
         {tab:page,click:()=>u10DevicePlot(page,6,mobile)},
@@ -1144,10 +1164,9 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       expect(moved.tiles[6]?.worker).toBeNull();
       await expect.poll(()=>readU10Auto(peer)).toEqual(moved);
       // A new explicit assignment to the actual relocated machine is valid.
-      await peer.bringToFront();
-      if(!await peer.getByTestId('v2-worker-brook').isVisible())await peer.getByTestId('console-tab-roster').click();
+      await u10OpenRoster(peer,mobile);
       await expect(peer.getByTestId('v2-worker-brook')).toHaveAttribute('aria-pressed','false');
-      await peer.getByTestId('v2-worker-brook').click();
+      await u10NativeButton(peer,peer.getByTestId('v2-worker-brook'),'choose Brook');
       await expect(peer.getByTestId('v2-worker-brook')).toHaveAttribute('aria-pressed','true');
       await u10DevicePlot(peer,6,mobile);
       const assigned=assignWorker(moved,'brook',6);
@@ -1161,21 +1180,27 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   });
 }
 
-test('mobile workshop resumes missed storage notifications without rewinding its current plot',async({page,context})=>{
+test('mobile workshop recovers deliberately missed notifications on lifecycle wake without rewinding its current plot',async({page,context})=>{
   test.setTimeout(120_000);
   const viewport={width:390,height:844};
   const initial=newWorkshop();
   await u10DeviceSeed(page,initial);
-  // Install the fault before application listeners. Only suppress the actual
-  // workshop storage event while this document is hidden; never modify
-  // storage bytes or fake visibility. Focus/visibility resume stays native.
+  // Headless Chromium can report both pages visible. Deliberately suppress
+  // the actual primary storage event and incidental lifecycle wakes until
+  // the explicit pageshow probe. This tests recovery, not OS backgrounding
+  // or a genuine BFCache navigation. Never alter saved bytes or visibility.
   await page.addInitScript(key=>{
+    const dropping=()=>document.documentElement.dataset.u10DropStorage==='true';
     window.addEventListener('storage',event=>{
+      if(event.key!==key||!dropping())return;
       const root=document.documentElement;
-      if(event.key!==key||!document.hidden||root.dataset.u10DropStorage!=='true')return;
       root.dataset.u10DroppedStorage=String(Number(root.dataset.u10DroppedStorage??'0')+1);
       event.stopImmediatePropagation();
     },{capture:true});
+    const suppressWake=(event:Event)=>{if(dropping())event.stopImmediatePropagation();};
+    window.addEventListener('focus',suppressWake,{capture:true});
+    window.addEventListener('pageshow',suppressWake,{capture:true});
+    document.addEventListener('visibilitychange',suppressWake,{capture:true});
   },WORKSHOP_SAVE_KEY);
   await openU10AutoWorkshop(page,viewport,u10AutoStart);
   await expect(page.getByTestId('v2-coins')).toHaveText(String(initial.coins));
@@ -1189,10 +1214,7 @@ test('mobile workshop resumes missed storage notifications without rewinding its
     await peer.emulateMedia({reducedMotion:'reduce'});
     await peer.clock.setFixedTime(u10AutoStart);
     await peer.goto('/town/',{waitUntil:'domcontentloaded'});
-    await expect.poll(async()=>{
-      await peer.bringToFront();
-      return page.evaluate(()=>document.visibilityState);
-    },{timeout:15_000}).toBe('hidden');
+    await peer.bringToFront();
     await expect(peer.getByTestId('world-coins')).toHaveText(String(initial.coins));
     await peer.getByTestId('town-offer-water').getByRole('button',{name:'购买本日货箱'}).click();
     const expected=buyTownSupply(initial,'water');
@@ -1200,12 +1222,18 @@ test('mobile workshop resumes missed storage notifications without rewinding its
     await expect(peer.getByTestId('world-coins')).toHaveText(String(expected.coins));
     await expect.poll(()=>readU10Auto(peer)).toEqual(expected);
     await expect.poll(()=>page.evaluate(()=>Number(document.documentElement.dataset.u10DroppedStorage??'0')),{timeout:15_000}).toBeGreaterThan(0);
-    // The hidden page must have missed the update before its actual resume.
+    // Prove that the listener missed a real committed write, then explicitly
+    // deliver the lifecycle wake while the actual page is foregrounded.
     await expect(page.getByTestId('v2-coins')).toHaveText(String(initial.coins));
+    expect(await readU10Auto(page)).toEqual(expected);
     await expect.poll(async()=>{
       await page.bringToFront();
       return page.evaluate(()=>document.visibilityState);
     },{timeout:15_000}).toBe('visible');
+    await page.evaluate(()=>{
+      delete document.documentElement.dataset.u10DropStorage;
+      window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+    });
     await expect(page.getByTestId('v2-coins')).toHaveText(String(expected.coins));
     await expect(stage).toHaveAttribute('data-last-stock-plots','5');
     await u10DevicePlot(page,5,true);
@@ -1216,7 +1244,6 @@ test('mobile workshop resumes missed storage notifications without rewinding its
     // A delayed historical payload must neither restore old stock nor erase
     // the player's new selection. Inject notifications only, not outcomes.
     await page.evaluate(({key,old})=>{
-      delete document.documentElement.dataset.u10DropStorage;
       window.dispatchEvent(new StorageEvent('storage',{key,newValue:old}));
       window.dispatchEvent(new StorageEvent('storage',{key,newValue:null}));
       window.dispatchEvent(new Event('moonwork:v2-update'));
