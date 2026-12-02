@@ -801,6 +801,13 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         return {pending:(state.pending??[]).filter(entry=>entry.name===lock).length,
           held:(state.held??[]).filter(entry=>entry.name===lock).length};
       },WORKSHOP_SAVE_LOCK);
+      const activate=async(tab:Page,label:string)=>{
+        // Do not treat a resolved activation request as proof of visibility.
+        await expect.poll(async()=>{
+          await tab.bringToFront();
+          return tab.evaluate(()=>document.visibilityState);
+        },{timeout:15_000,message:`U10 ${label} must become visible`}).toBe('visible');
+      };
       const assertResult=async(tab:Page)=>{
         await expect(tab.getByTestId('workshop-auto-toggle')).toHaveAttribute('aria-pressed',String(Boolean(expected.auto?.enabled)));
         const delivery=tab.getByTestId('workshop-auto-contract-toggle');
@@ -830,16 +837,35 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         }),WORKSHOP_SAVE_LOCK);
         await test.step('both actual buttons queue before the holder closes',async()=>{
           const clickVisible=async(tab:Page,label:string)=>{
-            // A single bringToFront can return before Chromium updates tab
-            // visibility. Re-request activation within the original bounded
-            // poll; do not fake visibility or dispatch a synthetic click.
-            await expect.poll(async()=>{
-              await tab.bringToFront();
-              return tab.evaluate(()=>document.visibilityState);
-            },{timeout:15_000,message:`U10 ${label} must become visible before the real click`}).toBe('visible');
+            await activate(tab,label);
             await readyU10AutoWorkshop(tab);
-            await expect(tab.getByTestId(id)).toBeEnabled();
-            await tab.getByTestId(id).click({timeout:15_000});
+            const button=tab.getByTestId(id);
+            await expect(button).toBeEnabled();
+            await button.evaluate(el=>el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'}));
+            // Chromium can stall the RAF-based locator stability wait when
+            // switching two WebGL tabs. Require two stable, unobscured native
+            // hit-test samples instead, then send one real mouse click.
+            let previous='';
+            let point={x:0,y:0};
+            await expect.poll(async()=>{
+              const hit=await button.evaluate((el:HTMLElement)=>{
+                const rect=el.getBoundingClientRect(),style=getComputedStyle(el);
+                const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+                const target=document.elementFromPoint(x,y);
+                const ready=document.visibilityState==='visible'&&
+                  rect.width>0&&rect.height>0&&style.visibility==='visible'&&
+                  style.display!=='none'&&!el.closest('[inert]')&&
+                  !el.matches(':disabled,[aria-disabled="true"]')&&
+                  target!==null&&el.contains(target);
+                return {ready,x,y,width:rect.width,height:rect.height};
+              });
+              const signature=JSON.stringify([hit.x,hit.y,hit.width,hit.height]);
+              const stable=hit.ready&&previous===signature;
+              previous=hit.ready?signature:'';
+              if(stable)point={x:hit.x,y:hit.y};
+              return stable;
+            },{timeout:15_000,message:`U10 ${label} real button must be stable and unobscured`}).toBe(true);
+            await tab.mouse.click(point.x,point.y);
           };
           await clickVisible(page,'first workshop');
           await expect.poll(async()=> (await queue(page)).pending,{timeout:15_000}).toBe(1);
@@ -849,13 +875,21 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         });
         await test.step('close holder, drain both real transactions, compare full save',async()=>{
           await holder.close();
-          for(const tab of tabs){
+          // The UI cannot be required to reflect a transaction before the
+          // browser has actually granted and drained both queued requests.
+          // Alternate real foreground activation while observing the lock.
+          let turn=0;
+          await expect.poll(async()=>{
+            const tab=tabs[turn++%tabs.length];
             await tab.bringToFront();
-            await assertResult(tab);
-          }
-          await expect.poll(()=>queue(peer),{timeout:15_000}).toEqual({pending:0,held:0});
+            return queue(tab);
+          },{timeout:15_000,message:'U10 both real transactions must drain'}).toEqual({pending:0,held:0});
           expect(await readU10Auto(peer)).toEqual(expected);
-          for(const tab of tabs)await assertResult(tab);
+          for(const [index,tab] of tabs.entries()){
+            await activate(tab,`settled workshop ${index+1}`);
+            await assertResult(tab);
+            expect(await readU10Auto(tab)).toEqual(expected);
+          }
         });
         await peer.close();
         await page.bringToFront();

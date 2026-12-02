@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 整合候选（G2 290份字面审计；G3.2 双父临时整合，正式门禁待齐；未推进 PR、G4–G6 待验） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 整合候选（161e5b0 Gameplay 2 flaky；cbe87cb 修复已同步，正式父复验待齐；G4–G7 未验） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,10 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U10-G3.3 临时整合候选同步（2026-12-02）：将正式 cbe87cb 的完整双工坊自动命令测试块逐字同步到 b2d992f，核验旧块与正式父161e5b0完全一致；保留所有累积事务实现、手机漏收通知专项及既有测试。双父提交（临时 b2d992f、正式 cbe87cb）保留双方历史；本临时 SHA 不推进 PR，正式父新CI须独立全绿再非强制快进。未本地执行编译或Chromium，G4–G7 仍未完成；同形ABA、物理进程中断及手机实证仍待。不进入U11、不合并main、不发布、不重评。
+
+U10-G3.3 正式候选第二次回归阻塞修复（2026-12-02）：161e5b0 同 SHA Quality（63文件/309 Vitest）、Pixel、Desktop success；[Gameplay 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/46866717796/job/143409945404) 227项/222 passed/2 flaky/3 skipped/0 failed，零flaky门禁失败。390px start 首次在 close holder 后、确认队列排空前的5s HUD断言超时（false），pause 首次在第二标签 locator.click 的 visible/enabled/stable 等待15s超时，重试均通过；未证明具体 Chromium 调度根因或经济不变量失败。正式 E2E 先关闭真实持锁页，再在原15s期限交替实际前台激活并确认锁队列完全排空、核对完整主档，再逐个激活校验双端HUD/全档；按钮保留真实物理输入，使用两次稳定、可见、启用、无遮挡的 DOM 原生命中及坐标检查，再用 Playwright mouse.click，避免仅依赖跨标签 RAF stability 等待。保留原15s/120s及重试门禁、两个 pending/一个 held、初始与最终全档、刷新断言，无 force、无 DOM click、无伪结算、无生产代码变更。新修复未本地运行，须同 SHA 四项复验；已整合的临时 b2d992f 保留并需同步本修复后再安全快进，不提前推进 PR 到累积候选。G2 不重复；同形ABA、手机漏通知实证、物理进程中断仍待验。U10不关闭、不进入U11、不合并main、不发布、不重评。
 
 U10-G3.2 双候选 Git 整合（2026-12-02）：共同祖先 37b8d10，正式父 161e5b0（独有4提交/4文件），临时父 73f714b（独有13提交/29文件）。对正式候选相对共同祖先的两份代码文件逐个核对 unified diff 的完整 postimage（workshop-lab-stage.ts 3块、moonwork-next-workshop.spec.ts 3块），6/6 已逐字包含于临时文件，保留临时分支全部代码与测试 blob；两份既有文档保留双方全部历史新增段落，只收敛唯一 U10 状态行。构建双父 Git merge commit 于既有临时分支，不改 main/PR HEAD，不覆盖或丢弃任何一侧提交。整合时正式父同 SHA 状态：Gameplay Browser Review: in_progress；Desktop Visual Review: in_progress；Quality: success；R12 Art Pixel Evidence: success。本整合提交非正式 PR 验收基线，未本地编译、未运行 Chromium；不能以父提交 CI 代替整合 SHA 验收。待正式父四项全绿，确认 PR HEAD 仍为父/祖先，非强制快进至整合候选，独立执行 G4–G6；如父失败，先修复、重新核对并收敛差异，不绕过门禁。G2 290份字面扫描不重复；手机通知专项仍待实际验收，同形设备 ABA 与物理进程中断风险未关闭。无新增文件/依赖/分支，不进入 U11、不合并 main、不发布、不重评。
 
