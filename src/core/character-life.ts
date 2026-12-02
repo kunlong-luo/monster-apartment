@@ -299,11 +299,12 @@ export function workerStoryProgress(
   return {current,next,ready:true,hint:'新的工坊往事可以收录。'};
 }
 export function recordWorkerStoryChapter(
-  state:CharacterLifeState,id:WorkerCharacterId,completedOrders:number
+  state:CharacterLifeState,id:WorkerCharacterId,completedOrders:number,chapter:1|2
 ):CharacterLifeState{
   const next=workerStoryProgress(state,id,completedOrders);
-  return next.ready&&next.next!==null
-    ?{...state,workerChapters:{...state.workerChapters,[id]:next.next}}
+  // A queued click for chapter one must not silently collect chapter two.
+  return next.ready&&next.next===chapter
+    ?{...state,workerChapters:{...state.workerChapters,[id]:chapter}}
     :state;
 }
 export function workerStoryChapterText(

@@ -49,17 +49,17 @@ function YueshaPrivateRoomView({completed,reviewEnabled}:YueshaRoomProps&{review
   const {status,progress}=useCharacterLife();
   const choice=progress.decisions['yuesha-first-visit'];
   const observed=progress.observations?.yuesha??[];
-  useEffect(()=>{if(status==='ok')commitCharacterLife({type:'visit',id:'yuesha'});},[status]);
-  const inspect=(item:Hotspot)=>{
+  useEffect(()=>{if(status==='ok')void commitCharacterLife({type:'visit',id:'yuesha'});},[status]);
+  const inspect=async(item:Hotspot)=>{
     setHotspot(item);
     setReaction(roomSceneReaction('yuesha',item));
     setPose(roomObjectPose('yuesha',item));
-    const result=commitCharacterLife({type:'inspect',id:'yuesha',item});
+    const result=await commitCharacterLife({type:'inspect',id:'yuesha',item});
     setFeedback(result==='applied'?'你记下了这段细节。':result==='duplicate'?'这个物品你已经仔细看过了。':'人物观察记录暂时无法保存。');
   };
-  const discuss=(value:YueshaChoice)=>{
+  const discuss=async(value:YueshaChoice)=>{
     setPose(value==='transparent'?'warm':'attentive');
-    const result=commitCharacterLife({type:'yuesha-choice',choice:value});
+    const result=await commitCharacterLife({type:'yuesha-choice',choice:value});
     setFeedback(result==='applied'?'月纱记住了你的选择。':result==='duplicate'?'这段初次谈话已经记录。':'人物档案无法写入，原存档未被覆盖。');
   };
   const revisit=(item:Hotspot)=>{

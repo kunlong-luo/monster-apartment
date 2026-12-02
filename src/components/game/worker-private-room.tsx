@@ -54,25 +54,26 @@ function WorkerPrivateRoomView({id,onClose,working,completedOrders,reviewEnabled
   const observed=progress.observations?.[id]??[];
   const story=workerStoryProgress(progress,id,completedOrders);
   useEffect(()=>{
-    if(status==='ok')commitCharacterLife({type:'visit',id});
+    if(status==='ok')void commitCharacterLife({type:'visit',id});
   },[status,id]);
 
-  const inspect=(item:RoomObjectId)=>{
+  const inspect=async(item:RoomObjectId)=>{
     setSelectedItem(item);
     setReaction(roomSceneReaction(id,item));
     setPose(roomObjectPose(id,item));
     if(status!=='ok'){setNotice('此时无法保存人物观察，已有记录不会被覆盖。');return;}
-    const result=commitCharacterLife({type:'inspect',id,item});
+    const result=await commitCharacterLife({type:'inspect',id,item});
     setNotice(result==='applied'?'你记下了这个细节。':result==='duplicate'?'你曾经留意过这件物品。':'观察记录暂时无法保存。');
   };
-  const answer=(value:WorkerChoice)=>{
+  const answer=async(value:WorkerChoice)=>{
     setPose(value==='care'?'warm':'attentive');
-    const result=commitCharacterLife({type:'worker-choice',id,choice:value});
+    const result=await commitCharacterLife({type:'worker-choice',id,choice:value});
     setNotice(result==='applied'?'这次交谈成为了你们共同的回忆。':result==='duplicate'?'你们已经谈过这件事。':'选择未能保存，原档不会被覆盖。');
   };
   const foundHint=observed.includes(scene.objects[0].id)&&observed.includes(scene.objects[1].id);
-  const collectStory=()=>{
-    const result=commitCharacterLife({type:'worker-chapter',id});
+  const collectStory=async()=>{
+    if(!story.ready||story.next===null)return;
+    const result=await commitCharacterLife({type:'worker-chapter',id,chapter:story.next});
     setNotice(result==='applied'?'已将工坊往事写入人物故事档案。':
       result==='duplicate'?'条件尚未达成，或这一幕已经收录。':'暂时无法保存故事；原有记录已保留。');
     if(result==='applied')setStoryOpen(true);
