@@ -112,7 +112,9 @@ export function WorkshopContractPanel({
           <span>
             额外晶核{' '}
             <b id="patron-progress" data-testid="v2-patron-progress">
-              {world.warehouse.core}/{patron?.cores ?? 0}
+              {patronStatus==='completed'?`已交付 ${patron?.cores}/${patron?.cores}`:
+                patronStatus==='missed'||patronStatus==='expired'?`未交付 0/${patron?.cores}`:
+                `${world.warehouse.core}/${patron?.cores ?? 0}`}
             </b>
           </span>
           <span id="patron-days" data-testid="v2-patron-days">

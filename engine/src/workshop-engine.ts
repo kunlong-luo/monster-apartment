@@ -249,6 +249,7 @@ export function validWorkshop(value:unknown):value is WorkshopState {
       ||!Number.isSafeInteger(s.warehouse?.core)||s.warehouse!.core<0
       ||!Number.isSafeInteger(s.order?.due)||!Number.isSafeInteger(s.order?.cores)
       ||!Number.isSafeInteger(s.order?.reward)||s.order!.cores<1
+      ||s.order!.due<1||s.order!.reward<1
       ||(s.order?.premium!==undefined&&s.order.premium!==true)
       ||!Number.isSafeInteger(s.completed)||s.completed! < 0
       ||!Number.isSafeInteger(s.failed)||s.failed! < 0)return false;

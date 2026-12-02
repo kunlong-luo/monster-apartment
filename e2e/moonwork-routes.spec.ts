@@ -396,6 +396,11 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     expect(after.tiles[7].stored).toBe(0);
     expect(after.completed).toBe(2);
     expect(after.patron.status).toBe('completed');
+    expect(after.coins).toBe(before.coins+215+135);
+    expect(after.failed).toBe(before.failed);
+    expect(after.order).toEqual({due:10,cores:4,reward:120});
+    await expect(page.getByTestId('v2-patron-progress')).toHaveText('已交付 5/5');
+    await expect(page.getByTestId('v2-completed')).toHaveText('2');
     await navigateScene(page,'/town/');
     await expect(page.getByTestId('world-cores')).toHaveText('3');
     await page.getByTestId('town-offer-water').getByRole('button',{name:'购买本日货箱'}).click();
@@ -415,6 +420,10 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     await navigateScene(page,'/orders/');
     await expect(page.getByTestId('world-cores')).toHaveText('3');
     await expect(page.getByText('当前状态：交付完成')).toBeVisible();
+    await expect(page.getByTestId('order-primary-facts')).toContainText('第 10 天');
+    await expect(page.getByTestId('order-primary-facts')).toContainText('120');
+    await expect(page.getByText('累计交付 2 单',{exact:false})).toBeVisible();
+    await expect(page.getByRole('button',{name:'接受月纱委托'})).toHaveCount(0);
     await navigateScene(page,'/');
     await expect(page.getByTestId('lobby-cores')).toHaveText('3');
     await page.goto('/apartment/');
