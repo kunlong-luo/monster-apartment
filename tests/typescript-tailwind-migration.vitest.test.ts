@@ -199,15 +199,24 @@ describe('game runtime TypeScript + Tailwind v4 migration boundaries',()=>{
     expect(runtime).not.toContain("root.addEventListener('click'");
     expect(runtime).not.toContain("origin.closest");
     expect(client).toContain('gameController.current?.dispatch(action)');
-    expect(client).toContain("onAction({type:'reset'})");
-    expect(controls).toContain("onAction({type:'shift'})");
-    expect(controls).toContain("onAction({type:'toggle-move'})");
+    // A queued command must describe the target rendered before the lock wait.
+    expect(client).toContain("onAction({type:'reset',expectedRaw:displayedRaw})");
+    expect(controls).toContain("onAction({type:'shift',expectedDay:world.day})");
+    expect(controls).toContain("onAction({type:'toggle-move',target:plotTarget(world,selectedPlot),cancel:isMoving})");
     expect(controls).toContain("type:'choose-worker',worker:id");
     expect(controls).toContain("type:'choose-machine',machine:id");
-    expect(stage).toContain("onAction({type:'salvage'})");
-    expect(stage).toContain("onAction({type:'upgrade'})");
-    expect(patron).toContain("onAction({type:'accept-patron'})");
-    expect(patron).toContain("onAction({type:'import-patron-core'})");
+    expect(stage).toContain("onAction({type:'salvage',target:plotTarget(world,selectedPlot)})");
+    expect(stage).toContain("onAction({type:'upgrade',target:plotTarget(world,selectedPlot)})");
+    expect(patron).toContain("onAction({type:'accept-patron',target:contractTarget(patron)})");
+    expect(patron).toContain("onAction({type:'import-patron-core',target:contractTarget(patron)})");
+    const cinematic=read('src/components/moonwork/workshop-cinematic-stage.tsx');
+    expect(cinematic).toContain("onAction({type:'select-plot',target:plotTarget(world,station.plot)})");
+    expect(cinematic).toContain("onAction({type:'select-plot',target:plotTarget(world,candidate.plot)})");
+    const lobby=read('src/components/game/gothic-lobby.tsx');
+    const primitives=read('src/components/moonwork/world-primitives.tsx');
+    expect(lobby).toContain("const command=worldCommand(world,'accept')");
+    expect(primitives).toContain("window.localStorage,worldCommand(world,type),navigator.locks");
+    expect(runtime).toContain("dispatch:(action)=>runSerializedAction(()=>dispatch(action))");
   });
   it('reuses Pixi ground tiles and pauses worker animation with game motion setting',()=>{
     const scene=read('engine/src/workshop-lab-stage.ts');
