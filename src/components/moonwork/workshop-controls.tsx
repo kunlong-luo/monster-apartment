@@ -465,7 +465,7 @@ export function WorkshopControls({
         </button>}
         <button type="button" id="shift" data-testid="v2-shift"
           disabled={Boolean(world.auto?.enabled)}
-          onClick={()=>onAction({type:'shift'})} aria-label="开始一天生产轮班"
+          onClick={()=>onAction({type:'shift',expectedDay:world.day})} aria-label="开始一天生产轮班"
           className="gothic-action-button shift-btn min-h-11 flex-1 rounded-lg border px-2 text-xs font-semibold transition-colors focus-visible:outline-2 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-45">
           <span className="inline-flex items-center gap-1.5"><Play aria-hidden="true" size={15} fill="currentColor" strokeWidth={1.5}/>手动轮班</span>
         </button>

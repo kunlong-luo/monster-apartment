@@ -262,6 +262,11 @@ function dispatch(action:WorkshopAction):void{
       break;
     }
     case 'shift':{
+    // A click on an old calendar day must not advance a second day.
+    if(world.day!==action.expectedDay){
+      message='轮班日期已更新，本次操作未执行。请确认当前日期后再轮班。';
+      effect='normal';render();break;
+    }
     if(world.auto?.enabled){
       message='自动产线运行中。先暂停自动生产，再手动推进委托日。';
       effect='normal';render();break;
@@ -285,6 +290,11 @@ function dispatch(action:WorkshopAction):void{
       break;
     }
     case 'reset':{
+    // The confirmation applies only to the exact save displayed before it.
+    if(expectedRaw!==action.expectedRaw){
+      message='存档已更新，重新开始未执行。请确认最新进度后重新确认。';
+      effect='bad';render();break;
+    }
     if(apply(newWorkshop(),'新工坊已开始。先连接温室和水泵。')){
       clearChoice();selectedPlot=null;
     }

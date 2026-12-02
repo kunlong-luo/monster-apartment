@@ -26,8 +26,8 @@ export type WorkshopAction=
   |{type:'toggle-move'}
   |{type:'salvage'}
   |{type:'upgrade'}
-  |{type:'shift'}
-  |{type:'reset'}
+  |{type:'shift';expectedDay:number}
+  |{type:'reset';expectedRaw:string}
   |{type:'accept-patron'}
   |{type:'import-patron-core'};
 

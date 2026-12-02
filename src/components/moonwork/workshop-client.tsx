@@ -127,6 +127,7 @@ export function WorkshopClient() {
   // No localStorage or save schema changes for visual mode switching.
   const [sceneMode,setSceneMode]=useState<'cinematic'|'grid'>('cinematic');
   const savedWorld = useWorkshopWorld();
+  const displayedRaw=useMoonworkState(state=>state.raw);
   const world = savedWorld ?? newWorkshop();
   // Each line reacts to the actual saved machines, shift projection and
   // deadlines. No fabricated production claims or new story save field.
@@ -367,8 +368,9 @@ export function WorkshopClient() {
               id="reset"
               data-testid="v2-reset"
               onClick={()=>{
-                if(window.confirm('将重新开始月光工坊并覆盖当前工坊存档，无法撤销。确定继续吗？'))
-                  onAction({type:'reset'});
+                // Capture the displayed raw save before the blocking confirmation.
+                if(displayedRaw!==null&&window.confirm('将重新开始月光工坊并覆盖当前工坊存档，无法撤销。确定继续吗？'))
+                  onAction({type:'reset',expectedRaw:displayedRaw});
               }}
               aria-label="重新开始"
               data-tooltip="重新开始工坊"

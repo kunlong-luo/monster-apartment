@@ -1,6 +1,6 @@
 import {test,expect,type Page} from '@playwright/test';
 import {navigateScene,expectSceneNavigation} from './helpers/scene-navigation';
-import {newWorkshop} from '../engine/src/workshop-engine';
+import {newWorkshop,runShift} from '../engine/src/workshop-engine';
 import {startWorkshopAuto,setWorkshopAutoDelivery,pauseWorkshopAuto,simulateWorkshopAutoUntil,AUTO_CONTRACT_DAY_MS} from '../engine/src/workshop-auto-production';
 import {WORKSHOP_SAVE_LOCK,WORKSHOP_SAVE_KEY} from '../engine/src/workshop-save-transaction';
 
@@ -877,6 +877,87 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         expect((await readU10Auto(page)).completed).toBe(1);
         expect((await readU10Auto(page)).auto.enabled).toBe(false);
       });
+    }finally{if(!peer.isClosed())await peer.close();}
+  });
+}
+
+// The same user-visible day and reset confirmation must not be reinterpreted
+// against a later save just because the exclusive lock was busy.
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`two workshop tabs reject stale shifts and confirmed resets at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(120_000);
+    await openU10AutoWorkshop(page,viewport,u10AutoStart);
+    const peer=await context.newPage();
+    const countPending=(tab:Page)=>tab.evaluate(async lock=>
+      (await navigator.locks.query()).pending?.filter(entry=>entry.name===lock).length??0,
+      WORKSHOP_SAVE_LOCK);
+    const hold=async()=>{
+      await page.bringToFront();
+      await page.evaluate(lock=>new Promise<void>((ready,reject)=>{
+        void navigator.locks.request(lock,()=>new Promise<void>(release=>{
+          window.addEventListener('u10-release-manual-lock',()=>release(),{once:true});
+          ready();
+        })).catch(reject);
+      }),WORKSHOP_SAVE_LOCK);
+    };
+    const release=async()=>{
+      await page.bringToFront();
+      await page.evaluate(()=>window.dispatchEvent(new Event('u10-release-manual-lock')));
+    };
+    const drain=async()=>{
+      await peer.bringToFront();
+      await expect.poll(()=>peer.evaluate(async lock=>{
+        const state=await navigator.locks.query();
+        return [...(state.pending??[]),...(state.held??[])].filter(entry=>entry.name===lock).length;
+      },WORKSHOP_SAVE_LOCK),{timeout:15_000}).toBe(0);
+    };
+    const day=async(value:number)=>{
+      for(const tab of [page,peer])await expect(tab.getByTestId('v2-day')).toHaveText(String(value));
+    };
+    try{
+      await openU10AutoWorkshop(peer,viewport,u10AutoStart);
+      await day(1);
+      const initial=newWorkshop();
+      expect(await readU10Auto(peer)).toEqual(initial);
+      await test.step('same displayed day: two queued shifts, one settlement',async()=>{
+        await hold();
+        try{
+          await page.getByTestId('v2-shift').click();
+          await expect.poll(()=>countPending(page)).toBeGreaterThanOrEqual(1);
+          await peer.bringToFront();
+          await peer.getByTestId('v2-shift').click();
+          await expect.poll(()=>countPending(peer)).toBeGreaterThanOrEqual(2);
+          expect(await readU10Auto(peer)).toEqual(initial);
+        }finally{await release();}
+        await drain();
+        await day(2);
+        expect(await readU10Auto(peer)).toEqual(runShift(initial));
+      });
+      await test.step('confirmed reset waits behind a real shift and cannot erase it',async()=>{
+        const before=runShift(initial);
+        await hold();
+        try{
+          await peer.bringToFront();
+          await peer.getByTestId('v2-shift').click();
+          await expect.poll(()=>countPending(peer)).toBeGreaterThanOrEqual(1);
+          await page.bringToFront();
+          page.once('dialog',dialog=>void dialog.accept());
+          await page.getByTestId('v2-reset').click();
+          await expect.poll(()=>countPending(page)).toBeGreaterThanOrEqual(2);
+          expect(await readU10Auto(page)).toEqual(before);
+        }finally{await release();}
+        await drain();
+        await day(3);
+        expect(await readU10Auto(peer)).toEqual(runShift(before));
+      });
+      await page.bringToFront();
+      await page.getByTestId('v2-shift').click();
+      await day(4);
+      expect(await readU10Auto(page)).toEqual(runShift(runShift(runShift(initial))));
+      await peer.close();
+      await page.reload();
+      await expect(page.getByTestId('v2-day')).toHaveText('4');
+      expect(await readU10Auto(page)).toEqual(runShift(runShift(runShift(initial))));
     }finally{if(!peer.isClosed())await peer.close();}
   });
 }
