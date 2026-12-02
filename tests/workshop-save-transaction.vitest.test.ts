@@ -63,6 +63,34 @@ describe('R05 exclusive V2 world save transactions',()=>{
       reduceWorldAction(simulateWorkshopAutoUntil(world,31000),'marketCore'));
     expect(actual.auto?.produced.water).toBeGreaterThanOrEqual(2);
   });
+  it('preserves invalid commission receipts and never settles a corrupt record',async()=>{
+    const base=newWorkshop();
+    const blank={water:0,fiber:0,cores:0,blocked:[],fulfilled:false,lost:false};
+    const {locks}=queuedLocks();
+    for(const last of [
+      {...blank,fulfilled:true},
+      {...blank,lost:true},
+      {...blank,fulfilled:true,lost:true},
+      {...blank,milestone:5},
+      {...blank,blocked:'broken'},
+      {...blank,cores:-1},
+      {...blank,fulfilled:'true'},
+    ]){
+      const raw=JSON.stringify({...base,last});
+      const s=storage(raw);
+      expect(parseWorkshopSnapshot(raw)).toBeNull();
+      expect(await transactWorkshopSave(s,locks,runShift)).toBe('missing');
+      expect(s.getItem(WORKSHOP_SAVE_KEY)).toBe(raw);
+    }
+    const delivered=runShift({...base,day:5,warehouse:{core:2}});
+    expect(delivered.completed).toBe(1);
+    expect(parseWorkshopSnapshot(JSON.stringify(delivered))).toEqual(delivered);
+    const missed=runShift({...base,day:5});
+    expect(missed.failed).toBe(1);
+    expect(parseWorkshopSnapshot(JSON.stringify(missed))).toEqual(missed);
+    expect(parseWorkshopSnapshot(JSON.stringify({...delivered,last:{...delivered.last,milestone:5}}))).toBeNull();
+  });
+
   it('protects invalid saves, missing locks and stale snapshots',async()=>{
     const {locks}=queuedLocks();
     const corrupted=storage('{not-json');

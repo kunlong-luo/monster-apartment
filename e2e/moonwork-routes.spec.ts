@@ -445,6 +445,60 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     await expect(page.getByTestId('ga-cores')).toHaveText('3');
     expect(await raw()).toBe(committed);
   });
+  test(`same-day commission shortage settles formal order first and never repeats loss at ${viewport.width}px`,async({page})=>{
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const key='monster-apartment:workshop-v2-lab';
+    const initial={
+      version:2,day:6,coins:132,tiles:Array.from({length:15},()=>null),
+      warehouse:{core:8},order:{due:6,cores:3,reward:95},last:null,
+      completed:1,failed:0,patron:{status:'offered',due:6,cores:5,reward:135}
+    };
+    await page.addInitScript(({key,initial})=>{
+      if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify(initial));
+    },{key,initial});
+    const raw=()=>page.evaluate(key=>localStorage.getItem(key),key);
+    const read=async()=>JSON.parse((await raw())!);
+    await page.goto('/orders/');
+    await page.getByRole('button',{name:'接受高额大宗订单'}).click();
+    await page.getByRole('button',{name:'接受月纱委托'}).click();
+    await expect(page.getByText('当前状态：进行中')).toBeVisible();
+    await navigateScene(page,'/workshop/');
+    await expect(page.getByTestId('v2-stage').locator('canvas')).toBeVisible({timeout:25_000});
+    const shift=page.getByTestId('v2-shift');
+    await shift.click();
+    await expect(page.getByTestId('v2-day')).toHaveText('7');
+    await expect(page.getByTestId('v2-coins')).toHaveText('327');
+    await expect(page.getByTestId('v2-patron-progress')).toHaveText('未交付 0/5');
+    await expect(page.getByTestId('v2-patron-card')).toHaveAttribute('data-status','missed');
+    expect(await read()).toMatchObject({day:7,coins:327,warehouse:{core:0},
+      completed:2,failed:0,order:{due:10,cores:4,reward:120},patron:{status:'missed'}});
+    await navigateScene(page,'/orders/');
+    await expect(page.getByText('当前状态：未能如约交付')).toBeVisible();
+    await expect(page.getByRole('button',{name:'接受月纱委托'})).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('world-coins')).toHaveText('327');
+    await navigateScene(page,'/workshop/');
+    await expect(page.getByTestId('v2-stage').locator('canvas')).toBeVisible({timeout:25_000});
+    for(const day of [8,9,10,11]){
+      await shift.click();
+      await expect(page.getByTestId('v2-day')).toHaveText(String(day));
+      await expect(page.getByTestId('v2-coins')).toHaveText(day===11?'312':'327');
+    }
+    const failed=await read();
+    expect(failed).toMatchObject({day:11,coins:312,warehouse:{core:0},
+      completed:2,failed:1,order:{due:14,cores:5,reward:145},patron:{status:'missed'},
+      last:{fulfilled:false,lost:true}});
+    await expect(page.getByTestId('v2-failed')).toHaveText('1');
+    const committed=await raw();
+    await navigateScene(page,'/orders/');
+    await expect(page.getByText('累计逾期 1 单',{exact:false})).toBeVisible();
+    await expect(page.getByText('当前状态：未能如约交付')).toBeVisible();
+    await navigateScene(page,'/warehouse/');
+    await expect(page.getByTestId('warehouse-purchase-blocked')).toContainText('已结束');
+    await page.reload();
+    expect(await raw()).toBe(committed);
+  });
   test(`shared calendar waits for real stock and advances once after an explicit auto contract opt-in at ${viewport.width}px`,async({page})=>{
     test.setTimeout(120_000);
     await page.setViewportSize(viewport);

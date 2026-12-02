@@ -253,6 +253,21 @@ export function validWorkshop(value:unknown):value is WorkshopState {
       ||(s.order?.premium!==undefined&&s.order.premium!==true)
       ||!Number.isSafeInteger(s.completed)||s.completed! < 0
       ||!Number.isSafeInteger(s.failed)||s.failed! < 0)return false;
+  // A retained manual report is historical, but must not claim a delivery
+  // or milestone contradicted by the authoritative cumulative ledger.
+  // Preserve the existing tolerance for older saves with no report.
+  if(s.last!=null){
+    const report=s.last;
+    if(typeof report!=='object'
+      ||![report.water,report.fiber,report.cores].every(n=>Number.isSafeInteger(n)&&n>=0)
+      ||!Array.isArray(report.blocked)||!report.blocked.every(reason=>typeof reason==='string')
+      ||typeof report.fulfilled!=='boolean'||typeof report.lost!=='boolean'
+      ||(report.fulfilled&&report.lost)
+      ||(report.fulfilled&&s.completed===0)||(report.lost&&s.failed===0)
+      ||(report.premium!==undefined&&typeof report.premium!=='boolean')
+      ||(report.milestone!==undefined&&
+        ((report.milestone!==3&&report.milestone!==5)||!report.fulfilled||s.completed!<report.milestone)))return false;
+  }
   if(s.market!==undefined){
     if(!s.market||!Number.isSafeInteger(s.market.day)
       ||s.market.day<1||s.market.day>s.day!

@@ -18,7 +18,7 @@
 | U06 | 共享星币 | U04 | 大厅/公寓/工坊/街区/仓库真实交易前后一致 | 通过（231f000 同 SHA 四项 CI、双端真实交易与损坏档专项） |
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
-| U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 修复候选（e73d925 四项 CI 通过；补充双端人物奖励、写失败专项待验） |
+| U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 修复候选（175 份运行源码字面专项完成；补充损坏报告、双端同日缺货及人物奖励待同 SHA CI） |
 | U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 待办 |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U09 全量运行源码字面专项与补充候选：固定 b072bec 完整 Git 树 841 条、app/src/engine/src 175 份 TS/TSX/JS/CSS/JSON 分批逐份读取，0 读取失败；按 patron/completed/failed/acceptPremiumOrder/acceptPatronCommission/claimProgressTickets/runShift/settleWorkshopDay/SAVE_KEY/委托/交付/履约等明确标识扫描并回读命中，未发现第二套经营委托引擎。工坊手动/自动共用结算，正式累计完成数为人物剧情和召唤进度来源，居民交易与特别委托终态独立于正式计数，保留既有规则。发现手动报告 last 未被校验，损坏报告可能产生虚假交付/里程碑或渲染异常；复用 validWorkshop 校验报告结构、计数矛盾及里程碑，保留原本无报告旧档容忍，不新增字段或写入路径。扩展既有事务单测验证原字节保护，双端真实高额/月纱同日缺货、优先结算、终态、后续正式逾期及刷新断言。b072bec 查询时 Quality/Pixel 成功、Desktop/Gameplay 运行中；新 SHA 四项独立核验。非任意动态拼接形式证明，未本地运行或人工阅图；U09 仍修复候选，不启动 U10、不合并、不发布、不重评。
 
 U09 补充修复候选：e73d925 四项同 SHA CI 成功（Quality 63 文件/306 Vitest；Gameplay full 205 passed/3 skipped，Desktop 工坊定向 34 passed、研究 8 passed；Pixel 成功）。现有角色支线 E2E 曾在浏览器外预结算首单，改成双端浏览器真实手动轮班：先确认剧情/召唤券锁定，注入一次经营写失败并验证原字节、剧情与票数不变，再真实成功交付，检查首单剧情收录及召唤券 4→5、重复刷新不加票。扩展双端既有高额/月纱接受操作失败保护后刷新重试；委托所展示真实累计逾期数。测试种子为真实引擎生成的结算前状态，不直接写入成功结果。新 SHA 尚须独立四项 CI，未本地执行/人工阅图；全仓动态及字面审计尚未完结。未修改经营结算规则、存档键、独立人物事务或依赖，U09 仍候选，不进入 U10、不合并、不发布、不重评。
 
