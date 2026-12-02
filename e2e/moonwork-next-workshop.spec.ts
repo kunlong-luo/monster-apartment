@@ -792,16 +792,21 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
           void navigator.locks.request(lock,()=>new Promise<void>(()=>ready())).catch(reject);
         }),WORKSHOP_SAVE_LOCK);
         await test.step('both actual buttons queue before the holder closes',async()=>{
-          const clickVisible=async(tab:Page)=>{
-            await tab.bringToFront();
-            await expect.poll(()=>tab.evaluate(()=>document.visibilityState),{timeout:15_000}).toBe('visible');
+          const clickVisible=async(tab:Page,label:string)=>{
+            // A single bringToFront can return before Chromium updates tab
+            // visibility. Re-request activation within the original bounded
+            // poll; do not fake visibility or dispatch a synthetic click.
+            await expect.poll(async()=>{
+              await tab.bringToFront();
+              return tab.evaluate(()=>document.visibilityState);
+            },{timeout:15_000,message:`U10 ${label} must become visible before the real click`}).toBe('visible');
             await readyU10AutoWorkshop(tab);
             await expect(tab.getByTestId(id)).toBeEnabled();
             await tab.getByTestId(id).click({timeout:15_000});
           };
-          await clickVisible(page);
+          await clickVisible(page,'first workshop');
           await expect.poll(async()=> (await queue(page)).pending,{timeout:15_000}).toBe(1);
-          await clickVisible(peer);
+          await clickVisible(peer,'peer workshop');
           await expect.poll(()=>queue(peer),{timeout:15_000}).toEqual({pending:2,held:1});
           expect(await readU10Auto(peer)).toEqual(initial);
         });
