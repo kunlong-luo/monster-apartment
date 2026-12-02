@@ -46,7 +46,9 @@ let effect:'good'|'bad'|'normal'='normal';
 let disposed=false;
 let expectedRaw:string|null=null;
 // Last primary bytes observed by the scene; never an independent saved ledger.
-let observedRaw=raw;
+// A valid initial save narrows raw to string, but later storage events can
+// observe a missing primary. Keep that null observation distinct from data.
+let observedRaw:string|null=raw;
 let invalidObserved=false;
 
 function apply(next:WorkshopState,feedback:string,tone:typeof effect='normal'):boolean{
