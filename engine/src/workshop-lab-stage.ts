@@ -54,7 +54,7 @@ export async function mountWorkshopLab(
 ):Promise<LabView>{
   const app=new Application();
   await app.init({width:W,height:H,background:'#172233',preference:'webgl',
-    antialias:true,resolution:Math.min(window.devicePixelRatio||1,2)});
+    antialias:true,resolution:Math.min(window.devicePixelRatio||1,2),autoStart:false});
   // A transient web-font request must not prevent the first Pixi frame.
   // Every text label has a system-font fallback via glabel().
   try{
@@ -267,9 +267,13 @@ export async function mountWorkshopLab(
     for(const actor of actors){if(allowed)actor.play();else actor.stop();}
     for(const machine of machineAnimations){if(allowed)machine.play();else machine.stop();}
     if(!allowed)for(const actor of paintedActors)actor.sprite.y=actor.baseY;
-    // Invisible tabs must not keep scheduling WebGL work.
+    // A still-mode board still needs short action feedback and live stock
+    // painting, but does not need a full-speed WebGL frame on every RAF.
+    // Keep normal motion uncapped and keep hidden/cinematic tabs stopped.
+    app.ticker.maxFPS=allowed?0:15;
     if(document.hidden||presentationMode==='cinematic')app.ticker.stop();
     else app.ticker.start();
+    element.dataset.pixiFrameCap=String(app.ticker.maxFPS);
     element.dataset.presentationMode=presentationMode;
     element.dataset.pixiTicker=app.ticker.started?'running':'stopped';
   };
@@ -373,7 +377,7 @@ export async function mountWorkshopLab(
     }
     finishSample();
   });
-  updateMotion();
+  // The first render below starts the ticker only after the board is built.
   // Pure DOM-control changes must never dispose and restart animated sprites.
   // The engine returns immutable world snapshots for all material changes.
   let lastSnapshot:WorkshopState|null=null;
