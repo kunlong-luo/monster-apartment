@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 候选（PR 51bedc0 待完整门禁；C1–D/E/F1 临时候选，关闭等待标签/备份补偿待验） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 候选（PR 51bedc0 桌面取消重跑/Gameplay 待核；C1–F 临时候选，恢复与召唤中断待整合验收） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U10-F2/F3 双标签恢复及召唤中断候选（续 8d8b33a）：替换原同页直接写回主档模拟修复用例为1440/390真实双工坊；先真实轮班及等待完整 IDB 备份，注入损坏主档，两个恢复 modal；peer 实际恢复、再轮班，原 modal 的 reset/restore 皆被既有锁内原字节校验拒绝，全档守恒并刷新。召唤两视口各 partial/committed 两例，通过真实 UI 召唤，故障仅注入 Storage 第二键写入+回滚 remove 或 journal cleanup，等待锁队列结束，读取真实 journal/支付/卡片，关闭故障页面、新开两标签经原恢复锁回滚或确认原 draw；partial 可重新明确抽一次、committed 不重抽，两者完整字节及刷新一致。不是强杀浏览器进程，故障注入后正常关闭页面，不宣称物理 crash 证据。未修改现有恢复 reducer、schema 或依赖；新增测试未本地/CI验证。PR 51bedc0 Quality/Pixel success，Desktop 原任务安装中文字体时取消、scene-art-review success，已请求重跑取消的 desktop-review job 143360824731；Gameplay 查询仍运行。C1–F 临时分支待整合，下一步完整门禁、全仓审计与实际验收，不进入 U11、不合并、不发布、不重评。
 
 U10-E/F1 关闭等待标签及备份补偿候选（续 97fad7b）：Dexie 原镜像队列改为单一进行中任务与临时待镜像标记，主档有效变化触发、并发请求合并；失败保留标记，不自动循环重试，后续有效通知/恢复/重新订阅重试，即使主档 raw 未变。每次实际 IDB rw 事务取得顺序后读最新 localStorage，坏/缺主档绝不覆盖旧备份，相同有效 payload 不重复 put；不重放经营、不新增账本/schema、无额外定时器。新增双端各2个真实 E2E：仅注入 saves put QuotaExceededError，真实采购仍扣款一次，旧有效备份保留，恢复 put 后 focus 重试最新全档、刷新；真实两个街区购买排队（core 在前、fiber 在后），关闭等待 core 标签使 pending 2→1，关闭真实持锁页释放，仅存活 fiber 结算，主档/备份/刷新一致。仅故障注入及前置 seed，不伪造交易结果。未本地运行、未取得临时候选 CI；实际双恢复 modal 与召唤 journal 浏览器中断、完整源码审计仍待。PR 51bedc0 Quality/Pixel success、Desktop/Gameplay 查询仍运行；现有 Quality workflow 仅 main push / pull_request，临时 SHA API 确认无 workflow run，不改触发规则。保持候选独立，前置稳定后整合。无新增文件/依赖，不进入 U11、不合并、不发布、不重评。
 

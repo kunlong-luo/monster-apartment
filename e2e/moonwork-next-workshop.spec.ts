@@ -297,30 +297,67 @@ test('invalid save is preserved until the player explicitly confirms recovery', 
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('monster-apartment:workshop-v2-lab') || '{}').version)).toBe(2);
 });
 
-test('corrupt-save reset cannot erase progress repaired by another tab',async({page})=>{
-  test.setTimeout(90_000);
-  await page.goto('/workshop/');
-  await expect(page.getByTestId('v2-stage').locator('canvas')).toBeVisible({timeout:25_000});
-  await page.getByTestId('v2-shift').click();
-  await expect(page.getByTestId('v2-day')).toHaveText('2');
-  const original=await page.evaluate(()=>localStorage.getItem('monster-apartment:workshop-v2-lab')!);
-  await page.evaluate(()=>localStorage.setItem('monster-apartment:workshop-v2-lab','{broken'));
-  await page.reload();
-  const recovery=page.getByRole('alertdialog',{name:'工坊存档需要处理'});
-  await expect(recovery).toBeVisible();
-  await expect(recovery.getByTestId('workshop-backup-status')).toContainText('第 2 天',{timeout:15_000});
-  // Simulate a second tab safely repairing the primary while this modal
-  // remains open. Neither "reset" nor "restore backup" may overwrite it.
-  await page.evaluate(saved=>localStorage.setItem('monster-apartment:workshop-v2-lab',saved),original);
-  await recovery.getByRole('button',{name:'确认重新开始'}).click();
-  await expect(recovery.getByRole('alert')).toContainText('其它标签页更新');
-  expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:workshop-v2-lab'))).toBe(original);
-  await recovery.getByTestId('workshop-restore-backup').click();
-  await expect(recovery.getByRole('alert')).toContainText('存档恢复未完成');
-  expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:workshop-v2-lab'))).toBe(original);
-  await page.reload();
-  await expect(page.getByTestId('v2-day')).toHaveText('2');
-});
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`real second-tab recovery protects the repaired save against stale reset and restore at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(120_000);
+    await openU10AutoWorkshop(page,viewport,u10AutoStart);
+    await page.getByTestId('v2-shift').click();
+    await expect(page.getByTestId('v2-day')).toHaveText('2');
+    const original=await page.evaluate(key=>localStorage.getItem(key)!,WORKSHOP_SAVE_KEY);
+    // Wait for the actual mirror before introducing corruption.
+    await expect.poll(()=>page.evaluate(async key=>{
+      const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+        const req=indexedDB.open('moonwork-local-v1');
+        req.onsuccess=()=>resolve(req.result);
+        req.onerror=()=>reject(req.error);
+      });
+      try{
+        return await new Promise<unknown>((resolve,reject)=>{
+          const req=db.transaction('saves','readonly').objectStore('saves').get(key);
+          req.onsuccess=()=>resolve(req.result?.payload??null);
+          req.onerror=()=>reject(req.error);
+        });
+      }finally{db.close();}
+    },WORKSHOP_SAVE_KEY),{timeout:15_000}).toEqual(JSON.parse(original));
+    await page.evaluate(key=>localStorage.setItem(key,'{broken'),WORKSHOP_SAVE_KEY);
+    await page.reload();
+    const recovery=page.getByRole('alertdialog',{name:'工坊存档需要处理'});
+    await expect(recovery).toBeVisible();
+    await expect(recovery.getByTestId('workshop-backup-status')).toContainText('第 2 天',{timeout:15_000});
+    const peer=await context.newPage();
+    try{
+      await peer.setViewportSize(viewport);
+      await peer.emulateMedia({reducedMotion:'reduce'});
+      await peer.clock.setFixedTime(u10AutoStart);
+      await peer.goto('/workshop/');
+      const repair=peer.getByRole('alertdialog',{name:'工坊存档需要处理'});
+      await expect(repair.getByTestId('workshop-backup-status')).toContainText('第 2 天',{timeout:15_000});
+      expect(await peer.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY)).toBe('{broken');
+      // Another actual page performs recovery using the existing UI + lock.
+      await peer.getByTestId('workshop-restore-backup').click();
+      await readyU10AutoWorkshop(peer);
+      await expect(peer.getByTestId('v2-day')).toHaveText('2');
+      expect(await peer.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY)).toBe(original);
+      await peer.getByTestId('v2-shift').click();
+      await expect(peer.getByTestId('v2-day')).toHaveText('3');
+      const progressed=await peer.evaluate(key=>localStorage.getItem(key)!,WORKSHOP_SAVE_KEY);
+      expect(JSON.parse(progressed)).toEqual(runShift(JSON.parse(original)));
+      await page.bringToFront();
+      await expect(recovery).toBeVisible();
+      await recovery.getByRole('button',{name:'确认重新开始'}).click();
+      await expect(recovery.getByRole('alert')).toContainText('其它标签页更新');
+      expect(await page.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY)).toBe(progressed);
+      await recovery.getByTestId('workshop-restore-backup').click();
+      await expect(recovery.getByRole('alert')).toContainText('存档恢复未完成');
+      expect(await page.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY)).toBe(progressed);
+      await peer.close();
+      await page.reload();
+      await readyU10AutoWorkshop(page);
+      await expect(page.getByTestId('v2-day')).toHaveText('3');
+      expect(await page.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY)).toBe(progressed);
+    }finally{if(!peer.isClosed())await peer.close();}
+  });
+}
 
 test('a corrupt workshop save can restore its verified IndexedDB backup without wiping progress',async({page})=>{
   test.setTimeout(90_000);

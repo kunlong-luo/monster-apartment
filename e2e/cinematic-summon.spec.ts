@@ -1,4 +1,4 @@
-import {expect,test} from '@playwright/test';
+import {expect,test,type Page} from '@playwright/test';
 import {GAME_UI_RELEASE} from '../src/core/game-release';
 import {WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
 import {INITIAL_GACHA_STATE} from '../src/lib/summon/gacha-engine';
@@ -396,4 +396,97 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       expect(await read()).toEqual(rewarded);
     }finally{if(!peer.isClosed())await peer.close();}
   });
+}
+
+// Produce an interrupted journal through the actual summoning action.
+// Only browser storage faults are injected; the card and payment are real.
+const u10SummonKeys={
+  gacha:'monster-apartment:gacha-v2',
+  collection:'monster-apartment:character-collection:v1',
+  journal:'monster-apartment:summon-settlement:v1',
+};
+const u10SummonRaw=(tab:Page)=>tab.evaluate(keys=>({
+  gacha:localStorage.getItem(keys.gacha),
+  collection:localStorage.getItem(keys.collection),
+  journal:localStorage.getItem(keys.journal),
+}),u10SummonKeys);
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  for(const fault of ['partial','committed'] as const){
+    test(`interrupted ${fault} summon recovers across actual closed and reopened tabs at ${viewport.width}px`,async({page,context})=>{
+      test.setTimeout(120_000);
+      const initial=JSON.stringify({...INITIAL_GACHA_STATE,tickets:1});
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await page.addInitScript(({keys,initial})=>{
+        if(localStorage.getItem(keys.gacha)===null)localStorage.setItem(keys.gacha,initial);
+      },{keys:u10SummonKeys,initial});
+      await page.goto('/characters/#summon-screen');
+      await expect(page.getByTestId('collection-tickets')).toHaveText('1');
+      await expect(page.getByTestId('collection-summon')).toBeEnabled();
+      const before=await u10SummonRaw(page);
+      expect(before).toEqual({gacha:initial,collection:null,journal:null});
+      await page.evaluate(({keys,fault})=>{
+        const set=Storage.prototype.setItem,remove=Storage.prototype.removeItem;
+        Storage.prototype.setItem=function(key:string,value:string){
+          if(this===localStorage&&fault==='partial'&&key===keys.gacha&&
+            localStorage.getItem(keys.journal)!==null)throw new DOMException('Interrupted second write','QuotaExceededError');
+          return set.call(this,key,value);
+        };
+        Storage.prototype.removeItem=function(key:string){
+          if(this===localStorage&&localStorage.getItem(keys.journal)!==null&&
+            ((fault==='partial'&&key===keys.collection)||(fault==='committed'&&key===keys.journal)))
+            throw new DOMException('Interrupted settlement cleanup','QuotaExceededError');
+          return remove.call(this,key);
+        };
+      },{keys:u10SummonKeys,fault});
+      await page.getByTestId('collection-summon').click();
+      await expect.poll(async()=> (await u10SummonRaw(page)).journal).not.toBeNull();
+      // Observe the end of the real transaction, not merely the first journal write.
+      await expect.poll(()=>page.evaluate(async name=>{
+        const q=await navigator.locks.query();
+        return [...(q.held??[]),...(q.pending??[])].filter(entry=>entry.name===name).length;
+      },WORKSHOP_SAVE_LOCK),{timeout:15_000}).toBe(0);
+      const interrupted=await u10SummonRaw(page);
+      const journal=JSON.parse(interrupted.journal!);
+      expect(journal.version).toBe(1);
+      expect(journal.before).toEqual({gacha:before.gacha,collection:before.collection});
+      expect(JSON.parse(journal.after.gacha)).toMatchObject({tickets:0,totalSummons:1});
+      expect(JSON.parse(journal.after.collection).draws).toEqual([JSON.parse(journal.after.gacha).history[0].characterId]);
+      expect(interrupted.collection).toBe(journal.after.collection);
+      expect(interrupted.gacha).toBe(fault==='partial'?before.gacha:journal.after.gacha);
+      await page.close(); // removes the fault injection with the real document
+      const fresh=await context.newPage(),peer=await context.newPage();
+      try{
+        for(const tab of [fresh,peer]){
+          await tab.setViewportSize(viewport);
+          await tab.emulateMedia({reducedMotion:'reduce'});
+        }
+        await Promise.all([fresh,peer].map(tab=>tab.goto('/characters/#summon-screen')));
+        const expected={...(fault==='partial'?journal.before:journal.after),journal:null};
+        await expect.poll(()=>u10SummonRaw(fresh),{timeout:20_000}).toEqual(expected);
+        for(const tab of [fresh,peer])await expect(tab.getByTestId('collection-tickets')).toHaveText(fault==='partial'?'1':'0');
+        if(fault==='partial'){
+          // A deliberately new click may consume the restored ticket once.
+          await fresh.getByTestId('collection-summon').click();
+          await expect(fresh.getByTestId('collection-reveal')).toBeVisible({timeout:25_000});
+          const settled=await u10SummonRaw(fresh);
+          expect(JSON.parse(settled.gacha!)).toMatchObject({tickets:0,totalSummons:1});
+          expect(JSON.parse(settled.collection!).draws).toEqual([JSON.parse(settled.gacha!).history[0].characterId]);
+          expect(settled.journal).toBeNull();
+          await fresh.getByTestId('collection-reveal-close').click();
+        }else{
+          // Recovery finalizes the exact committed draw, not a fresh roll.
+          expect(await u10SummonRaw(peer)).toEqual(expected);
+        }
+        const final=await u10SummonRaw(fresh);
+        await peer.close();
+        await fresh.reload();
+        await expect(fresh.getByTestId('collection-tickets')).toHaveText('0');
+        expect(await u10SummonRaw(fresh)).toEqual(final);
+      }finally{
+        if(!peer.isClosed())await peer.close();
+        await fresh.close();
+      }
+    });
+  }
 }
