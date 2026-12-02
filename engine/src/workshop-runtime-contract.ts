@@ -1,7 +1,7 @@
 import {validIndex} from './workshop-model';
 import type {Craft,WorkerId,WorkshopOrder,PatronCommission,Machine,WorkshopState} from './workshop-model';
 
-/** Transient copy of a quoted plot, not a persistent machine identity. */
+/** Transient quote of a plot, including any persisted equipment instance. */
 export type PlotTarget=Readonly<{index:number;machine:Readonly<Machine>|null}>;
 export function plotTarget(world:WorkshopState,index:number|null):PlotTarget|null{
   if(index===null||!validIndex(index))return null;
@@ -12,7 +12,8 @@ export function matchesPlotTarget(world:WorkshopState,target:PlotTarget|null,che
   if(!target||!validIndex(target.index))return false;
   const actual=world.tiles[target.index],expected=target.machine;
   if(!actual||!expected)return actual===null&&expected===null;
-  return actual.craft===expected.craft&&(actual.level??1)===(expected.level??1)&&
+  return actual.instanceId===expected.instanceId&&actual.craft===expected.craft&&
+    (actual.level??1)===(expected.level??1)&&
     actual.worker===expected.worker&&(!checkStored||actual.stored===expected.stored);
 }
 
@@ -41,7 +42,7 @@ export type WorkshopSelectionListener=
   (selection:WorkshopSelectionSnapshot)=>void;
 /** Exhaustive React → game command protocol. The Pixi stage retains
  * pointer-based plot selection and calls the same runtime state machine.
- * Saved WorkshopState and all current DOM test IDs remain unchanged. */
+ * The quote carries existing save identity; all current DOM test IDs remain unchanged. */
 export type WorkshopAction=
   |{type:'choose-worker';worker:WorkerId}
   |{type:'auto-assign'}

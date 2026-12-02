@@ -22,7 +22,8 @@ const MAX_EVENTS=4000;
 
 export function workshopAutoLayout(world:WorkshopState):string{
   return world.tiles.map(machine=>machine
-    ?[machine.craft,machine.worker??'-',machineLevel(machine)].join(':'):'-').join('|');
+    ?[machine.craft,machine.worker??'-',machineLevel(machine),
+      ...(machine.instanceId===undefined?[]:[machine.instanceId])].join(':'):'-').join('|');
 }
 
 function dueAfter(world:WorkshopState,now:number):number[]{

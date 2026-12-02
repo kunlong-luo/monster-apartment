@@ -1,9 +1,10 @@
 import {describe,expect,it,vi} from 'vitest';
-import {newWorkshop,runShift,upgradeMachine,salvageMachine,assignWorker,moveMachine} from '../engine/src/workshop-engine';
-import {startWorkshopAuto,simulateWorkshopAutoUntil} from '../engine/src/workshop-auto-production';
+import {newWorkshop,resetWorkshop,runShift,upgradeMachine,salvageMachine,assignWorker,moveMachine,placeMachine,buyTownSupply} from '../engine/src/workshop-engine';
+import {startWorkshopAuto,simulateWorkshopAutoUntil,workshopAutoLayout} from '../engine/src/workshop-auto-production';
 import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK,parseWorkshopSnapshot,transactWorkshopSave,
   writeWorkshopSnapshot,withWorkshopSaveLock,subscribeSaveNotifications} from '../engine/src/workshop-save-transaction';
 import {plotTarget,matchesPlotTarget} from '../engine/src/workshop-runtime-contract';
+import {workshopStagePlotPatch} from '../engine/src/workshop-stage-diff';
 import {reduceWorldAction,commitWorldAction,worldCommand} from '../src/lib/moonwork/world-store';
 
 function storage(initial:string|null=null){
@@ -113,6 +114,88 @@ describe('R05 exclusive V2 world save transactions',()=>{
 });
 
 describe('U10 device command targets',()=>{
+  it('rejects a legacy or identified stale quote after an identical replacement under the real transaction reducer',async()=>{
+    const initial=newWorkshop();
+    const legacy=plotTarget(initial,5);
+    const store=storage(JSON.stringify(initial));
+    const {locks}=queuedLocks();
+    const rebuild=(w:typeof initial)=>placeMachine(salvageMachine(w,5),5,'well');
+    expect(await transactWorkshopSave(store,locks,rebuild)).toBe('applied');
+    const first=parseWorkshopSnapshot(store.getItem(WORKSHOP_SAVE_KEY))!;
+    expect(first.coins).toBe(91);
+    expect(first.tiles[5]?.instanceId).toBe(1);
+    expect(matchesPlotTarget(first,legacy,true)).toBe(false);
+    const quote=plotTarget(first,5);
+    expect(await transactWorkshopSave(store,locks,rebuild)).toBe('applied');
+    const second=parseWorkshopSnapshot(store.getItem(WORKSHOP_SAVE_KEY))!;
+    expect(second.coins).toBe(82);
+    expect(second.tiles[5]?.instanceId).toBe(2);
+    expect(second.deviceSerial).toBe(2);
+    const raw=store.getItem(WORKSHOP_SAVE_KEY);
+    expect(await transactWorkshopSave(store,locks,w=>matchesPlotTarget(w,quote,true)?salvageMachine(w,5):w)).toBe('unchanged');
+    expect(store.getItem(WORKSHOP_SAVE_KEY)).toBe(raw);
+    const fresh=plotTarget(second,5);
+    expect(await transactWorkshopSave(store,locks,w=>matchesPlotTarget(w,fresh,true)?salvageMachine(w,5):w)).toBe('applied');
+    const after=parseWorkshopSnapshot(store.getItem(WORKSHOP_SAVE_KEY))!;
+    expect(after.coins).toBe(95);
+    expect(after.deviceSerial).toBe(2);
+    expect(after.tiles[5]).toBeNull();
+    const next=placeMachine(after,5,'well');
+    expect(next.tiles[5]?.instanceId).toBe(3);
+  });
+  it('preserves identity across production, purchase, staffing, movement and upgrade',()=>{
+    const initial={...newWorkshop(),coins:300,completed:3};
+    const built=placeMachine(initial,6,'well');
+    const id=built.tiles[6]!.instanceId;
+    const staffed=assignWorker(built,'brook',6);
+    const moved=moveMachine(staffed,6,1);
+    const upgraded=upgradeMachine(moved,1);
+    const purchased=buyTownSupply(upgraded,'water');
+    const shifted=runShift(purchased);
+    const automatic=simulateWorkshopAutoUntil(startWorkshopAuto(shifted,0),30_000);
+    for(const state of [moved,upgraded,purchased,shifted,automatic]){
+      expect(state.tiles[1]?.instanceId).toBe(id);
+      expect(state.deviceSerial).toBe(id);
+      expect(parseWorkshopSnapshot(JSON.stringify(state))).toEqual(state);
+    }
+    expect(matchesPlotTarget(automatic,plotTarget(upgraded,1))).toBe(true);
+    expect(matchesPlotTarget(automatic,plotTarget(built,6))).toBe(false);
+  });
+  it('does not inherit a replaced device clock or visual patch identity',()=>{
+    const initial=newWorkshop();
+    const first=placeMachine(salvageMachine(initial,5),5,'well');
+    const second=placeMachine(salvageMachine(first,5),5,'well');
+    expect(workshopAutoLayout(first)).not.toBe(workshopAutoLayout(second));
+    expect(workshopStagePlotPatch(first,second)).toEqual({rebuildPlots:[5],stockPlots:[]});
+    expect(matchesPlotTarget(second,plotTarget(first,5))).toBe(false);
+  });
+  it('accepts unchanged legacy bytes, rejects invalid identities and never recycles them on a valid reset',()=>{
+    const legacy=newWorkshop();
+    const raw=JSON.stringify(legacy);
+    expect(parseWorkshopSnapshot(raw)).toEqual(legacy);
+    expect(JSON.stringify(parseWorkshopSnapshot(raw))).toBe(raw);
+    const first=placeMachine(legacy,6,'kiln');
+    const reset=resetWorkshop(first);
+    expect(reset.coins).toBe(100);
+    expect(reset.day).toBe(1);
+    expect(reset.deviceSerial).toBe(3);
+    expect(reset.tiles[5]?.instanceId).toBe(2);
+    expect(reset.tiles[7]?.instanceId).toBe(3);
+    expect(matchesPlotTarget(reset,plotTarget(legacy,5))).toBe(false);
+    expect(resetWorkshop(reset).deviceSerial).toBe(5);
+    expect(parseWorkshopSnapshot(JSON.stringify(reset))).toEqual(reset);
+    const invalid=(instanceId:number,deviceSerial:number|undefined)=>({
+      ...first,deviceSerial,tiles:first.tiles.map((tile,i)=>i===6?{...tile!,instanceId}:tile)
+    });
+    for(const state of [invalid(0,1),invalid(-1,1),invalid(1.5,2),invalid(2,1),
+      invalid(1,undefined),{...first,deviceSerial:0},{...first,deviceSerial:1.5},
+      {...first,tiles:first.tiles.map((tile,i)=>i===5?{...tile!,instanceId:1}:tile)}]){
+      expect(parseWorkshopSnapshot(JSON.stringify(state))).toBeNull();
+    }
+    const exhausted={...first,deviceSerial:Number.MAX_SAFE_INTEGER};
+    expect(placeMachine(exhausted,0,'well')).toBe(exhausted);
+    expect(resetWorkshop(exhausted)).toBe(exhausted);
+  });
   it('allows ordinary output but not a different level, worker or device',()=>{
     const initial=newWorkshop();
     const target=plotTarget(initial,5);

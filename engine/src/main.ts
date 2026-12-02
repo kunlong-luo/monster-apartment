@@ -1,4 +1,4 @@
-import { WORKERS, MACHINES, newWorkshop, validWorkshop,
+import { WORKERS, MACHINES, newWorkshop, resetWorkshop, validWorkshop,
   placeMachine, moveMachine, salvageMachine, machineSalvageRefund, assignWorker, autoAssignWorkers, prepareStarterLine, runShift, acceptPatronCommission,
   upgradeMachine, forecastPatronCommission, importPatronCore, PATRON_IMPORT_PRICE,
   PREMIUM_ORDER_PENALTY, STANDARD_ORDER_PENALTY } from './workshop-engine';
@@ -325,7 +325,7 @@ function dispatch(action:WorkshopAction):void{
       message='存档已更新，重新开始未执行。请确认最新进度后重新确认。';
       effect='bad';render();break;
     }
-    if(apply(newWorkshop(),'新工坊已开始。先连接温室和水泵。')){
+    if(apply(resetWorkshop(world),'新工坊已开始。先连接温室和水泵。')){
       clearChoice();selectedPlot=null;
     }
     render();

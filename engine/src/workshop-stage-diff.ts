@@ -76,7 +76,8 @@ export function workshopStagePlotPatch(
     }
     if(!oldMachine||!nextMachine)continue;
     const oldSignal=oldSignals[index],nextSignal=newSignals[index];
-    if(oldMachine.craft!==nextMachine.craft||
+    if(oldMachine.instanceId!==nextMachine.instanceId||
+       oldMachine.craft!==nextMachine.craft||
        oldMachine.worker!==nextMachine.worker||
        (oldMachine.level??1)!==(nextMachine.level??1)||
        oldSignal?.state!==nextSignal?.state||

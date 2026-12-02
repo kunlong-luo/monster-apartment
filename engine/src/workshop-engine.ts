@@ -95,12 +95,23 @@ export function newWorkshop():WorkshopState {
   return {version:2,day:1,coins:100,tiles,warehouse:{core:0},
     order:{due:5,cores:2,reward:70},last:null,completed:0,failed:0,patron:null};
 }
+/** A deliberate reset of a valid save starts a new board without recycling
+ * the identities that another tab may still have quoted. */
+export function resetWorkshop(s:WorkshopState):WorkshopState {
+  let serial=s.deviceSerial??0;
+  if(!Number.isSafeInteger(serial+2))return s;
+  const next=newWorkshop();
+  const tiles=next.tiles.map(tile=>tile?{...tile,instanceId:++serial}:null);
+  return {...next,tiles,deviceSerial:serial};
+}
 export function placeMachine(s:WorkshopState,index:number,craft:Craft):WorkshopState {
   const item=MACHINES[craft];
-  if(!validIndex(index)||s.tiles[index]||!item||s.coins<item.cost)return s;
+  const serial=(s.deviceSerial??0)+1;
+  if(!validIndex(index)||s.tiles[index]||!item||s.coins<item.cost||
+     !Number.isSafeInteger(serial)||serial<1)return s;
   const tiles=s.tiles.slice();
-  tiles[index]={craft,worker:null,stored:0};
-  return {...s,tiles,coins:s.coins-item.cost};
+  tiles[index]={craft,worker:null,stored:0,instanceId:serial};
+  return {...s,tiles,coins:s.coins-item.cost,deviceSerial:serial};
 }
 export function moveMachine(s:WorkshopState,from:number,to:number):WorkshopState {
   if(!validIndex(from)||!validIndex(to)||!s.tiles[from]||s.tiles[to])return s;
@@ -298,12 +309,19 @@ export function validWorkshop(value:unknown):value is WorkshopState {
       ||!Number.isSafeInteger(p.cores)||p.cores<5
       ||!Number.isSafeInteger(p.reward)||p.reward<=0)return false;
   }
+  if(s.deviceSerial!==undefined&&(!Number.isSafeInteger(s.deviceSerial)||s.deviceSerial<1))return false;
+  const instances=new Set<number>();
   const staffed=new Set<string>();
   for(const t of s.tiles){
     if(t===null)continue;
     if(!t||!Object.hasOwn(MACHINES,t.craft)||!Number.isSafeInteger(t.stored)
         ||t.stored<0||t.worker!==null&&!Object.hasOwn(WORKERS,t.worker)
         ||t.level!==undefined&&t.level!==2&&t.level!==3)return false;
+    if(t.instanceId!==undefined){
+      if(!Number.isSafeInteger(t.instanceId)||t.instanceId<1||s.deviceSerial===undefined||
+         t.instanceId>s.deviceSerial||instances.has(t.instanceId))return false;
+      instances.add(t.instanceId);
+    }
     if(t.worker){if(staffed.has(t.worker))return false;staffed.add(t.worker);}
   }
   return true;
