@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 阻塞修复候选（1c18bff 三项 CI success、Gameplay 215/1/3；手机自动争锁用例拆分与前台调度，待复验及余下风险） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 阻塞修复候选（37b8d10 三项 success、Gameplay 217/1/3；开关独立锁观察页复验，C1/C2 临时候选待整合） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U10 自动开关争锁第二次阻塞修复候选（2026-12-02）：37b8d10 同 SHA Quality（63/309）、Pixel、Desktop success；Gameplay 221 项/217 passed/3 skipped/1 failed/0 flaky，唯一 390px 双工坊开关测试仍失败，首次 120s 超时在 finally 的 page.bringToFront，retry 锁队列排空 15s 超时。拆分后的双端真实工坊+月光街时钟、关闭运行中 peer 接力测试均通过。根因仍未实证。将开关测试的人工锁持有、释放、查询、原档读取迁至独立轻量同源 HTML 页面（无游戏 runtime、不写经营结果），不再要求重型工坊标签切换前台才释放测试锁；开启和关闭各自独立用例，关闭场景以真实 domain 生成的有效已开启档为初始条件，真实 UI 按钮和两个请求同时 pending、释放后两个 UI 与完整档校验保留，固定 Date、不改变产品规则、120s每例、无放宽重试/门禁。旧 C1/C2 临时候选 eb009d4 已提交，仍隔离，不直接覆盖 PR；先复验本修复，再基于有效基线整合临时候选。未本地运行，不宣称新测试已通过。U10 未完成，不进入 U11、不合并 main、不发布、不重评。 [Gameplay 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/46845869394/job/143337863940)。临时候选 [eb009d4](https://github.com/kunlong-luo/monster-apartment/commit/eb009d4bab1bb936f062955e3ab8a2ee3e83424f)。
 
 2026-12-02 · U10 手机双标签验收阻塞修复候选：[1c18bff](https://github.com/kunlong-luo/monster-apartment/commit/1c18bff78ee40d5c70903f6bc8dfce0891a6a282) [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/46840018195)（63文件/309 Vitest，编译/静态导出通过）、[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/46840018381)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/46840018387) success；[Gameplay 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/46840018236/job/143317951161) 219项/215 passed/3 skipped/1 failed/0 flaky，唯一失败 390px 双工坊自动测试，首轮 read 行772、重试 barrier 行791 耗尽120秒总时限，无经营断言不符证据。此前三个人物 flaky 与桌面自动场景本 SHA 已通过。确切调度根因未证实。将两视口的长测试拆成两独立场景：双真实工坊页四种明确开关，前台依次操作但同一真实 Web Lock 下必须同时有两个 pending，锁释放后有界队列排空、双 UI 与完整主档校验；工坊+月光街真实运行标签固定 Date，实际30秒产出/4分钟委托/奖励及库存守恒，新增运行中关闭 peer 后接力30秒，暂停刷新和手动轮班。保持120秒每用例、无放宽门禁/重试/跳过/伪结算，不修改产品运行逻辑。新 SHA 同四项 CI 待验；未本地执行。同步前两次 [跨日审计](https://github.com/kunlong-luo/monster-apartment/pull/65#issuecomment-7339298149) 与 [恢复审计](https://github.com/kunlong-luo/monster-apartment/pull/65#issuecomment-7339491168)：待轮班/每日采购/居民绑定日期、委托目标绑定、失效反馈；Pixi 历史 storage 载荷改为最新主档重读去重、统一恢复监听、IDB 临时失败补偿；真实双恢复 modal、关闭持锁/等待锁、召唤 WAL 浏览器中断及全仓逐文件审计仍待。不将新测试写作通过，不进入 U11、不合并、不发布、不重评。
 
