@@ -536,10 +536,12 @@ test('factory honors system and in-game reduced motion while preserving gameplay
   const stage=page.getByTestId('v2-stage');
   await expect(stage.locator('canvas')).toBeVisible({timeout:25_000});
   await expect(stage).toHaveAttribute('data-motion-state','paused');
+  await expect(stage).toHaveAttribute('data-pixi-frame-cap','15');
   await expect(stage).toHaveAttribute('data-backdrop-source','world-hall-2k');
   const baseline=await stage.getAttribute('data-scene-refreshes');
   await page.emulateMedia({reducedMotion:'no-preference'});
   await expect(stage).toHaveAttribute('data-motion-state','running');
+  await expect(stage).toHaveAttribute('data-pixi-frame-cap','0');
   await page.evaluate(()=>{
     localStorage.setItem('monster-apartment:gothic-motion-reduced','1');
     window.dispatchEvent(new Event('monster-apartment:motion-changed'));
@@ -717,11 +719,12 @@ async function openU10AutoWorkshop(tab:Page,viewport:{width:number;height:number
   await tab.emulateMedia({reducedMotion:'reduce'});
   await tab.clock.setFixedTime(now);
   await tab.bringToFront();
-  await tab.goto('/workshop/');
+  await tab.goto('/workshop/',{waitUntil:'domcontentloaded'});
   await readyU10AutoWorkshop(tab);
 }
 async function readyU10AutoWorkshop(tab:Page){
   await expect(tab.locator('#root[data-runtime-ready="true"]')).toBeVisible({timeout:30_000});
+  await expect(tab.getByTestId('v2-stage')).toHaveAttribute('data-pixi-frame-cap','15');
   const auto=tab.getByTestId('workshop-auto-toggle');
   if(!await auto.isVisible())await tab.getByTestId('console-tab-logs').click();
   await expect(auto).toBeVisible();
@@ -789,11 +792,16 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
           void navigator.locks.request(lock,()=>new Promise<void>(()=>ready())).catch(reject);
         }),WORKSHOP_SAVE_LOCK);
         await test.step('both actual buttons queue before the holder closes',async()=>{
-          await page.bringToFront();
-          await page.getByTestId(id).click({timeout:15_000});
+          const clickVisible=async(tab:Page)=>{
+            await tab.bringToFront();
+            await expect.poll(()=>tab.evaluate(()=>document.visibilityState),{timeout:15_000}).toBe('visible');
+            await readyU10AutoWorkshop(tab);
+            await expect(tab.getByTestId(id)).toBeEnabled();
+            await tab.getByTestId(id).click({timeout:15_000});
+          };
+          await clickVisible(page);
           await expect.poll(async()=> (await queue(page)).pending,{timeout:15_000}).toBe(1);
-          await peer.bringToFront();
-          await peer.getByTestId(id).click({timeout:15_000});
+          await clickVisible(peer);
           await expect.poll(()=>queue(peer),{timeout:15_000}).toEqual({pending:2,held:1});
           expect(await readU10Auto(peer)).toEqual(initial);
         });
@@ -809,7 +817,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         });
         await peer.close();
         await page.bringToFront();
-        await page.reload();
+        await page.reload({waitUntil:'domcontentloaded'});
         await readyU10AutoWorkshop(page);
         await assertResult(page);
         expect(await readU10Auto(page)).toEqual(expected);
