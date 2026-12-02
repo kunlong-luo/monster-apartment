@@ -750,22 +750,29 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     }
   });
 
-  test(`same patron acceptance deduplicates but two paid imports both settle at ${viewport.width}px`,async({page,context})=>{
+  test(`lobby and orders accept one patron but two paid imports both settle at ${viewport.width}px`,async({page,context})=>{
     test.setTimeout(90_000);
     const initial:WorkshopState={...newWorkshop(),day:6,coins:300,completed:1,
       warehouse:{core:8},order:{due:9,cores:3,reward:95},
       patron:{status:'offered',due:8,cores:15,reward:135}};
     await u10TradeSeed(page,initial);
-    await u10TradeOpen(page,viewport,'/orders/');
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.goto('/');
+    await expect(page.getByTestId('lobby-coins')).toHaveText('300');
+    await page.getByRole('button',{name:'与月纱交谈'}).click();
     const peer=await context.newPage();
     const observer=await openU10TradeObserver(context);
     try{
       await u10TradeOpen(peer,viewport,'/orders/');
-      await u10TradeCompete(observer,[page,peer].map(tab=>({
-        page:tab,button:tab.getByRole('button',{name:'接受月纱委托'})
-      })),initial);
+      await u10TradeCompete(observer,[
+        {page,button:page.getByRole('button',{name:'接受月纱的特别委托'})},
+        {page:peer,button:peer.getByRole('button',{name:'接受月纱委托'})},
+      ],initial);
       const accepted=acceptPatronCommission(initial);
-      for(const tab of [page,peer])await expect(tab.getByText('当前状态：进行中')).toBeVisible();
+      await expect(page.getByRole('dialog',{name:'与月纱交谈'}).getByRole('status')).toContainText('契约已经成立');
+      await expect(peer.getByText('当前状态：进行中')).toBeVisible();
+      await expect(page.getByRole('button',{name:'接受月纱的特别委托'})).toHaveCount(0);
       expect(await u10TradeRead(observer)).toEqual(accepted);
       for(const tab of [page,peer])await u10TradeOpen(tab,viewport,'/warehouse/');
       await u10TradeCompete(observer,[page,peer].map(tab=>({

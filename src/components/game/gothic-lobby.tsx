@@ -13,7 +13,7 @@ import lobbyHeroMobile from '../../../public/art/world-scenes/lobby/lobby-hero-v
 import lobbyHeroBackup from '../../../public/art/covers/world-cover.webp';
 import {ensureWorkshopWorld} from '@/lib/moonwork/world-state';
 import {moonveilFirstChapter} from '../../../engine/src/workshop-guidance';
-import {CHANGE_EVENT,commitWorldAction} from '@/lib/moonwork/world-store';
+import {CHANGE_EVENT,commitWorldAction,worldCommand,type ActionStatus} from '@/lib/moonwork/world-store';
 import {GothicAtmosphere} from './gothic-atmosphere';
 import {GothicSceneIllumination} from './gothic-scene-illumination';
 import {useGothicMotion} from '@/lib/game/gothic-motion';
@@ -56,17 +56,28 @@ export function GothicLobby(){
   };
   const [accepting,setAccepting]=useState(false);
   const accept=async()=>{
-    if(accepting)return;
+    if(accepting||!world||world.patron?.status!=='offered')return;
+    // Capture the exact displayed patron offer before the lock wait.
+    const command=worldCommand(world,'accept');
     setAccepting(true);
-    const result=await commitWorldAction(
-      window.localStorage,'accept',navigator.locks,
-      ()=>window.dispatchEvent(new Event(CHANGE_EVENT))
-    );
+    let result:ActionStatus='error';
+    try{
+      result=await commitWorldAction(
+        window.localStorage,command,navigator.locks,
+        ()=>window.dispatchEvent(new Event(CHANGE_EVENT))
+      );
+    }catch{/* Storage access itself may throw before requesting the lock. */}
     setDialogue(result==='applied'
       ?'契约已经成立。记得查看交付期限，别让我失望。'
       :result==='unavailable'
         ?'当前无法安全写入存档，请使用支持 Web Locks 的浏览器。'
-        :'现在还无法接受这份委托，请先完成普通订单。');
+        :result==='stale'
+          ?'委托已更新，本次操作未执行。请确认最新委托。'
+          :result==='blocked'
+            ?'当前委托已不可接受，请查看最新状态。'
+            :result==='missing'
+              ?'经营记录暂不可用，请前往工坊检查存档。'
+              :'操作未完成，请检查存储权限并重试。');
     setAccepting(false);
   };
   const close=()=>setPanel(null);

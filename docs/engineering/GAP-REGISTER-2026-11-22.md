@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 候选（PR 51bedc0 桌面重跑/Gameplay 待核；C1–F/G1 临时候选，自动测试差异及持锁辅助收敛，待整合验收） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 候选（PR 51bedc0 三项通过/Gameplay 待核；G2 首批写入口审计修正大厅旧调用，C1–F 待整合验收） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U10-G2 写入入口审计第一批（续 ff723b1，2026-12-02）：固定候选树 app/src/engine/src 下 TS/TSX/JS/MJS 共156份、不截断；本轮批量读取37份（12个主写入/事务/存储模块、12个人物/大厅/召唤 UI 与入口、13个 app 路由及偏好/研究辅助），核查 localStorage/sessionStorage/IDB 写入及共享事务调用。主档写入仍由统一 Web Lock 下初始化、工坊动作/时钟、world-store 命令或明确恢复执行；人物剧情与召唤/收藏分别在同锁内，备份为原 IDB rw 镜像；欢迎与动效偏好为独立非经营键，退役住房为只读导出。发现大厅 gothic-lobby.tsx 接受月纱仍传旧字符串 'accept'，与 C2 WorldCommand 必填目标类型冲突；现用展示 worldCommand(world,'accept') 锁前绑定，guard 无有效 offered，区分 stale/blocked/missing/unavailable/error，捕获直接存储访问失败，不新增状态账本。改原 C2 双委托所测试为真实大厅与委托所竞争同一月纱目标，仍验证单次接受、合法两次仓库付费及全档刷新，两视口，不伪造结算。仅静态复核、尚无候选编译/E2E；其余119份运行源码及脚本/测试调用待继续核查，不宣称全仓完成。PR 51bedc0 Quality/Pixel/Desktop（重跑）success，Gameplay 查询仍运行，保持原验收 SHA；不新增文件/依赖/分支，不合并 main、不发布、不进入 U11、不重评。
 
 U10-G1 整合前差异与锁测试收敛（续 f1266d1）：GitHub compare 37b8d10...f1266d1 为8提交、27个既有修改文件；递归候选树不截断，已定位 engine/src、src 下运行源码范围，重点复核实际 main/runtime-contract/模型/领域交易、React 操作入口、通知、备份与测试选择器及初始值，未声称逐个文件全仓审计结束。临时候选此前仍携带旧 auto E2E，现从 PR 51bedc0 精确同步8个独立自动命令测试块，保留 C1/F2/C3 追加内容，不覆盖 PR。C1 轮班/重置复用 C3 同源独立持锁页关闭辅助；C2 交易每次竞争独立持锁页、读观察页不持锁，前台命令页查询队列和全档，严格 held/pending、真实按钮与完整结果不变；取消后台页面 release listener 依赖，未放宽超时/重试/门禁。未本地运行或获取临时CI，待同SHA编译及浏览器实证；PR 51bedc0 Quality/Pixel success、Desktop重跑/Gameplay查询仍运行，当前不推 PR，不创建新分支/PR，不合并/发布。已知同形设备 ABA、实际物理进程中断、手机延迟通知及全仓剩余调用点仍需记录或验收；U10未关闭、不进入U11、不重评。
 
