@@ -5,7 +5,7 @@ import {
 import {workshopProductionLog} from '../src/lib/moonwork/workshop-production-log';
 import {
   startWorkshopAuto,simulateWorkshopAutoUntil,pauseWorkshopAuto,
-  toggleWorkshopAutoDelivery,AUTO_CONTRACT_DAY_MS
+  setWorkshopAutoDelivery,AUTO_CONTRACT_DAY_MS
 } from '../engine/src/workshop-auto-production';
 
 describe('settled workshop production ledger',()=>{
@@ -139,7 +139,7 @@ describe('R10.9 actual automatic production receipts in the same read-only ledge
     const manual=runShift(staffedLine());
     const previous=workshopProductionLog(manual).filter(e=>e.time==='手动轮班');
     expect(previous.length).toBeGreaterThan(0);
-    const started=toggleWorkshopAutoDelivery(startWorkshopAuto(manual,1000),1000);
+    const started=setWorkshopAutoDelivery(startWorkshopAuto(manual,1000),1000,true);
     const advanced=simulateWorkshopAutoUntil(started,1000+AUTO_CONTRACT_DAY_MS);
     expect(advanced.day).toBe(manual.day+1);
     expect(advanced.last).toEqual(manual.last);

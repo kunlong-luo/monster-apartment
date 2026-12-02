@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {newWorkshop,runShift,assignWorker,moveMachine,placeMachine,upgradeMachine} from '../engine/src/workshop-engine';
-import {startWorkshopAuto,simulateWorkshopAutoUntil,toggleWorkshopAutoDelivery,AUTO_CONTRACT_DAY_MS,pauseWorkshopAuto} from '../engine/src/workshop-auto-production';
+import {startWorkshopAuto,simulateWorkshopAutoUntil,setWorkshopAutoDelivery,AUTO_CONTRACT_DAY_MS,pauseWorkshopAuto} from '../engine/src/workshop-auto-production';
 import {workshopMachineCaption,workshopStageStockPatch,workshopStagePlotPatch,isObservedManualShift} from '../engine/src/workshop-stage-diff';
 import {buyTownSupply} from '../engine/src/workshop-town';
 
@@ -11,7 +11,7 @@ describe('R07 Pixi incremental scene projection',()=>{
     expect(isObservedManualShift(before,manual)).toBe(true);
     expect(isObservedManualShift(null,manual)).toBe(false);
     expect(isObservedManualShift(manual,manual)).toBe(false);
-    const auto=toggleWorkshopAutoDelivery(startWorkshopAuto(manual,1000),1000);
+    const auto=setWorkshopAutoDelivery(startWorkshopAuto(manual,1000),1000,true);
     const advanced=simulateWorkshopAutoUntil(auto,1000+AUTO_CONTRACT_DAY_MS);
     expect(advanced.day).toBe(manual.day+1);
     expect(advanced.last).toEqual(manual.last);

@@ -3,7 +3,7 @@ import {mkdir} from 'node:fs/promises';
 import {assignWorker,moveMachine,newWorkshop,placeMachine,runShift} from '../engine/src/workshop-engine';
 import {
   startWorkshopAuto,simulateWorkshopAutoUntil,pauseWorkshopAuto,
-  toggleWorkshopAutoDelivery,workshopAutoLayout
+  setWorkshopAutoDelivery,workshopAutoLayout
 } from '../engine/src/workshop-auto-production';
 
 // The smaller persistent scene launcher must not steal the real factory shift
@@ -1525,8 +1525,8 @@ test('R11 real browser auto contract dispatch survives reload without duplicate 
   world=assignWorker(world,'fern',6);
   world=assignWorker(world,'cinder',7);
   const now=Date.now();
-  const withClock=toggleWorkshopAutoDelivery(
-    startWorkshopAuto({...world,day:5,warehouse:{core:6}},now-1000),now-1000);
+  const withClock=setWorkshopAutoDelivery(
+    startWorkshopAuto({...world,day:5,warehouse:{core:6}},now-1000),now-1000,true);
   const seeded={
     ...withClock,auto:{
       ...withClock.auto!,layout:workshopAutoLayout(withClock),
@@ -1583,7 +1583,7 @@ test('R11.3 browser regression: moving a running machine persists layout without
   state=assignWorker(state,'fern',6);
   state=assignWorker(state,'cinder',7);
   const t0=Date.now()-45_000;
-  const running=toggleWorkshopAutoDelivery(startWorkshopAuto(state,t0),t0);
+  const running=setWorkshopAutoDelivery(startWorkshopAuto(state,t0),t0,true);
   const deadline=running.auto!.nextContractAt;
   const moved=moveMachine(running,7,8);
   // The persisted fingerprint was written before the player moved the machine.
