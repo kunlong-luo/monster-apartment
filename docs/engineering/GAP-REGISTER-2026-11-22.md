@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 阻塞修复候选（37b8d10 三项 success、Gameplay 217/1/3；开关独立锁观察页复验，C1/C2 临时候选待整合） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 阻塞修复候选（4e8b7e2 三项 success、Gameplay 217/2/1 flaky/3；暂停 UI 断言及持锁页关闭修复，C1–C3 待整合） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U10 自动命令第三次验收阻塞修复候选（2026-12-02）：4e8b7e2 Quality/Pixel/Desktop success；Gameplay 223项，217 passed/2 failed/1 flaky/3 skipped。双端 disable 首轮及桌面重试在 reload 后错误期待 workshop-auto-contract-toggle aria-pressed=false；实际 workshop-controls.tsx 只在 world.auto.enabled 时渲染该按钮，关闭生产后应不存在。手机 enable 首轮120s超时、重试通过，手机 disable 重试120s超时，日志 finally holder.evaluate 出现 page/context closed，无法实证更早调度根因。修正测试为暂停后无履约按钮、shift enabled、完整档等于纯 reducer（包括 autoDeliver=false、nextContractAt=0），运行时仍验证按钮 pressed。每视口按 start、enable-delivery、disable-delivery、pause 各一独立真实双工坊测试，纯 reducer 生成有效前置存档，不注入结算；实际 UI click、同一 Web Lock 两个 pending/一个 held、初始主档不变；关闭独立同源持锁观察页，由浏览器释放锁而非后台事件，验证双 UI、锁队列清空、全主档、刷新。新增持锁页关闭真实验收，仍需实际关闭生产/等待标签与全仓审计。保留每例120s、全局零 flaky 门禁、真实物理时钟跨路由回归，不改产品、不增加依赖。新 SHA 待验，未本地运行。C1–C3 临时候选 42c445a 保留，需基于修复后的有效 SHA 整合并补真实设备测试，不绕过失败、不合并 main、不发布、不进入 U11。 [Gameplay 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/46848937754/job/143348304253)，[C1–C3 临时候选](https://github.com/kunlong-luo/monster-apartment/commit/42c445a89d20cec5fb7de3be072996747342d5c0)。
 
 U10 自动开关争锁第二次阻塞修复候选（2026-12-02）：37b8d10 同 SHA Quality（63/309）、Pixel、Desktop success；Gameplay 221 项/217 passed/3 skipped/1 failed/0 flaky，唯一 390px 双工坊开关测试仍失败，首次 120s 超时在 finally 的 page.bringToFront，retry 锁队列排空 15s 超时。拆分后的双端真实工坊+月光街时钟、关闭运行中 peer 接力测试均通过。根因仍未实证。将开关测试的人工锁持有、释放、查询、原档读取迁至独立轻量同源 HTML 页面（无游戏 runtime、不写经营结果），不再要求重型工坊标签切换前台才释放测试锁；开启和关闭各自独立用例，关闭场景以真实 domain 生成的有效已开启档为初始条件，真实 UI 按钮和两个请求同时 pending、释放后两个 UI 与完整档校验保留，固定 Date、不改变产品规则、120s每例、无放宽重试/门禁。旧 C1/C2 临时候选 eb009d4 已提交，仍隔离，不直接覆盖 PR；先复验本修复，再基于有效基线整合临时候选。未本地运行，不宣称新测试已通过。U10 未完成，不进入 U11、不合并 main、不发布、不重评。 [Gameplay 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/46845869394/job/143337863940)。临时候选 [eb009d4](https://github.com/kunlong-luo/monster-apartment/commit/eb009d4bab1bb936f062955e3ab8a2ee3e83424f)。
 

@@ -734,13 +734,21 @@ async function seedU10AutoWorkshop(page:Page){
 const readU10Auto=(tab:Page)=>tab.evaluate(key=>JSON.parse(localStorage.getItem(key)!),WORKSHOP_SAVE_KEY);
 
 for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
-  for(const enabled of [true,false]){
-    test(`two real workshop tabs converge ${enabled?'enable':'disable'} auto commands at ${viewport.width}px`,async({page,context})=>{
+  // One independent command per case: a failure in a renderer or the
+  // paused UI cannot hide the result of a different command.
+  for(const command of ['start','enable-delivery','disable-delivery','pause'] as const){
+    test(`two real workshop tabs converge ${command} at ${viewport.width}px`,async({page,context})=>{
       test.setTimeout(120_000);
       const t0=u10AutoStart,seed=u10AutoSeed();
-      // A valid pre-existing active save is the starting fixture for the
-      // disable scenario. All tested commands still use actual player clicks.
-      const initial=enabled?seed:setWorkshopAutoDelivery(startWorkshopAuto(seed,t0),t0,true);
+      const running=startWorkshopAuto(seed,t0);
+      const delivering=setWorkshopAutoDelivery(running,t0,true);
+      const optedOut=setWorkshopAutoDelivery(delivering,t0,false);
+      const initial=command==='start'?seed:command==='enable-delivery'?running:
+        command==='disable-delivery'?delivering:optedOut;
+      const expected=command==='start'?running:command==='enable-delivery'?delivering:
+        command==='disable-delivery'?optedOut:pauseWorkshopAuto(optedOut);
+      const id=command==='start'||command==='pause'?'workshop-auto-toggle':'workshop-auto-contract-toggle';
+      const pressed=command==='start'||command==='enable-delivery';
       await page.addInitScript(({key,raw})=>{
         if(localStorage.getItem(key)===null)localStorage.setItem(key,raw);
       },{key:WORKSHOP_SAVE_KEY,raw:JSON.stringify(initial)});
@@ -748,80 +756,64 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       const peer=await context.newPage();
       const holder=await context.newPage();
       const tabs=[page,peer];
+      const queue=(tab:Page)=>tab.evaluate(async lock=>{
+        const state=await navigator.locks.query();
+        return {pending:(state.pending??[]).filter(entry=>entry.name===lock).length,
+          held:(state.held??[]).filter(entry=>entry.name===lock).length};
+      },WORKSHOP_SAVE_LOCK);
+      const assertResult=async(tab:Page)=>{
+        await expect(tab.getByTestId('workshop-auto-toggle')).toHaveAttribute('aria-pressed',String(Boolean(expected.auto?.enabled)));
+        const delivery=tab.getByTestId('workshop-auto-contract-toggle');
+        if(expected.auto?.enabled){
+          await expect(delivery).toHaveAttribute('aria-pressed',String(expected.auto.autoDeliver===true));
+          await expect(tab.getByTestId('v2-shift')).toBeDisabled();
+        }else{
+          // The actual control is conditionally rendered only while running.
+          // Full save equality below independently verifies the opt-out bit.
+          await expect(delivery).toHaveCount(0);
+          await expect(tab.getByTestId('v2-shift')).toBeEnabled();
+        }
+      };
       try{
-        // A same-origin inert document holds the real Web Lock. It has no
-        // game runtime, timer or canvas and never writes an economic outcome.
-        // Releasing the test lock cannot depend on a Pixi tab becoming active.
         await holder.route('**/u10-test-lock-holder',route=>route.fulfill({
           contentType:'text/html',body:'<!doctype html><title>U10 lock observer</title>'
         }));
         await holder.goto('/u10-test-lock-holder');
         await openU10AutoWorkshop(peer,viewport,t0);
-        const queue=()=>holder.evaluate(async lock=>{
-          const state=await navigator.locks.query();
-          return {pending:(state.pending??[]).filter(entry=>entry.name===lock).length,
-            held:(state.held??[]).filter(entry=>entry.name===lock).length};
-        },WORKSHOP_SAVE_LOCK);
-        const compete=async(id:string,pressed:boolean)=>test.step(id+' → '+pressed,async()=>{
-          const before=await readU10Auto(holder);
-          for(const tab of tabs)await expect(tab.getByTestId(id)).toHaveAttribute('aria-pressed',String(!pressed));
-          await holder.evaluate(lock=>new Promise<void>((ready,reject)=>{
-            void navigator.locks.request(lock,()=>new Promise<void>(release=>{
-              window.addEventListener('u10-release-auto-lock',()=>release(),{once:true});
-              ready();
-            })).catch(reject);
-          }),WORKSHOP_SAVE_LOCK);
-          try{
-            await page.bringToFront();
-            await page.getByTestId(id).click();
-            await expect.poll(async()=> (await queue()).pending,{timeout:15_000}).toBeGreaterThanOrEqual(1);
-            await peer.bringToFront();
-            await peer.getByTestId(id).click();
-            await expect.poll(async()=> (await queue()).pending,{timeout:15_000}).toBeGreaterThanOrEqual(2);
-            expect(await queue()).toEqual({pending:2,held:1});
-            expect(await readU10Auto(holder)).toEqual(before);
-          }finally{
-            await holder.evaluate(()=>window.dispatchEvent(new Event('u10-release-auto-lock')));
-          }
-          // Let each real requester complete its callback in the foreground.
-          // A fixed Date means a wake-up cannot advance production here.
+        expect(await readU10Auto(peer)).toEqual(initial);
+        for(const tab of tabs)await expect(tab.getByTestId(id)).toHaveAttribute('aria-pressed',String(!pressed));
+        // Acquire a real exclusive lock in a non-game same-origin document.
+        // Closing that document is the release mechanism under test; it
+        // cannot depend on a background page executing a release listener.
+        await holder.evaluate(lock=>new Promise<void>((ready,reject)=>{
+          void navigator.locks.request(lock,()=>new Promise<void>(()=>ready())).catch(reject);
+        }),WORKSHOP_SAVE_LOCK);
+        await test.step('both actual buttons queue before the holder closes',async()=>{
+          await page.bringToFront();
+          await page.getByTestId(id).click({timeout:15_000});
+          await expect.poll(async()=> (await queue(page)).pending,{timeout:15_000}).toBe(1);
+          await peer.bringToFront();
+          await peer.getByTestId(id).click({timeout:15_000});
+          await expect.poll(()=>queue(peer),{timeout:15_000}).toEqual({pending:2,held:1});
+          expect(await readU10Auto(peer)).toEqual(initial);
+        });
+        await test.step('close holder, drain both real transactions, compare full save',async()=>{
+          await holder.close();
           for(const tab of tabs){
             await tab.bringToFront();
-            await expect(tab.getByTestId(id)).toHaveAttribute('aria-pressed',String(pressed));
+            await assertResult(tab);
           }
-          await expect.poll(queue,{timeout:15_000}).toEqual({pending:0,held:0});
-          for(const tab of tabs)await expect(tab.getByTestId(id)).toHaveAttribute('aria-pressed',String(pressed));
+          await expect.poll(()=>queue(peer),{timeout:15_000}).toEqual({pending:0,held:0});
+          expect(await readU10Auto(peer)).toEqual(expected);
+          for(const tab of tabs)await assertResult(tab);
         });
-        expect(await readU10Auto(holder)).toEqual(initial);
-        let expected=initial;
-        if(enabled){
-          await compete('workshop-auto-toggle',true);
-          expected=startWorkshopAuto(expected,t0);
-          expect(await readU10Auto(holder)).toEqual(expected);
-          for(const tab of tabs)await expect(tab.getByTestId('v2-shift')).toBeDisabled();
-          await compete('workshop-auto-contract-toggle',true);
-          expected=setWorkshopAutoDelivery(expected,t0,true);
-        }else{
-          await compete('workshop-auto-contract-toggle',false);
-          expected=setWorkshopAutoDelivery(expected,t0,false);
-          expect(await readU10Auto(holder)).toEqual(expected);
-          await compete('workshop-auto-toggle',false);
-          expected=pauseWorkshopAuto(expected);
-        }
-        expect(await readU10Auto(holder)).toEqual(expected);
         await peer.close();
-        await holder.close();
         await page.bringToFront();
         await page.reload();
         await readyU10AutoWorkshop(page);
-        await expect(page.getByTestId('workshop-auto-toggle')).toHaveAttribute('aria-pressed',String(enabled));
-        await expect(page.getByTestId('workshop-auto-contract-toggle')).toHaveAttribute('aria-pressed',String(enabled));
-        if(enabled)await expect(page.getByTestId('v2-shift')).toBeDisabled();
-        else await expect(page.getByTestId('v2-shift')).toBeEnabled();
+        await assertResult(page);
         expect(await readU10Auto(page)).toEqual(expected);
       }finally{
-        // Closing the independent lock holder also releases a lock if a
-        // failure interrupted the explicit release path.
         if(!holder.isClosed())await holder.close();
         if(!peer.isClosed())await peer.close();
       }
