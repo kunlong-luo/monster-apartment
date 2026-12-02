@@ -634,31 +634,30 @@ async function u10TradeOpen(page:Page,viewport:{width:number;height:number},path
   }else await expect(page.getByTestId('world-day')).not.toHaveText('—');
 }
 async function u10TradeCompete(observer:Page,commands:ReadonlyArray<{page:Page;button:Locator}>,before:WorkshopState){
-  const queue=()=>observer.evaluate(async name=>{
+  // Keep the long-lived observer read-only; each contention has a fresh
+  // independent holder that the browser releases by closing the document.
+  const holder=await openU10TradeObserver(observer.context());
+  const queue=(tab:Page)=>tab.evaluate(async name=>{
     const locks=await navigator.locks.query();
     return {held:(locks.held??[]).filter(lock=>lock.name===name).length,
       pending:(locks.pending??[]).filter(lock=>lock.name===name).length};
   },WORKSHOP_SAVE_LOCK);
-  await observer.evaluate(name=>new Promise<void>((ready,reject)=>{
-    void navigator.locks.request(name,()=>new Promise<void>(release=>{
-      window.addEventListener('u10-release-trade-lock',()=>release(),{once:true});
-      ready();
-    })).catch(reject);
-  }),WORKSHOP_SAVE_LOCK);
+  const last=commands[commands.length-1].page;
   try{
+    await holder.evaluate(name=>new Promise<void>((ready,reject)=>{
+      void navigator.locks.request(name,()=>new Promise<void>(()=>ready())).catch(reject);
+    }),WORKSHOP_SAVE_LOCK);
     for(const [index,{page,button}] of commands.entries()){
       await page.bringToFront();
       await expect(button).toBeEnabled();
-      await button.click();
-      await expect.poll(async()=> (await queue()).pending,{timeout:15_000}).toBe(index+1);
+      await button.click({timeout:15_000});
+      await expect.poll(()=>queue(page),{timeout:15_000}).toEqual({held:1,pending:index+1});
     }
-    expect(await queue()).toEqual({held:1,pending:commands.length});
-    expect(await u10TradeRead(observer)).toEqual(before);
-  }finally{
-    await observer.evaluate(()=>window.dispatchEvent(new Event('u10-release-trade-lock')));
-  }
-  for(const {page} of commands)await page.bringToFront();
-  await expect.poll(queue,{timeout:15_000}).toEqual({held:0,pending:0});
+    expect(await u10TradeRead(last)).toEqual(before);
+    await holder.close();
+    for(const {page} of commands)await page.bringToFront();
+    await expect.poll(()=>queue(last),{timeout:15_000}).toEqual({held:0,pending:0});
+  }finally{if(!holder.isClosed())await holder.close();}
 }
 
 for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
