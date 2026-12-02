@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 阻塞修复候选（0860431 三项通过、Gameplay 223 passed/1 flaky/3 skipped；前台激活复验待验；G2 临时候选 58e76db，G3 未整合） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 阻塞修复候选（161e5b0 三项通过、Gameplay 222 passed/2 flaky/3 skipped；真实点击及排空顺序待复验；b2d992f 临时整合保留） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U10-G3.3 正式候选第二次回归阻塞修复（2026-12-02）：161e5b0 同 SHA Quality（63文件/309 Vitest）、Pixel、Desktop success；[Gameplay 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/46866717796/job/143409945404) 227项/222 passed/2 flaky/3 skipped/0 failed，零flaky门禁失败。390px start 首次在 close holder 后、确认队列排空前的5s HUD断言超时（false），pause 首次在第二标签 locator.click 的 visible/enabled/stable 等待15s超时，重试均通过；未证明具体 Chromium 调度根因或经济不变量失败。正式 E2E 先关闭真实持锁页，再在原15s期限交替实际前台激活并确认锁队列完全排空、核对完整主档，再逐个激活校验双端HUD/全档；按钮保留真实物理输入，使用两次稳定、可见、启用、无遮挡的 DOM 原生命中及坐标检查，再用 Playwright mouse.click，避免仅依赖跨标签 RAF stability 等待。保留原15s/120s及重试门禁、两个 pending/一个 held、初始与最终全档、刷新断言，无 force、无 DOM click、无伪结算、无生产代码变更。新修复未本地运行，须同 SHA 四项复验；已整合的临时 b2d992f 保留并需同步本修复后再安全快进，不提前推进 PR 到累积候选。G2 不重复；同形ABA、手机漏通知实证、物理进程中断仍待验。U10不关闭、不进入U11、不合并main、不发布、不重评。
 
 U10-G3 前置阻塞复验修复（2026-12-02）：正式 PR 0860431 同 SHA Quality、Pixel、Desktop success；Gameplay full 227 项，223 passed/3 skipped/1 flaky/0 failed，唯一 flaky 为 390px 双工坊 enable-delivery，首次在 visibilityState 可见性轮询 15s 超时、重试通过，failOnFlakyTests 使 CI 失败。[原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/46857337954/job/143377208053)。将单次 bringToFront 后被动等待改为原 15s 有界轮询内每次实际请求标签激活并读取真实 document.visibilityState，增加首/次标签诊断名称；保持真实按钮 click、runtime-ready、静态帧率断言、两个 pending/一个 held、原字节及全档等值、关闭持锁页和刷新，未放宽用例总时限/重试/零 flaky 门禁、未模拟可见性或经营结算。仅测试调度修复候选，未证实 Chromium 调度根因、未本地执行或获得新 SHA CI。GitHub compare 确认临时候选 58e76db 与正式 0860431 共同祖先 37b8d10，临时领先12/落后3，29 份既有修改；其 G2 记录已完成 156+134=290 份字面扫描，正式候选尚未整合，不重复扫描。按父失败优先约束保留临时分支，待正式候选四项同 SHA 全绿再整合并独立验收；同形设备 ABA、手机通知恢复和物理进程中断未关闭。不进入 U11、不合并 main、不发布、不重评。
 
