@@ -29,7 +29,7 @@ export function Orders({s}:{s:WorkshopState}){
         <p>奖励 <b>✦{s.order.reward}</b><span>{s.warehouse.core>=s.order.cores?'当前库存已足够':'还缺 '+(s.order.cores-s.warehouse.core)+' 枚晶核'}</span></p>
       </div>
       <p data-testid="orders-calendar-status">{calendar.text}</p>
-      <p>累计交付 {s.completed} 单 · 手动轮班违约损失 ✦{s.order.premium?PREMIUM_ORDER_PENALTY:STANDARD_ORDER_PENALTY} · {s.order.premium?'高额订单已接受':'普通交付'}</p>
+      <p>累计交付 {s.completed} 单 · 累计逾期 {s.failed} 单 · 手动轮班违约损失 ✦{s.order.premium?PREMIUM_ORDER_PENALTY:STANDARD_ORDER_PENALTY} · {s.order.premium?'高额订单已接受':'普通交付'}</p>
       <div className="flex flex-wrap items-center gap-2"><WorkshopLink>前往工坊调整产线</WorkshopLink>
         <Link className={WORLD_LINK_CLASS} href="/warehouse/">去仓库查看材料 ↗</Link></div>
       {choice&&<div className="mw-risk-choice" data-testid="world-premium-offer">

@@ -189,14 +189,18 @@ test('reduced-motion setting presents complete conversation immediately',async({
   await page.getByTestId('room-theater-close').click();
 });
 
-test('real delivered order unlocks a persistent worker story in the private room without altering workshop resources',async({page})=>{
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+test(`real UI delivery unlocks worker story and summon reward once at ${viewport.width}px`,async({page})=>{
+  test.setTimeout(120_000);
+  await page.setViewportSize(viewport);
   let world=moveMachine(newWorkshop(),7,6);
   world=placeMachine(world,7,'kiln');
   world=assignWorker(world,'brook',5);
   world=assignWorker(world,'fern',6);
   world=assignWorker(world,'cinder',7);
-  for(let i=0;i<12&&world.completed<1;i++)world=runShift(world);
-  expect(world.completed).toBe(1);
+  for(let i=0;i<4;i++)world=runShift(world);
+  expect(world.day).toBe(5);
+  expect(world.completed).toBe(0);
 
   let lore=decideWorker(visitCharacter(newCharacterLife(),'brook'),'brook','practice');
   lore=inspectCharacterRoom(lore,'brook','toolbox');
@@ -207,8 +211,55 @@ test('real delivered order unlocks a persistent worker story in the private room
     if(!localStorage.getItem('monster-apartment:character-life:v1'))
       localStorage.setItem('monster-apartment:character-life:v1',character);
   },{workshop:JSON.stringify(world),character:JSON.stringify(lore)});
-  await page.goto('/characters/');
-  await page.getByTestId('visit-worker-room-brook').click();
+  const key='monster-apartment:workshop-v2-lab';
+  const raw=()=>page.evaluate(key=>localStorage.getItem(key),key);
+  await page.goto('/characters/?visit=brook');
+  await expect(page.getByTestId('worker-story-progress-brook')).toContainText('0 / 2');
+  await expect(page.getByTestId('worker-story-hint-brook')).toContainText('真实完成 1 单');
+  await expect(page.getByTestId('worker-story-collect-brook')).toHaveCount(0);
+  await page.goto('/characters/#summon-screen');
+  await expect(page.getByTestId('collection-tickets')).toHaveText('4');
+  const initialReward=await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'));
+  expect(initialReward).not.toBeNull();
+  await page.goto('/workshop/');
+  await expect(page.getByTestId('v2-stage').locator('canvas')).toBeVisible({timeout:25_000});
+  await expect(page.getByTestId('v2-day')).toHaveText('5');
+  const before=await raw();
+  await page.evaluate(key=>{
+    const set=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(name,value){
+      if(name===key){
+        document.documentElement.dataset.u09WriteRejected='true';
+        throw new DOMException('Test storage failure','QuotaExceededError');
+      }
+      set.call(this,name,value);
+    };
+  },key);
+  await page.getByTestId('v2-shift').click();
+  await expect(page.locator('html')).toHaveAttribute('data-u09-write-rejected','true');
+  expect(await raw()).toBe(before);
+  await expect(page.getByTestId('v2-day')).toHaveText('5');
+  await page.goto('/characters/#summon-screen');
+  await expect(page.getByTestId('collection-tickets')).toHaveText('4');
+  expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe(initialReward);
+  await page.goto('/characters/?visit=brook');
+  await expect(page.getByTestId('worker-story-hint-brook')).toContainText('真实完成 1 单');
+  await expect(page.getByTestId('worker-story-collect-brook')).toHaveCount(0);
+  await page.goto('/workshop/');
+  await expect(page.getByTestId('v2-stage').locator('canvas')).toBeVisible({timeout:25_000});
+  await page.getByTestId('v2-shift').click();
+  await expect(page.getByTestId('v2-day')).toHaveText('6');
+  await expect(page.getByTestId('v2-completed')).toHaveText('1');
+  const delivered=await raw();
+  expect(JSON.parse(delivered!)).toEqual(runShift(world));
+  await page.goto('/characters/#summon-screen');
+  await expect(page.getByTestId('collection-tickets')).toHaveText('5');
+  const rewarded=await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'));
+  expect(JSON.parse(rewarded!).claimedProgressRewards).toEqual([2]);
+  await page.reload();
+  await expect(page.getByTestId('collection-tickets')).toHaveText('5');
+  expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe(rewarded);
+  await page.goto('/characters/?visit=brook');
   await expect(page.getByTestId('room-resident-away-brook')).toBeVisible();
   await expect(page.getByTestId('worker-story-progress-brook')).toContainText('0 / 2');
   await expect(page.getByTestId('worker-story-collect-brook')).toBeVisible();
@@ -219,7 +270,7 @@ test('real delivered order unlocks a persistent worker story in the private room
     workshop:localStorage.getItem('monster-apartment:workshop-v2-lab'),
     lore:JSON.parse(localStorage.getItem('monster-apartment:character-life:v1')||'{}'),
   }));
-  expect(stored.workshop).toBe(JSON.stringify(world));
+  expect(stored.workshop).toBe(delivered);
   expect(stored.lore.workerChapters).toEqual({brook:1});
   await page.reload();
   // Since R12.26 the private suite is a canonical deep link. Reloading
@@ -231,3 +282,4 @@ test('real delivered order unlocks a persistent worker story in the private room
   await expect(page.getByTestId('worker-story-memory-brook')).toBeVisible();
   await expect(page.getByTestId('worker-story-collect-brook')).toHaveCount(0);
 });
+}

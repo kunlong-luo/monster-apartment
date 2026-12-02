@@ -374,6 +374,21 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     await expect(page.getByTestId('town-offer-core').getByRole('button')).toBeDisabled();
     expect((await read()).residentsHelped).toBe(1);
     await navigateScene(page,'/orders/');
+    const beforeAccept=await raw();
+    await page.evaluate(key=>{
+      const set=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(name,value){
+        if(name===key)throw new DOMException('Test storage failure','QuotaExceededError');
+        set.call(this,name,value);
+      };
+    },key);
+    await page.getByRole('button',{name:'接受高额大宗订单'}).click();
+    await expect(page.getByTestId('world-premium-offer')).toContainText('操作未完成');
+    expect(await raw()).toBe(beforeAccept);
+    await page.getByRole('button',{name:'接受月纱委托'}).click();
+    await expect(page.getByText('操作未完成',{exact:false})).toHaveCount(2);
+    expect(await raw()).toBe(beforeAccept);
+    await page.reload();
     await page.getByRole('button',{name:'接受高额大宗订单'}).click();
     await page.getByRole('button',{name:'接受月纱委托'}).click();
     await expect(page.getByTestId('world-premium-offer')).toHaveCount(0);
