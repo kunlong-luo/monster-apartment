@@ -75,3 +75,32 @@ export async function transactWorkshopSave(
   },options);
   return result.status==='ok'?result.value:result.status;
 }
+
+/** Shared notification bridge, not a store or a mutation path. Every
+ * subscriber rereads authoritative bytes; event.newValue is never state.
+ * Visible resume handles missed/throttled events and bfcache restoration. */
+export type SaveNotificationSource='storage'|'local'|'resume';
+export function subscribeSaveNotifications(
+  keys:readonly string[],events:readonly string[],
+  onChange:(source:SaveNotificationSource)=>void
+):()=>void{
+  const storage=(event:StorageEvent)=>{
+    if(event.storageArea&&event.storageArea!==window.localStorage)return;
+    if(event.key===null||keys.includes(event.key))onChange('storage');
+  };
+  const local=()=>onChange('local');
+  const resume=()=>onChange('resume');
+  const visibility=()=>{if(!document.hidden)resume();};
+  window.addEventListener('storage',storage);
+  for(const event of events)window.addEventListener(event,local);
+  window.addEventListener('pageshow',resume);
+  window.addEventListener('focus',resume);
+  document.addEventListener('visibilitychange',visibility);
+  return ()=>{
+    window.removeEventListener('storage',storage);
+    for(const event of events)window.removeEventListener(event,local);
+    window.removeEventListener('pageshow',resume);
+    window.removeEventListener('focus',resume);
+    document.removeEventListener('visibilitychange',visibility);
+  };
+}

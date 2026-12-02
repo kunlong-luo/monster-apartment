@@ -8,7 +8,7 @@ import type {WorkshopAction,WorkshopRuntimeController,WorkshopSelectionListener,
 import {matchesContractTarget,matchesPlotTarget,plotTarget} from './workshop-runtime-contract';
 import {
   WORKSHOP_SAVE_KEY,WORKSHOP_CHANGE_EVENT,parseWorkshopSnapshot,
-  writeWorkshopSnapshot,withWorkshopSaveLock
+  writeWorkshopSnapshot,withWorkshopSaveLock,subscribeSaveNotifications
 } from './workshop-save-transaction';
 
 const STORAGE=WORKSHOP_SAVE_KEY;
@@ -45,6 +45,9 @@ let message='从温室开始：把 08 号机器移到水泵旁，再建一座熔
 let effect:'good'|'bad'|'normal'='normal';
 let disposed=false;
 let expectedRaw:string|null=null;
+// Last primary bytes observed by the scene; never an independent saved ledger.
+let observedRaw=raw;
+let invalidObserved=false;
 
 function apply(next:WorkshopState,feedback:string,tone:typeof effect='normal'):boolean{
   if(next===world){
@@ -59,7 +62,7 @@ function apply(next:WorkshopState,feedback:string,tone:typeof effect='normal'):b
       '保存失败，当前操作未写入存档。';
     effect='bad';return false;
   }
-  world=next;expectedRaw=JSON.stringify(next);
+  world=next;expectedRaw=JSON.stringify(next);observedRaw=expectedRaw;invalidObserved=false;
   message=feedback;effect=tone;
   window.dispatchEvent(new Event(WORKSHOP_CHANGE_EVENT));
   return true;
@@ -149,6 +152,7 @@ function runSerializedAction(action:()=>void):void{
       effect='bad';render();return;
     }
     world=latest;
+    observedRaw=latestRaw;invalidObserved=false;
     expectedRaw=latestRaw;
     try{action();}finally{expectedRaw=null;}
   }).then(result=>{
@@ -332,29 +336,37 @@ function dispatch(action:WorkshopAction):void{
     }
   }
 }
-const onStorage=(event:StorageEvent)=>{
-  if(event.key!==STORAGE)return;
-  let next:unknown=null;
-  try{next=JSON.parse(event.newValue??'null');}catch{/* Invalid external data. */}
-  if(!validWorkshop(next)){
-    message='另一窗口的工坊存档已被清除或损坏，请勿覆盖原存档。';
-    effect='bad';render();return;
+/** Notifications are only wake-up signals. A delayed StorageEvent may carry
+ * an obsolete newValue; only current primary bytes are authoritative.
+ * Own writes have already updated observedRaw before notifying subscribers. */
+const syncPrimary=(source:'storage'|'local'|'resume')=>{
+  if(disposed)return;
+  let latestRaw:string|null;
+  try{latestRaw=localStorage.getItem(STORAGE);}
+  catch{
+    if(!invalidObserved){invalidObserved=true;message='工坊存档暂时无法读取，请勿覆盖原存档。';effect='bad';render();}
+    return;
   }
-  world=next;clearChoice();selectedPlot=null;
-  message='已同步另一窗口的工坊进度。';effect='normal';render();
-};
-window.addEventListener('storage',onStorage);
-/** Same-tab autoplay writes bypass the Pixi dispatcher; mirror them into
- * the canvas without scheduling a second production settlement. */
-const onLocalChange=()=>{
-  let next:unknown=null;
-  try{next=JSON.parse(localStorage.getItem(STORAGE)??'null');}catch{return;}
-  if(!validWorkshop(next)||JSON.stringify(next)===JSON.stringify(world))return;
+  if(latestRaw===observedRaw&&!invalidObserved)return;
+  const next=parseWorkshopSnapshot(latestRaw);
+  observedRaw=latestRaw;
+  if(!next){
+    if(!invalidObserved){invalidObserved=true;message='工坊存档已被清除或损坏，请勿覆盖原存档。';effect='bad';render();}
+    return;
+  }
+  invalidObserved=false;
   world=next;
-  message=world.auto?.enabled?'自动产线按真实设备节拍生产中。':'工坊产线和库存已同步。';
+  // Preserve selection on duplicate notifications and local production.
+  // External changes still clear transient choices as before.
+  if(source!=='local'){clearChoice();selectedPlot=null;}
+  message=source==='local'
+    ?(world.auto?.enabled?'自动产线按真实设备节拍生产中。':'工坊产线和库存已同步。')
+    :'已同步另一窗口的工坊进度。';
   effect='normal';render();
 };
-window.addEventListener('moonwork:v2-update',onLocalChange);
+const unsubscribe=subscribeSaveNotifications([STORAGE],[WORKSHOP_CHANGE_EVENT],syncPrimary);
+// The asynchronous artwork mount could have missed a write.
+syncPrimary('resume');
 render();
 return {
   dispatch:(action)=>runSerializedAction(()=>dispatch(action)),
@@ -362,8 +374,7 @@ return {
   destroy:()=>{
     if(disposed)return;
     disposed=true;
-    window.removeEventListener('storage',onStorage);
-    window.removeEventListener('moonwork:v2-update',onLocalChange);
+    unsubscribe();
     stage.destroy();
   },
 };

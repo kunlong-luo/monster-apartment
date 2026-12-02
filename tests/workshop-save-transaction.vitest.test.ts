@@ -1,8 +1,8 @@
-import {describe,expect,it} from 'vitest';
+import {describe,expect,it,vi} from 'vitest';
 import {newWorkshop,runShift,upgradeMachine,salvageMachine,assignWorker,moveMachine} from '../engine/src/workshop-engine';
 import {startWorkshopAuto,simulateWorkshopAutoUntil} from '../engine/src/workshop-auto-production';
 import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK,parseWorkshopSnapshot,transactWorkshopSave,
-  writeWorkshopSnapshot,withWorkshopSaveLock} from '../engine/src/workshop-save-transaction';
+  writeWorkshopSnapshot,withWorkshopSaveLock,subscribeSaveNotifications} from '../engine/src/workshop-save-transaction';
 import {plotTarget,matchesPlotTarget} from '../engine/src/workshop-runtime-contract';
 import {reduceWorldAction,commitWorldAction,worldCommand} from '../src/lib/moonwork/world-store';
 
@@ -140,5 +140,38 @@ describe('U10 device command targets',()=>{
     expect(await transactWorkshopSave(s,locks,w=>matchesPlotTarget(w,target,true)?salvageMachine(w,5):w))
       .toBe('unchanged');
     expect(parseWorkshopSnapshot(s.getItem(WORKSHOP_SAVE_KEY))).toEqual(upgraded);
+  });
+});
+
+describe('U10 save notification bridge',()=>{
+  it('filters keys, wakes on visible resume and detaches every listener',()=>{
+    const win=new EventTarget(),doc=new EventTarget();
+    let hidden=true;
+    vi.stubGlobal('window',win);
+    vi.stubGlobal('document',Object.assign(doc,{get hidden(){return hidden;}}));
+    const callback=vi.fn();
+    const detach=subscribeSaveNotifications(['primary'],['saved'],callback);
+    const storage=(key:string|null)=>Object.assign(new Event('storage'),{key});
+    try{
+      win.dispatchEvent(storage('other'));
+      win.dispatchEvent(storage('primary'));
+      win.dispatchEvent(storage(null));
+      win.dispatchEvent(new Event('saved'));
+      win.dispatchEvent(new Event('focus'));
+      win.dispatchEvent(new Event('pageshow'));
+      doc.dispatchEvent(new Event('visibilitychange'));
+      expect(callback.mock.calls.map(args=>args[0])).toEqual(['storage','storage','local','resume','resume']);
+      hidden=false;
+      Object.defineProperty(doc,'hidden',{value:false,configurable:true});
+      doc.dispatchEvent(new Event('visibilitychange'));
+      expect(callback).toHaveBeenCalledTimes(6);
+      detach();
+      win.dispatchEvent(storage('primary'));
+      win.dispatchEvent(new Event('saved'));
+      win.dispatchEvent(new Event('focus'));
+      win.dispatchEvent(new Event('pageshow'));
+      doc.dispatchEvent(new Event('visibilitychange'));
+      expect(callback).toHaveBeenCalledTimes(6);
+    }finally{detach();vi.unstubAllGlobals();}
   });
 });

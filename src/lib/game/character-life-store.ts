@@ -4,7 +4,7 @@ import {decideWorker,decideYuesha,inspectCharacterRoom,newCharacterLife,recordWo
 import type {CharacterId,CharacterLifeState,RoomObjectId,WorkerCharacterId,WorkerChoice,YueshaChoice} from '../../core/character-life';
 import {characterLifeStorage} from './storage-service';
 import {SAVE_KEY,parseSavedWorld} from '../moonwork/world-store';
-import {withWorkshopSaveLock} from '../../../engine/src/workshop-save-transaction';
+import {withWorkshopSaveLock,subscribeSaveNotifications} from '../../../engine/src/workshop-save-transaction';
 export const CHARACTER_LIFE_KEY='monster-apartment:character-life:v1';
 export const CHARACTER_LIFE_EVENT='monster-apartment:character-life-change';
 const UNAVAILABLE='__character-life-unavailable__';
@@ -24,10 +24,7 @@ export function readLifeSnapshot():string|null{
   catch{return UNAVAILABLE;}
 }
 function subscribe(onChange:()=>void):()=>void{
-  const onStorage=(e:StorageEvent)=>{if(e.key===CHARACTER_LIFE_KEY||e.key===null)onChange();};
-  window.addEventListener('storage',onStorage);
-  window.addEventListener(CHARACTER_LIFE_EVENT,onChange);
-  return ()=>{window.removeEventListener('storage',onStorage);window.removeEventListener(CHARACTER_LIFE_EVENT,onChange);};
+  return subscribeSaveNotifications([CHARACTER_LIFE_KEY],[CHARACTER_LIFE_EVENT],onChange);
 }
 export function useCharacterLife():ReadResult{
   const raw=useSyncExternalStore(subscribe,readLifeSnapshot,()=>null);

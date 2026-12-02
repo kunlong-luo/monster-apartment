@@ -1687,3 +1687,48 @@ test('R11.1 automatic contract toggle is reachable in the 390px mobile productio
   expect((await page.evaluate(()=>JSON.parse(localStorage.getItem(
     'monster-apartment:workshop-v2-lab')!))).completed).toBe(0);
 });
+
+test('late storage payload cannot rewind the Pixi board or clear a current selection',async({page,context})=>{
+  test.setTimeout(90_000);
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/workshop/');
+  await expect(page.locator('#root')).toHaveAttribute('data-runtime-ready','true',{timeout:30_000});
+  const key='monster-apartment:workshop-v2-lab';
+  const old=await page.evaluate(key=>localStorage.getItem(key),key);
+  const peer=await context.newPage();
+  try{
+    await peer.goto('/town/');
+    await expect(peer.getByTestId('world-coins')).toHaveText('100');
+    await peer.getByTestId('town-offer-water').getByRole('button',{name:'购买本日货箱'}).click();
+    await expect(peer.getByTestId('world-coins')).toHaveText('88');
+    await expect(page.getByTestId('v2-coins')).toHaveText('88');
+    const stage=page.getByTestId('v2-stage');
+    await expect(stage).toHaveAttribute('data-last-stock-plots','5');
+    await page.bringToFront();
+    await page.getByTestId('workshop-view-grid').click();
+    const canvas=stage.locator('canvas');
+    const box=await canvas.boundingBox();
+    expect(box).not.toBeNull();
+    await canvas.click({position:{x:(131+73)/1050*box!.width,y:(104+160+73)/645*box!.height}});
+    await expect(page.getByTestId('v2-salvage')).toBeVisible();
+    const current=await page.evaluate(key=>localStorage.getItem(key),key);
+    const revisions=await stage.getAttribute('data-plot-revisions');
+    const stock=await stage.getAttribute('data-last-stock-plots');
+    // Inject only stale notifications, not a fake saved economic result.
+    await page.evaluate(({key,old})=>{
+      window.dispatchEvent(new StorageEvent('storage',{key,newValue:old}));
+      window.dispatchEvent(new StorageEvent('storage',{key,newValue:null}));
+      window.dispatchEvent(new Event('moonwork:v2-update'));
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('pageshow'));
+    },{key,old});
+    await expect(page.getByTestId('v2-salvage')).toBeVisible();
+    await expect(page.getByTestId('v2-coins')).toHaveText('88');
+    expect(await stage.getAttribute('data-plot-revisions')).toBe(revisions);
+    expect(await stage.getAttribute('data-last-stock-plots')).toBe(stock);
+    expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(current);
+    await page.reload();
+    await expect(page.getByTestId('v2-coins')).toHaveText('88');
+    expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(current);
+  }finally{await peer.close();}
+});

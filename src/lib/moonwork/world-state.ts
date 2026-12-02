@@ -5,7 +5,7 @@ import {newWorkshop} from '../../../engine/src/workshop-engine';
 import type {WorkshopState} from '../../../engine/src/workshop-engine';
 import type {WorkshopSelectionSnapshot} from '../../../engine/src/workshop-runtime-contract';
 import {CHANGE_EVENT,SAVE_KEY,parseSavedWorld} from './world-store';
-import {withWorkshopSaveLock} from '../../../engine/src/workshop-save-transaction';
+import {withWorkshopSaveLock,subscribeSaveNotifications} from '../../../engine/src/workshop-save-transaction';
 import {mirrorWorkshopSave,readWorkshopBackup} from './world-database';
 
 export const EMPTY_SELECTION:WorkshopSelectionSnapshot={
@@ -44,17 +44,7 @@ let detach:(()=>void)|null=null;
 export function connectMoonworkState(){
   if(listeners++===0){
     const sync=()=>useMoonworkState.getState().syncFromStorage();
-    const onStorage=(e:StorageEvent)=>{
-      if(e.key===SAVE_KEY||e.key===null)sync();
-    };
-    window.addEventListener(CHANGE_EVENT,sync);
-    window.addEventListener('pageshow',sync);
-    window.addEventListener('storage',onStorage);
-    detach=()=>{
-      window.removeEventListener(CHANGE_EVENT,sync);
-      window.removeEventListener('pageshow',sync);
-      window.removeEventListener('storage',onStorage);
-    };
+    detach=subscribeSaveNotifications([SAVE_KEY],[CHANGE_EVENT],sync);
     sync();
   }
   return ()=>{

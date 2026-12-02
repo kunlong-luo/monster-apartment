@@ -9,7 +9,7 @@
  * recover or expose a partial settlement during render. The journal still
  * protects crashes between individual localStorage writes.
  */
-import {withWorkshopSaveLock} from '../../../engine/src/workshop-save-transaction';
+import {withWorkshopSaveLock,subscribeSaveNotifications} from '../../../engine/src/workshop-save-transaction';
 export const SUMMON_GACHA_KEY='monster-apartment:gacha-v2';
 export const SUMMON_COLLECTION_KEY='monster-apartment:character-collection:v1';
 export const PENDING_SUMMON_KEY='monster-apartment:summon-settlement:v1';
@@ -151,24 +151,16 @@ function requestRecovery(){
 /** The external-store subscription is installed after render. Only this
  * lifecycle/event path may schedule recovery; snapshot reads stay pure. */
 export function subscribeSummonStorage(callback:()=>void):()=>void{
-  const storage=(event:StorageEvent)=>{
-    if(event.key===null||event.key===SUMMON_GACHA_KEY||event.key===SUMMON_COLLECTION_KEY||event.key===PENDING_SUMMON_KEY){
+  const unsubscribe=subscribeSaveNotifications(
+    [SUMMON_GACHA_KEY,SUMMON_COLLECTION_KEY,PENDING_SUMMON_KEY],
+    [SUMMON_GACHA_EVENT,SUMMON_COLLECTION_EVENT],
+    source=>{
       callback();
-      if(event.key===null||event.key===PENDING_SUMMON_KEY)requestRecovery();
+      // Recheck the journal after storage or resume notifications. Same-tab
+      // notifications may occur inside a held lock; do not recursively recover.
+      if(source!=='local')requestRecovery();
     }
-  };
-  const resume=()=>{callback();requestRecovery();};
-  window.addEventListener('storage',storage);
-  window.addEventListener(SUMMON_GACHA_EVENT,callback);
-  window.addEventListener(SUMMON_COLLECTION_EVENT,callback);
-  window.addEventListener('pageshow',resume);
-  window.addEventListener('focus',resume);
+  );
   requestRecovery();
-  return ()=>{
-    window.removeEventListener('storage',storage);
-    window.removeEventListener(SUMMON_GACHA_EVENT,callback);
-    window.removeEventListener(SUMMON_COLLECTION_EVENT,callback);
-    window.removeEventListener('pageshow',resume);
-    window.removeEventListener('focus',resume);
-  };
+  return unsubscribe;
 }
