@@ -707,30 +707,45 @@ test('single tap fills two matching jobs; production is accessible from roster o
 });
 
 
+// Fixed wall-clock readings only. Actual browser locks, visibility, buttons,
+// timers and settlement remain active. Split command contention from the
+// cross-route clock test so a mobile renderer timeout cannot mask the result.
+const u10AutoStart=Date.UTC(2026,11,2,0,0,0);
+const u10AutoSeed=()=>({...newWorkshop(),day:5,warehouse:{core:2}});
+async function openU10AutoWorkshop(tab:Page,viewport:{width:number;height:number},now:number){
+  await tab.setViewportSize(viewport);
+  await tab.emulateMedia({reducedMotion:'reduce'});
+  await tab.clock.setFixedTime(now);
+  await tab.bringToFront();
+  await tab.goto('/workshop/');
+  await readyU10AutoWorkshop(tab);
+}
+async function readyU10AutoWorkshop(tab:Page){
+  await expect(tab.locator('#root[data-runtime-ready="true"]')).toBeVisible({timeout:30_000});
+  const auto=tab.getByTestId('workshop-auto-toggle');
+  if(!await auto.isVisible())await tab.getByTestId('console-tab-logs').click();
+  await expect(auto).toBeVisible();
+}
+async function seedU10AutoWorkshop(page:Page){
+  await page.addInitScript(({key,raw})=>{
+    if(localStorage.getItem(key)===null)localStorage.setItem(key,raw);
+  },{key:WORKSHOP_SAVE_KEY,raw:JSON.stringify(u10AutoSeed())});
+}
+const readU10Auto=(tab:Page)=>tab.evaluate(key=>JSON.parse(localStorage.getItem(key)!),WORKSHOP_SAVE_KEY);
+
 for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
-  test(`two real workshop tabs converge explicit auto commands and settle each clock once at ${viewport.width}px`,async({page,context})=>{
+  test(`two real workshop tabs converge explicit auto commands at ${viewport.width}px`,async({page,context})=>{
     test.setTimeout(120_000);
-    // Fix wall-clock readings only. Real timers, visibility, browser locks,
-    // player buttons and runtime settlement still execute; no injected output.
-    const t0=Date.UTC(2026,11,2,0,0,0);
-    const seed={...newWorkshop(),day:5,warehouse:{core:2}};
-    const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),WORKSHOP_SAVE_KEY);
-    await page.setViewportSize(viewport);
-    await page.clock.setFixedTime(t0);
-    await page.addInitScript(({key,raw})=>{
-      if(localStorage.getItem(key)===null)localStorage.setItem(key,raw);
-    },{key:WORKSHOP_SAVE_KEY,raw:JSON.stringify(seed)});
-    await page.goto('/workshop/');
+    const t0=u10AutoStart,seed=u10AutoSeed();
+    await seedU10AutoWorkshop(page);
+    await openU10AutoWorkshop(page,viewport,t0);
     const peer=await context.newPage();
     const tabs=[page,peer];
-    const ready=async(tab:Page)=>{
-      await expect(tab.locator('#root[data-runtime-ready="true"]')).toBeVisible({timeout:30_000});
-      const auto=tab.getByTestId('workshop-auto-toggle');
-      if(!await auto.isVisible())await tab.getByTestId('console-tab-logs').click();
-      await expect(auto).toBeVisible();
-    };
-    const compete=async(id:string,pressed:boolean)=>{
-      const before=await read();
+    // Both clicks must queue before release, but perform them in their own
+    // foreground tab instead of racing Playwright against a background canvas.
+    const compete=async(id:string,pressed:boolean)=>test.step(id+' → '+pressed,async()=>{
+      await page.bringToFront();
+      const before=await readU10Auto(page);
       for(const tab of tabs)await expect(tab.getByTestId(id)).toHaveAttribute('aria-pressed',String(!pressed));
       await page.evaluate(lock=>new Promise<void>((ready,reject)=>{
         void navigator.locks.request(lock,()=>new Promise<void>(release=>{
@@ -738,73 +753,130 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
           ready();
         })).catch(reject);
       }),WORKSHOP_SAVE_LOCK);
+      const pending=(tab:Page)=>tab.evaluate(async lock=>
+        (await navigator.locks.query()).pending?.filter(entry=>entry.name===lock).length??0,
+        WORKSHOP_SAVE_LOCK);
       try{
-        await Promise.all(tabs.map(tab=>tab.getByTestId(id).click()));
-        await expect.poll(()=>page.evaluate(async lock=>
-          (await navigator.locks.query()).pending?.filter(entry=>entry.name===lock).length??0,
-          WORKSHOP_SAVE_LOCK),{timeout:15_000}).toBeGreaterThanOrEqual(2);
-        expect(await read()).toEqual(before);
-      }finally{await page.evaluate(()=>window.dispatchEvent(new Event('u10-release-auto-lock')));}
-      // Barrier waits behind both actual queued UI commands.
-      await page.evaluate(lock=>navigator.locks.request(lock,()=>{}),WORKSHOP_SAVE_LOCK);
-      for(const tab of tabs)await expect(tab.getByTestId(id)).toHaveAttribute('aria-pressed',String(pressed));
-    };
-    const advance=async(now:number)=>{
-      await Promise.all(tabs.map(tab=>tab.clock.setFixedTime(now)));
-      for(const tab of tabs){
-        await tab.bringToFront();
-        // Use the actual visibility/focus wake path; do not write a save.
-        await tab.evaluate(()=>window.dispatchEvent(new Event('focus')));
+        await page.getByTestId(id).click();
+        await expect.poll(()=>pending(page),{timeout:15_000}).toBeGreaterThanOrEqual(1);
+        await peer.bringToFront();
+        await peer.getByTestId(id).click();
+        await expect.poll(()=>pending(peer),{timeout:15_000}).toBeGreaterThanOrEqual(2);
+        expect(await readU10Auto(peer)).toEqual(before);
+      }finally{
+        await page.bringToFront();
+        await page.evaluate(()=>window.dispatchEvent(new Event('u10-release-auto-lock')));
       }
-    };
+      // Foreground the second requester, then wait for both commands rather
+      // than treating the first visible update as proof of two completions.
+      await peer.bringToFront();
+      await expect.poll(()=>peer.evaluate(async lock=>{
+        const state=await navigator.locks.query();
+        return [...state.pending??[],...state.held??[]].filter(entry=>entry.name===lock).length;
+      },WORKSHOP_SAVE_LOCK),{timeout:15_000}).toBe(0);
+      for(const tab of tabs)await expect(tab.getByTestId(id)).toHaveAttribute('aria-pressed',String(pressed));
+    });
     try{
-      await peer.setViewportSize(viewport);
-      await peer.clock.setFixedTime(t0);
-      await peer.goto('/workshop/');
-      for(const tab of tabs)await ready(tab);
-      expect(await read()).toEqual(seed);
+      await openU10AutoWorkshop(peer,viewport,t0);
+      expect(await readU10Auto(peer)).toEqual(seed);
       await compete('workshop-auto-toggle',true);
       let expected=startWorkshopAuto(seed,t0);
-      expect(await read()).toEqual(expected);
+      expect(await readU10Auto(peer)).toEqual(expected);
       for(const tab of tabs)await expect(tab.getByTestId('v2-shift')).toBeDisabled();
       await compete('workshop-auto-contract-toggle',true);
       expected=setWorkshopAutoDelivery(expected,t0,true);
-      expect(await read()).toEqual(expected);
-      await advance(t0+30_000);
-      expected=simulateWorkshopAutoUntil(expected,t0+30_000);
-      expect(expected.auto?.produced.water).toBe(2);
-      await expect.poll(read,{timeout:15_000}).toEqual(expected);
-      expect(expected.day).toBe(5);
-      expect(expected.coins).toBe(seed.coins);
-      const due=t0+AUTO_CONTRACT_DAY_MS;
-      await advance(due);
-      expected=simulateWorkshopAutoUntil(expected,due);
-      expect(expected.day).toBe(6);
-      expect(expected.completed).toBe(1);
-      expect(expected.coins).toBe(seed.coins+seed.order.reward);
-      expect(expected.warehouse.core).toBe(0);
-      await expect.poll(read,{timeout:15_000}).toEqual(expected);
-      for(const tab of tabs){
-        await expect(tab.getByTestId('v2-day')).toHaveText('6');
-        await expect(tab.getByTestId('v2-coins')).toHaveText(String(expected.coins));
-      }
+      expect(await readU10Auto(peer)).toEqual(expected);
       await compete('workshop-auto-contract-toggle',false);
-      expected=setWorkshopAutoDelivery(expected,due,false);
-      expect(await read()).toEqual(expected);
+      expected=setWorkshopAutoDelivery(expected,t0,false);
+      expect(await readU10Auto(peer)).toEqual(expected);
       await compete('workshop-auto-toggle',false);
       expected=pauseWorkshopAuto(expected);
-      expect(await read()).toEqual(expected);
+      expect(await readU10Auto(peer)).toEqual(expected);
       await peer.close();
-      await page.clock.setFixedTime(due+AUTO_CONTRACT_DAY_MS);
+      await page.bringToFront();
       await page.reload();
-      await ready(page);
+      await readyU10AutoWorkshop(page);
       await expect(page.getByTestId('workshop-auto-toggle')).toHaveAttribute('aria-pressed','false');
       await expect(page.getByTestId('v2-shift')).toBeEnabled();
-      expect(await read()).toEqual(expected);
-      await page.getByTestId('v2-shift').click();
-      await expect(page.getByTestId('v2-day')).toHaveText('7');
-      expect((await read()).completed).toBe(1);
-      expect((await read()).auto.enabled).toBe(false);
+      expect(await readU10Auto(page)).toEqual(expected);
+    }finally{if(!peer.isClosed())await peer.close();}
+  });
+
+  test(`real workshop and town tabs settle each auto clock once and resume after peer closes at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(120_000);
+    const t0=u10AutoStart,seed=u10AutoSeed();
+    await seedU10AutoWorkshop(page);
+    await openU10AutoWorkshop(page,viewport,t0);
+    await page.getByTestId('workshop-auto-toggle').click();
+    await expect(page.getByTestId('workshop-auto-toggle')).toHaveAttribute('aria-pressed','true');
+    await page.getByTestId('workshop-auto-contract-toggle').click();
+    await expect(page.getByTestId('workshop-auto-contract-toggle')).toHaveAttribute('aria-pressed','true');
+    let expected=setWorkshopAutoDelivery(startWorkshopAuto(seed,t0),t0,true);
+    expect(await readU10Auto(page)).toEqual(expected);
+    const peer=await context.newPage();
+    try{
+      await peer.setViewportSize(viewport);
+      await peer.emulateMedia({reducedMotion:'reduce'});
+      await peer.clock.setFixedTime(t0);
+      await peer.bringToFront();
+      await peer.goto('/town/');
+      await expect(peer.getByTestId('world-coins')).toHaveText(String(seed.coins));
+      const advance=async(now:number)=>{
+        await page.clock.setFixedTime(now);
+        await peer.clock.setFixedTime(now);
+        for(const tab of [page,peer]){
+          await tab.bringToFront();
+          // Exercise real resume/wake paths, never edit production or rewards.
+          await tab.evaluate(()=>window.dispatchEvent(new Event('focus')));
+        }
+      };
+      await test.step('30-second physical production',async()=>{
+        await advance(t0+30_000);
+        expected=simulateWorkshopAutoUntil(expected,t0+30_000);
+        expect(expected.auto?.produced.water).toBe(2);
+        expect(expected.day).toBe(5);
+        expect(expected.coins).toBe(seed.coins);
+        await expect.poll(()=>readU10Auto(peer),{timeout:15_000}).toEqual(expected);
+      });
+      const due=t0+AUTO_CONTRACT_DAY_MS;
+      await test.step('one due order across both routes',async()=>{
+        await advance(due);
+        expected=simulateWorkshopAutoUntil(expected,due);
+        expect(expected.day).toBe(6);
+        expect(expected.completed).toBe(1);
+        expect(expected.coins).toBe(seed.coins+seed.order.reward);
+        expect(expected.warehouse.core).toBe(0);
+        await expect.poll(()=>readU10Auto(peer),{timeout:15_000}).toEqual(expected);
+        await expect(peer.getByTestId('world-coins')).toHaveText(String(expected.coins));
+        await expect(page.getByTestId('v2-day')).toHaveText('6');
+        await expect(page.getByTestId('v2-coins')).toHaveText(String(expected.coins));
+      });
+      await test.step('close a running peer and continue from the same clock',async()=>{
+        await peer.close();
+        await page.bringToFront();
+        await page.clock.setFixedTime(due+30_000);
+        await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+        expected=simulateWorkshopAutoUntil(expected,due+30_000);
+        await expect.poll(()=>readU10Auto(page),{timeout:15_000}).toEqual(expected);
+        expect(expected.day).toBe(6);
+        expect(expected.completed).toBe(1);
+        await page.getByTestId('workshop-auto-contract-toggle').click();
+        await expect(page.getByTestId('workshop-auto-contract-toggle')).toHaveAttribute('aria-pressed','false');
+        expected=setWorkshopAutoDelivery(expected,due+30_000,false);
+        await page.getByTestId('workshop-auto-toggle').click();
+        await expect(page.getByTestId('workshop-auto-toggle')).toHaveAttribute('aria-pressed','false');
+        expected=pauseWorkshopAuto(expected);
+        expect(await readU10Auto(page)).toEqual(expected);
+        await page.clock.setFixedTime(due+AUTO_CONTRACT_DAY_MS);
+        await page.reload();
+        await readyU10AutoWorkshop(page);
+        await expect(page.getByTestId('v2-shift')).toBeEnabled();
+        expect(await readU10Auto(page)).toEqual(expected);
+        await page.getByTestId('v2-shift').click();
+        await expect(page.getByTestId('v2-day')).toHaveText('7');
+        expect((await readU10Auto(page)).completed).toBe(1);
+        expect((await readU10Auto(page)).auto.enabled).toBe(false);
+      });
     }finally{if(!peer.isClosed())await peer.close();}
   });
 }
