@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 候选（PR 4e8b7e2 三项通过/Gameplay 待核；C1–C3 临时候选，设备目标保护待专项及整合验收） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 候选（PR 51bedc0 待完整门禁；C1–C3 含双端交易/设备专项临时候选，待整合验收） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U10-C3 设备双标签专项测试候选（续 42c445a）：现有 e2e/moonwork-next-workshop.spec.ts 两视口各3例。真实 Pixi 画布按现有桌面/移动逻辑坐标点击，手机原生滚动定位，点击前 elementFromPoint 验证未遮挡；真实升级/拆除/移动/派工按钮，不注入 dispatcher 或经济结果。同源独立观察页持真实锁，逐笔确认 held=1/pending 1→2、初始全档不变，关闭持锁页触发浏览器释放，校验队列排空。旧等级重复升级或拆除不改已升级设备；重新选择新设备执行合法升级/拆除；移动后旧位置派工不得错派，重新选择实际新位置成功。比较真实 domain reducer 全档、双标签资源及关闭刷新持久化。未本地运行、无本候选 CI，不宣称通过；真实同形设备重建 ABA 仍未解决，U10-D/F 待办。PR 51bedc0 Quality success，其余查询仍运行；保持独立候选，前置稳定后整合并复验，避免覆盖新的自动争锁修复。无新增文件、依赖、存档字段或经营规则，不进入 U11、不合并、不发布、不重评。
 
 U10-C3 设备目标保护临时候选：续 6156a62，PR 4e8b7e2 Quality/Pixel/Desktop success、Gameplay 查询仍运行。既有 runtime contract 增 transient PlotTarget（地块、设备 craft/level/worker/stored）；React 升级/拆除携带展示目标，锁内匹配后使用原 reducer。升级、移动与派工不因正常 stored 变化失效；拆除另校验 stored，防止丢弃新增物料；升级后同旧等级请求不重复购买下一等级；拆除成功才清理选区。移动发起绑定原设备，Pixi 点击锁前捕获地块和本地操作意图（工匠/建造/移动来源、工匠原位置），锁内校验目的地及来源，不按等待后的选区重新解释；React cinematic 仅选择明确地块。取消移动仍仅操作本地状态。一键派工和快捷布置保持已有幂等/前置约束。不新增持久化机器 ID，完全相同设备删除重建的 ABA 尚不可辨识；跨页通知历史载荷修复另列 U10-D。既有 Vitest 加目标匹配、真实纯 reducer 争用等级和拆除拒绝断言；真实双标签设备专项待补，尚未本地执行或 CI。无新增文件、依赖、账本或 schema。临时分支仍独立待整合，U10 未关闭，不进入 U11、不合并、不发布、不重评。
 

@@ -1,6 +1,6 @@
-import {test,expect,type Page} from '@playwright/test';
+import {test,expect,type Page,type BrowserContext} from '@playwright/test';
 import {navigateScene,expectSceneNavigation} from './helpers/scene-navigation';
-import {newWorkshop,runShift} from '../engine/src/workshop-engine';
+import {newWorkshop,runShift,upgradeMachine,salvageMachine,moveMachine,assignWorker,type WorkshopState} from '../engine/src/workshop-engine';
 import {startWorkshopAuto,setWorkshopAutoDelivery,pauseWorkshopAuto,simulateWorkshopAutoUntil,AUTO_CONTRACT_DAY_MS} from '../engine/src/workshop-auto-production';
 import {WORKSHOP_SAVE_LOCK,WORKSHOP_SAVE_KEY} from '../engine/src/workshop-save-transaction';
 
@@ -959,5 +959,136 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       await expect(page.getByTestId('v2-day')).toHaveText('4');
       expect(await readU10Auto(page)).toEqual(runShift(runShift(runShift(initial))));
     }finally{if(!peer.isClosed())await peer.close();}
+  });
+}
+
+// Real Pixi pointer locations: the mobile canvas is a pannable full board.
+// Scroll its native viewport before tapping, rather than injecting dispatch.
+async function u10DevicePlot(tab:Page,index:number,mobile:boolean){
+  await tab.bringToFront();
+  await openPreciseGrid(tab);
+  const stage=tab.getByTestId('v2-stage');
+  const canvas=stage.locator('canvas');
+  await expect(canvas).toBeVisible();
+  const ratioX=((mobile?15:131)+(index%5)*160+73)/(mobile?830:1050);
+  const ratioY=((mobile?225:104)+Math.floor(index/5)*160+73)/(mobile?820:645);
+  await stage.evaluate((el,{ratioX,ratioY})=>{
+    const canvas=el.querySelector('canvas')!;
+    el.scrollLeft=Math.max(0,canvas.clientWidth*ratioX-el.clientWidth/2);
+    el.scrollTop=Math.max(0,canvas.clientHeight*ratioY-el.clientHeight/2);
+  },{ratioX,ratioY});
+  const point=await canvas.evaluate((el,{ratioX,ratioY})=>{
+    const rect=el.getBoundingClientRect();
+    return {x:rect.left+rect.width*ratioX,y:rect.top+rect.height*ratioY};
+  },{ratioX,ratioY});
+  // Check that the actual target is within the viewport and is not occluded.
+  expect(await canvas.evaluate((el,point)=>document.elementFromPoint(point.x,point.y)===el,point)).toBe(true);
+  await tab.mouse.click(point.x,point.y);
+}
+async function u10DeviceCompete(context:BrowserContext,commands:ReadonlyArray<{tab:Page;click:()=>Promise<void>}>,initial:WorkshopState){
+  const holder=await context.newPage();
+  const queue=(tab:Page)=>tab.evaluate(async name=>{
+    const q=await navigator.locks.query();
+    return {held:(q.held??[]).filter(l=>l.name===name).length,pending:(q.pending??[]).filter(l=>l.name===name).length};
+  },WORKSHOP_SAVE_LOCK);
+  try{
+    await holder.route('**/u10-device-lock',route=>route.fulfill({
+      contentType:'text/html',body:'<!doctype html><title>U10 device lock</title>'
+    }));
+    await holder.goto('/u10-device-lock');
+    await holder.evaluate(name=>new Promise<void>((ready,reject)=>{
+      void navigator.locks.request(name,()=>new Promise<void>(()=>ready())).catch(reject);
+    }),WORKSHOP_SAVE_LOCK);
+    for(const [i,{tab,click}] of commands.entries()){
+      await tab.bringToFront();
+      await click();
+      await expect.poll(()=>queue(tab),{timeout:15_000}).toEqual({held:1,pending:i+1});
+    }
+    expect(await readU10Auto(commands[0].tab)).toEqual(initial);
+    await holder.close();
+    for(const {tab} of commands)await tab.bringToFront();
+    await expect.poll(()=>queue(commands[commands.length-1].tab),{timeout:15_000}).toEqual({held:0,pending:0});
+  }finally{if(!holder.isClosed())await holder.close();}
+}
+const u10DeviceSeed=(tab:Page,state:WorkshopState)=>tab.addInitScript(({key,raw})=>{
+  if(localStorage.getItem(key)===null)localStorage.setItem(key,raw);
+},{key:WORKSHOP_SAVE_KEY,raw:JSON.stringify(state)});
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  const mobile=viewport.width===390;
+  for(const competing of ['upgrade','salvage'] as const){
+    test(`old ${competing} cannot reinterpret a concurrently upgraded machine at ${viewport.width}px`,async({page,context})=>{
+      test.setTimeout(120_000);
+      const initial={...newWorkshop(),coins:300,completed:3};
+      await u10DeviceSeed(page,initial);
+      await openU10AutoWorkshop(page,viewport,u10AutoStart);
+      const peer=await context.newPage();
+      try{
+        await openU10AutoWorkshop(peer,viewport,u10AutoStart);
+        for(const tab of [page,peer]){
+          await u10DevicePlot(tab,5,mobile);
+          await expect(tab.getByTestId('v2-upgrade')).toBeEnabled();
+          await expect(tab.getByTestId('v2-salvage')).toBeVisible();
+        }
+        await u10DeviceCompete(context,[
+          {tab:page,click:()=>page.getByTestId('v2-upgrade').click({timeout:15_000})},
+          {tab:peer,click:()=>peer.getByTestId('v2-'+competing).click({timeout:15_000})},
+        ],initial);
+        const expected=upgradeMachine(initial,5);
+        expect(expected.coins).toBe(260);
+        expect(expected.tiles[5]?.level).toBe(2);
+        await expect.poll(()=>readU10Auto(peer)).toEqual(expected);
+        for(const tab of [page,peer])await expect(tab.getByTestId('v2-coins')).toHaveText('260');
+        // Re-select the current upgraded device and explicitly authorize
+        // the operation again. The original stale click did not get applied.
+        await u10DevicePlot(peer,5,mobile);
+        await peer.getByTestId('v2-'+competing).click({timeout:15_000});
+        const fresh=competing==='upgrade'?upgradeMachine(expected,5):salvageMachine(expected,5);
+        await expect.poll(()=>readU10Auto(peer)).toEqual(fresh);
+        await page.close();
+        await peer.reload();
+        await expect(peer.getByTestId('v2-coins')).toHaveText(String(fresh.coins));
+        expect(await readU10Auto(peer)).toEqual(fresh);
+      }finally{await peer.close();}
+    });
+  }
+  test(`queued assignment cannot silently target a moved machine at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(120_000);
+    const initial=newWorkshop();
+    await u10DeviceSeed(page,initial);
+    await openU10AutoWorkshop(page,viewport,u10AutoStart);
+    const peer=await context.newPage();
+    try{
+      await openU10AutoWorkshop(peer,viewport,u10AutoStart);
+      await u10DevicePlot(page,5,mobile);
+      await expect(page.getByTestId('v2-move')).toBeEnabled();
+      await page.getByTestId('v2-move').click();
+      await expect(page.getByTestId('v2-move')).toHaveAttribute('aria-pressed','true');
+      await peer.bringToFront();
+      if(!await peer.getByTestId('v2-worker-brook').isVisible())await peer.getByTestId('console-tab-roster').click();
+      await peer.getByTestId('v2-worker-brook').click();
+      await expect(peer.getByTestId('v2-worker-brook')).toHaveAttribute('aria-pressed','true');
+      await u10DeviceCompete(context,[
+        {tab:page,click:()=>u10DevicePlot(page,6,mobile)},
+        {tab:peer,click:()=>u10DevicePlot(peer,5,mobile)},
+      ],initial);
+      const moved=moveMachine(initial,5,6);
+      expect(moved.tiles[5]).toBeNull();
+      expect(moved.tiles[6]?.worker).toBeNull();
+      await expect.poll(()=>readU10Auto(peer)).toEqual(moved);
+      // A new explicit assignment to the actual relocated machine is valid.
+      await peer.bringToFront();
+      if(!await peer.getByTestId('v2-worker-brook').isVisible())await peer.getByTestId('console-tab-roster').click();
+      await expect(peer.getByTestId('v2-worker-brook')).toHaveAttribute('aria-pressed','false');
+      await peer.getByTestId('v2-worker-brook').click();
+      await expect(peer.getByTestId('v2-worker-brook')).toHaveAttribute('aria-pressed','true');
+      await u10DevicePlot(peer,6,mobile);
+      const assigned=assignWorker(moved,'brook',6);
+      await expect.poll(()=>readU10Auto(peer)).toEqual(assigned);
+      expect(await readU10Auto(page)).toEqual(assigned);
+      await page.close();
+      await peer.reload();
+      await expect(peer.getByTestId('v2-coins')).toHaveText(String(initial.coins));
+      expect(await readU10Auto(peer)).toEqual(assigned);
+    }finally{await peer.close();}
   });
 }
