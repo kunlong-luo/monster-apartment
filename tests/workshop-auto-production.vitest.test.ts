@@ -20,6 +20,9 @@ describe('A07 opt-in realtime production, independent of day/contract engine',()
   expect(a.auto?.nextDue[7]).toBe(61000);
   expect(validWorkshop(a)).toBe(true);
   expect(startWorkshopAuto(a,8000)).toBe(a);
+  // A stale enable must not reassign a worker the player deliberately removed.
+  const changed={...a,tiles:a.tiles.map((tile,i)=>tile&&i===5?{...tile,worker:null}:tile)};
+  expect(startWorkshopAuto(changed,8000)).toBe(changed);
   const starter=startWorkshopAuto(newWorkshop(),1000);
   expect(starter.tiles[5]?.worker).toBe('brook');
   expect(starter.tiles[7]?.worker).toBe('fern');

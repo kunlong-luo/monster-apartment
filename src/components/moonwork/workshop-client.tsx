@@ -10,7 +10,7 @@ import {useWorkshopWorld} from './world-save-react';
 import {SAVE_KEY, CHANGE_EVENT, parseSavedWorld} from '@/lib/moonwork/world-store';
 import {readWorkshopBackup} from '@/lib/moonwork/world-database';
 import {withWorkshopSaveLock} from '../../../engine/src/workshop-save-transaction';
-import {toggleWorkshopAuto,toggleWorkshopAutoContract} from '@/lib/moonwork/workshop-auto-runtime';
+import {setWorkshopAutoEnabled,setWorkshopAutoContractEnabled} from '@/lib/moonwork/workshop-auto-runtime';
 import {WorkshopContractPanel} from './workshop-contract-panel';
 import {WorkshopShiftPanel} from './workshop-shift-panel';
 import {WorkshopStageContainer} from './workshop-stage-container';
@@ -97,15 +97,15 @@ export function WorkshopClient() {
   const onAction = (action:WorkshopAction) => gameController.current?.dispatch(action);
   const [autoError,setAutoError]=useState('');
   const [autoContractError,setAutoContractError]=useState('');
-  const onAutoContractToggle=()=>{
-    void toggleWorkshopAutoContract().then(result=>{
+  const onAutoContractSet=(enabled:boolean)=>{
+    void setWorkshopAutoContractEnabled(enabled).then(result=>{
       setAutoContractError(result==='unavailable'?'自动履约要求先开启自动生产和安全多标签协调。':
         result==='missing'?'工坊存档尚未就绪。':
         result==='error'?'自动委托操作未能写入存档，请重试。':'');
     });
   };
-  const onAutoToggle=()=>{
-    void toggleWorkshopAuto().then(outcome=>{
+  const onAutoSet=(enabled:boolean)=>{
+    void setWorkshopAutoEnabled(enabled).then(outcome=>{
       setAutoError(outcome==='unavailable'?'请先派工，或使用支持安全多标签协调的浏览器。':
         outcome==='missing'?'工坊尚未初始化，或旧存档不可用。':
         outcome==='error'?'存档写入失败，自动生产状态未改变。':'');
@@ -446,8 +446,8 @@ export function WorkshopClient() {
         {/* Factory input controls are one React-owned component. */}
         {savedWorld&&<WorkshopControls
           onAction={onAction}
-          onAutoToggle={onAutoToggle}
-          onAutoContractToggle={onAutoContractToggle}
+          onAutoSet={onAutoSet}
+          onAutoContractSet={onAutoContractSet}
           autoError={autoError}
           autoContractError={autoContractError}
           world={savedWorld}

@@ -5,7 +5,7 @@ import {
 } from '../engine/src/workshop-engine';
 import {
   AUTO_CONTRACT_DAY_MS,MAX_AUTO_CATCHUP_DAYS,MAX_AUTO_CATCHUP_MS,
-  startWorkshopAuto,toggleWorkshopAutoDelivery,pauseWorkshopAuto,
+  startWorkshopAuto,setWorkshopAutoDelivery,pauseWorkshopAuto,
   simulateWorkshopAutoUntil
 } from '../engine/src/workshop-auto-production';
 import {workshopDialogue} from '../src/lib/moonwork/workshop-dialogue';
@@ -45,21 +45,28 @@ describe('R11 safe opt-in automatic contract calendar',()=>{
   it('explicit enabling schedules a future tick, never changes resources at click',()=>{
     const start=startWorkshopAuto(line(),1000);
     const snap=JSON.stringify(start);
-    const on=toggleWorkshopAutoDelivery(start,1000);
+    const on=setWorkshopAutoDelivery(start,1000,true);
     expect(on.auto?.autoDeliver).toBe(true);
     expect(on.auto?.nextContractAt).toBe(1000+AUTO_CONTRACT_DAY_MS);
     expect(on.day).toBe(1);
     expect(on.coins).toBe(start.coins);
     expect(on.warehouse).toEqual(start.warehouse);
     expect(JSON.stringify(start)).toBe(snap);
-    const off=toggleWorkshopAutoDelivery(on,1000);
+    const off=setWorkshopAutoDelivery(on,1000,false);
     expect(off.auto?.autoDeliver).toBe(false);
     expect(off.auto?.nextContractAt).toBe(0);
-    expect(toggleWorkshopAutoDelivery(newWorkshop(),1000)).toEqual(newWorkshop());
+    expect(setWorkshopAutoDelivery(on,9000,true)).toBe(on);
+    expect(setWorkshopAutoDelivery(off,9000,false)).toBe(off);
+    const paused=pauseWorkshopAuto(on);
+    expect(setWorkshopAutoDelivery(paused,9000,true)).toBe(paused);
+    const optedOut=setWorkshopAutoDelivery(paused,9000,false);
+    expect(optedOut.auto?.autoDeliver).toBe(false);
+    expect(startWorkshopAuto(optedOut,10000).auto?.nextContractAt).toBe(0);
+    expect(setWorkshopAutoDelivery(newWorkshop(),1000,true)).toEqual(newWorkshop());
   });
 
   it('advances days, settles due stock once, retains real factory receipts',()=>{
-    let s=toggleWorkshopAutoDelivery(startWorkshopAuto(line(),1000),1000);
+    let s=setWorkshopAutoDelivery(startWorkshopAuto(line(),1000),1000,true);
     for(let i=1;i<=5;i++){
       s=simulateWorkshopAutoUntil(s,1000+i*AUTO_CONTRACT_DAY_MS);
       expect(s.day).toBe(1+i);
@@ -82,7 +89,7 @@ describe('R11 safe opt-in automatic contract calendar',()=>{
   it('waits at due date if insufficient rather than charging an offline loss',()=>{
     let shortage={...line(),day:5,warehouse:{core:0},
       order:{due:5,cores:80,reward:70}};
-    let s=toggleWorkshopAutoDelivery(startWorkshopAuto(shortage,1000),1000);
+    let s=setWorkshopAutoDelivery(startWorkshopAuto(shortage,1000),1000,true);
     s=simulateWorkshopAutoUntil(s,1000+AUTO_CONTRACT_DAY_MS);
     expect(s.day).toBe(5);
     expect(s.failed).toBe(0);
@@ -122,7 +129,7 @@ describe('R11 safe opt-in automatic contract calendar',()=>{
 
   it('limits a long reconnect to four calendar days and rebases after pause',()=>{
     const t0=1000;
-    const on=toggleWorkshopAutoDelivery(startWorkshopAuto(line(),t0),t0);
+    const on=setWorkshopAutoDelivery(startWorkshopAuto(line(),t0),t0,true);
     const end=t0+MAX_AUTO_CATCHUP_MS+1000000;
     const later=simulateWorkshopAutoUntil(on,end);
     expect(later.day).toBeLessThanOrEqual(1+MAX_AUTO_CATCHUP_DAYS);
@@ -138,8 +145,8 @@ describe('R11 safe opt-in automatic contract calendar',()=>{
   });
 
   it('serializes competing auto contract ticks under the existing Web Lock',async()=>{
-    let s=toggleWorkshopAutoDelivery(startWorkshopAuto({
-      ...line(),day:5,warehouse:{core:6}},1000),1000);
+    let s=setWorkshopAutoDelivery(startWorkshopAuto({
+      ...line(),day:5,warehouse:{core:6}},1000),1000,true);
     // Prevent independent physical cycles: all machine clocks are in future;
     // only the calendar event is due at this instant.
     s={...s,auto:{...s.auto!,nextDue:s.auto!.nextDue.map(d=>d?900000:0)}};
@@ -172,8 +179,8 @@ describe('R11 safe opt-in automatic contract calendar',()=>{
 describe('R11.2 independent contract calendar during workshop rearrangement',()=>{
   it('preserves the already-earned deadline across repeated layout changes',()=>{
     const initialTime=1000;
-    const original=toggleWorkshopAutoDelivery(
-      startWorkshopAuto(line(),initialTime),initialTime);
+    const original=setWorkshopAutoDelivery(
+      startWorkshopAuto(line(),initialTime),initialTime,true);
     const deadline=initialTime+AUTO_CONTRACT_DAY_MS;
     expect(original.auto?.nextContractAt).toBe(deadline);
 
@@ -210,7 +217,7 @@ describe('R11.2 independent contract calendar during workshop rearrangement',()=
 
   it('settles a due calendar tick even when equipment is rearranged at that exact instant',()=>{
     const t0=1000;
-    const auto=toggleWorkshopAutoDelivery(startWorkshopAuto(line(),t0),t0);
+    const auto=setWorkshopAutoDelivery(startWorkshopAuto(line(),t0),t0,true);
     const deadline=t0+AUTO_CONTRACT_DAY_MS;
     const moved=moveMachine(auto,7,8);
     const result=simulateWorkshopAutoUntil(moved,deadline);
@@ -227,7 +234,7 @@ describe('R11.2 independent contract calendar during workshop rearrangement',()=
 
   it('still caps long offline calendar catch-up after a layout change',()=>{
     const t0=1000;
-    const auto=toggleWorkshopAutoDelivery(startWorkshopAuto(line(),t0),t0);
+    const auto=setWorkshopAutoDelivery(startWorkshopAuto(line(),t0),t0,true);
     const changed=moveMachine(auto,7,8);
     const now=t0+MAX_AUTO_CATCHUP_MS+1000000;
     const restored=simulateWorkshopAutoUntil(changed,now);
@@ -253,7 +260,7 @@ describe('R11.2 independent contract calendar during workshop rearrangement',()=
 
 describe('R13.1-B earned first-order feedback across automatic settlement and reload',()=>{
   it('shows real cumulative completion, next order and patron after the first automatic delivery',()=>{
-    let s=toggleWorkshopAutoDelivery(startWorkshopAuto(line(),1000),1000);
+    let s=setWorkshopAutoDelivery(startWorkshopAuto(line(),1000),1000,true);
     for(let i=1;i<=5;i++)s=simulateWorkshopAutoUntil(s,1000+i*AUTO_CONTRACT_DAY_MS);
     expect(s.completed).toBe(1);
     expect(s.coins).toBe(132);
@@ -274,8 +281,8 @@ describe('R13.1-B earned first-order feedback across automatic settlement and re
     expect(workshopProductionLog(restored)).toEqual(log);
   });
   it('never announces completion before a delivery or on a shortage tick',()=>{
-    const s=toggleWorkshopAutoDelivery(startWorkshopAuto({
-      ...line(),day:5,order:{due:5,cores:80,reward:70}},1000),1000);
+    const s=setWorkshopAutoDelivery(startWorkshopAuto({
+      ...line(),day:5,order:{due:5,cores:80,reward:70}},1000),1000,true);
     const waiting=simulateWorkshopAutoUntil(s,1000+AUTO_CONTRACT_DAY_MS);
     expect(waiting.completed).toBe(0);
     expect(workshopDialogue(waiting).some(x=>x.id==='delivered-total')).toBe(false);

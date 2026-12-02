@@ -59,15 +59,15 @@ export function WorkshopControls({
   selectedTile,
   isMoving,
   onAction,
-  onAutoToggle,
-  onAutoContractToggle,
+  onAutoSet,
+  onAutoContractSet,
   autoError,
   autoContractError,
 }: {
   world: WorkshopState;
   onAction: (action: WorkshopAction) => void;
-  onAutoToggle: () => void;
-  onAutoContractToggle: () => void;
+  onAutoSet: (enabled:boolean) => void;
+  onAutoContractSet: (enabled:boolean) => void;
   autoError: string;
   autoContractError: string;
   chosenWorker: WorkerId | null;
@@ -441,7 +441,7 @@ export function WorkshopControls({
         </button>}
         <button type="button" data-testid="workshop-auto-toggle"
           aria-pressed={Boolean(world.auto?.enabled)}
-          onClick={onAutoToggle}
+          onClick={()=>onAutoSet(!world.auto?.enabled)}
           title="自动产线按 30/45/60 秒设备节拍生产。委托履约需单独主动开启；暂停自动生产时履约也暂停。"
           className="min-h-11 flex-1 rounded-md border border-gothic-gold/70 bg-gothic-wine px-2 text-xs font-medium text-gothic-ivory hover:border-gothic-glow focus-visible:outline-2">
           <span className="inline-flex items-center gap-1.5">
@@ -453,7 +453,7 @@ export function WorkshopControls({
         </button>
         {world.auto?.enabled&&<button type="button"
           data-testid="workshop-auto-contract-toggle"
-          onClick={onAutoContractToggle}
+          onClick={()=>onAutoContractSet(world.auto?.autoDeliver!==true)}
           aria-pressed={Boolean(world.auto.autoDeliver)}
           aria-label={world.auto.autoDeliver?'暂停自动履约':'开启自动履约'}
           title="每 4 分钟推进 1 个委托日；缺货不扣罚；离线最多补进 4 天。仍使用真实晶核库存结算。"
