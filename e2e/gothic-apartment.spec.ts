@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
-import {newWorkshop} from '../engine/src/workshop-engine';
+import {newWorkshop,buyTownSupply} from '../engine/src/workshop-engine';
+import {WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
 
 const worldKey='monster-apartment:workshop-v2-lab';
 const retiredKey='monster-apartment:cozy:v1';
@@ -28,6 +29,76 @@ test('apartment and town share one real balance, day and inventory across tabs a
     expect(await page.evaluate(key=>localStorage.getItem(key),retiredKey)).toBe(retired);
   }finally{await town.close();}
 });
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`two contending town tabs purchase once and mirror the same save at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(90_000);
+    await page.setViewportSize(viewport);
+    const initial={...newWorkshop(),coins:200,warehouse:{core:8}};
+    const expected=JSON.parse(JSON.stringify(buyTownSupply(initial,'fiber')));
+    expect(expected.coins).toBe(176);
+    await page.goto('/town/');
+    await page.evaluate(({key,initial})=>localStorage.setItem(key,JSON.stringify(initial)),{key:worldKey,initial});
+    await page.reload();
+    const peer=await context.newPage();
+    try{
+      await peer.setViewportSize(viewport);
+      await peer.goto('/town/');
+      for(const tab of [page,peer]){
+        await expect(tab.getByTestId('world-coins')).toHaveText('200');
+        await expect(tab.getByTestId('town-offer-fiber').getByRole('button',{name:'购买本日货箱'})).toBeEnabled();
+      }
+      // Hold the real Web Lock long enough for both actual UI actions to queue.
+      // No economic outcome is injected: the real reducers settle after release.
+      await page.evaluate(lock=>{
+        void navigator.locks.request(lock,()=>new Promise<void>(resolve=>{
+          window.addEventListener('u10-release-lock',()=>resolve(),{once:true});
+        }));
+      },WORKSHOP_SAVE_LOCK);
+      try{
+        await expect.poll(()=>page.evaluate(async lock=>
+          (await navigator.locks.query()).held?.filter(entry=>entry.name===lock).length??0,
+          WORKSHOP_SAVE_LOCK)).toBe(1);
+        await Promise.all([page,peer].map(tab=>tab.getByTestId('town-offer-fiber')
+          .getByRole('button',{name:'购买本日货箱'}).click()));
+        await expect.poll(()=>page.evaluate(async lock=>
+          (await navigator.locks.query()).pending?.filter(entry=>entry.name===lock).length??0,
+          WORKSHOP_SAVE_LOCK),{timeout:15_000}).toBeGreaterThanOrEqual(2);
+        expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),worldKey))
+          .toEqual(initial);
+      }finally{
+        await page.evaluate(()=>window.dispatchEvent(new Event('u10-release-lock')));
+      }
+      for(const tab of [page,peer]){
+        await expect(tab.getByTestId('world-coins')).toHaveText('176');
+        await expect(tab.getByTestId('market-status')).toContainText('今日交易已完成');
+      }
+      expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),worldKey)).toEqual(expected);
+      // The backup must match the entire authoritative snapshot, not just day.
+      await expect.poll(()=>peer.evaluate(async key=>{
+        const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+          const request=indexedDB.open('moonwork-local-v1');
+          request.onsuccess=()=>resolve(request.result);
+          request.onerror=()=>reject(request.error);
+        });
+        try{
+          if(!db.objectStoreNames.contains('saves'))return null;
+          return await new Promise<unknown>((resolve,reject)=>{
+            const request=db.transaction('saves','readonly').objectStore('saves').get(key);
+            request.onsuccess=()=>resolve(request.result?.payload??null);
+            request.onerror=()=>reject(request.error);
+          });
+        }finally{db.close();}
+      },worldKey),{timeout:15_000}).toEqual(expected);
+      await peer.close();
+      await page.reload();
+      await expect(page.getByTestId('world-coins')).toHaveText('176');
+      expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),worldKey)).toEqual(expected);
+    }finally{
+      if(!peer.isClosed())await peer.close();
+    }
+  });
+}
 
 test('a fresh player has four actual character rooms and never creates the retired housing save',async({page})=>{
   await page.setViewportSize({width:1440,height:900});

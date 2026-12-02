@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import {validWorkshop} from '../../../engine/src/workshop-engine';
 import type {WorkshopState} from '../../../engine/src/workshop-engine';
-import {SAVE_KEY} from './world-store';
+import {SAVE_KEY,parseSavedWorld} from './world-store';
 
 /** Local-first backup. The existing synchronous V2 save remains the runtime
  * source of truth while Dexie provides a durable, indexed recovery copy. */
@@ -30,15 +30,22 @@ export async function readWorkshopBackup():Promise<WorkshopState|null>{
   }
 }
 
-/** Serialized writes prevent a slow IndexedDB request from restoring an older
- * snapshot over a newer day. No unbounded per-shift history is accumulated. */
-export function mirrorWorkshopSave(world:WorkshopState):void{
+/** Each mirror reads the authoritative save after its IndexedDB read/write
+ * transaction becomes active, not when a tab queues the mirror. Transactions
+ * on the same object store serialize across tabs, including same-day changes.
+ * An invalid or missing primary must never replace the last valid backup. */
+export function mirrorWorkshopSave():void{
   const db=openDatabase();
   if(!db)return;
-  const payload=world;
   writes=writes.catch(()=>undefined).then(async()=>{
-    await db.table<SaveRecord,string>('saves').put({
-      key:SAVE_KEY,day:payload.day,updatedAt:Date.now(),payload,
+    const table=db.table<SaveRecord,string>('saves');
+    await db.transaction('rw',table,async()=>{
+      // A completed request ensures the native transaction has acquired its
+      // turn; reading localStorage before that request could capture old data.
+      await table.get(SAVE_KEY);
+      const payload=parseSavedWorld(window.localStorage.getItem(SAVE_KEY));
+      if(!payload)return;
+      await table.put({key:SAVE_KEY,day:payload.day,updatedAt:Date.now(),payload});
     });
   });
   void writes.catch(()=>undefined);

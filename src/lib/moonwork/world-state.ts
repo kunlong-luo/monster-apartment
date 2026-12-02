@@ -34,7 +34,7 @@ export const useMoonworkState=create<State>((set,get)=>({
     if(raw===get().raw&&get().initialized)return;
     const world=parseSavedWorld(raw);
     set({raw,world,initialized:true});
-    if(world)mirrorWorkshopSave(world);
+    if(world)mirrorWorkshopSave();
   },
 }));
 
