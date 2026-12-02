@@ -4,7 +4,8 @@ import { WORKERS, MACHINES, newWorkshop, validWorkshop, validIndex,
   PREMIUM_ORDER_PENALTY, STANDARD_ORDER_PENALTY } from './workshop-engine';
 import type { WorkshopState, WorkerId, Craft } from './workshop-engine';
 import { mountWorkshopLab } from './workshop-lab-stage';
-import type {WorkshopAction,WorkshopRuntimeController,WorkshopSelectionListener,WorkshopPresentationMode} from './workshop-runtime-contract';
+import type {WorkshopAction,WorkshopRuntimeController,WorkshopSelectionListener,WorkshopPresentationMode,ContractTarget} from './workshop-runtime-contract';
+import {matchesContractTarget} from './workshop-runtime-contract';
 import {
   WORKSHOP_SAVE_KEY,WORKSHOP_CHANGE_EVENT,parseWorkshopSnapshot,
   writeWorkshopSnapshot,withWorkshopSaveLock
@@ -96,7 +97,10 @@ function plot(index:number){
   }
   render();
 }
-function acceptPatron(){
+function acceptPatron(target:ContractTarget|null){
+  if(!matchesContractTarget(world.patron,target)){
+    message='月纱委托已更新，本次操作未执行。请重新确认委托。';effect='normal';render();return;
+  }
   const next=acceptPatronCommission(world);
   if(next===world){
     message='月纱的邀请目前不可接取。';effect='bad';render();return;
@@ -108,7 +112,10 @@ function acceptPatron(){
     outlook?.deficit?'bad':'good');
   render();
 }
-function buyPatronCore(){
+function buyPatronCore(target:ContractTarget|null){
+  if(!matchesContractTarget(world.patron,target)){
+    message='月纱委托已更新，本次操作未执行。请重新确认委托。';effect='normal';render();return;
+  }
   const next=importPatronCore(world);
   if(next===world){
     message='采购失败：检查委托是否仍有效及星币是否充足。';
@@ -144,7 +151,7 @@ function runSerializedAction(action:()=>void):void{
 const stage=await mountWorkshopLab(
   $('stage'),world,{
     plot:index=>runSerializedAction(()=>plot(index)),
-    patronTap:()=>runSerializedAction(acceptPatron),
+    patronTap:target=>runSerializedAction(()=>acceptPatron(target)),
   },assetBase,initialPresentationMode
 );
 // Contextual navigation from /characters/ selects a genuine worker; the
@@ -206,9 +213,9 @@ function dispatch(action:WorkshopAction):void{
       break;
     }
     case 'accept-patron':
-      acceptPatron();break;
+      acceptPatron(action.target);break;
     case 'import-patron-core':
-      buyPatronCore();break;
+      buyPatronCore(action.target);break;
     case 'prepare-starter-line':{
     // Evaluated against the latest locked snapshot, not the React view.
     // Move/build/staffing are committed as ONE save (or none).

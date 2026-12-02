@@ -41,7 +41,7 @@ export function Orders({s}:{s:WorkshopState}){
           大宗{choice.premium==='fulfilled'?'可交付':'可能违约'}。
           {s.patron?.status==='active'&&choice.patronIfPremium==='missed'?'手动结算时同时可能导致月纱委托失败。':''}
         </p>
-        <Action type="premium">接受高额大宗订单</Action>
+        <Action world={s} type="premium">接受高额大宗订单</Action>
       </div>}
     </Panel>
     <Panel title="☽ 月纱的特别委托">
@@ -50,7 +50,7 @@ export function Orders({s}:{s:WorkshopState}){
         <div className="mw-order-facts"><p>目标 <b>{p.cores} 枚</b><span>截止第 {p.due} 天</span></p><p>奖励 <b>✦{p.reward}</b><span>手动违约损失 ✦20</span></p></div>
         <p>当前状态：{({offered:'待接受',active:'进行中',completed:'交付完成',missed:'未能如约交付',expired:'邀请已过期'} as const)[p.status]}</p>
         {forecast&&<p>按手动生产日推演 {forecast.available}/{forecast.required}，{forecast.deficit?'仍缺 '+forecast.deficit+' 枚':'有望如期完成'}。普通订单{forecast.nextNormalOrder==='missed'?'可能逾期':'仍需留意'}。</p>}
-        {p.status==='offered'&&<Action type="accept">接受月纱委托</Action>}
+        {p.status==='offered'&&<Action world={s} type="accept">接受月纱委托</Action>}
       </>}
     </Panel>
     </div>

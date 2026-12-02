@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 候选（37b8d10 三项 CI success、Gameplay 待核；C1 轮班日期/正常重置 CAS 候选，待进入同 SHA 验收） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 候选（37b8d10 三项 success、Gameplay 待核；C1/C2 日期、重置、交易与委托目标绑定临时候选，待复验） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U10-C2 月光街及委托目标绑定候选（2026-12-02）：续临时 C1 分支 e333fc0，父验收 37b8d10 三项通过、Gameplay 查询仍运行，不推进 PR 当前 SHA。WorldCommand 明确绑定每日交易 expectedDay 或委托 due/cores/reward；使用原 transactWorkshopSave 锁内核查，过期拒写，领域不可用 blocked 与无 Web Locks unavailable 分开。工坊 React 委托按钮、Pixi 静态/动画人物点击与委托所/仓库共享 contractTarget/matchesContractTarget；不按 status 强制身份相等，现有 reducer 检查 offered/active、期限、资源，合法同目标连续付费采购保留。月光街移除按日重建 Action 的 key，使排队反馈不丢失。复用纯 reducer，不增账本/存档字段。更新既有测试：旧日排队购买必须 stale，重发成功；旧高额不能升级新订单；接受去重、合法重复采购与过期拒写、缺锁拒写。待双真实标签场景与同 SHA 四项 CI，未本地运行。完全相同目标重建 ABA 尚不能识别，不宣称解决；设备、通知、恢复仍待。U10 未验收，不合并发布或进入 U11。
 
 2026-12-02 · U10-C1 轮班及正常重置候选：父基线 [37b8d10](https://github.com/kunlong-luo/monster-apartment/commit/37b8d1070f41c8ab48fd360386bee46666d683cf) [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/46845869103)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/46845869172)、[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/46845869275) success，[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/46845869394) 查询仍运行；为避免取消回归，必要时暂存临时候选分支，不修改当前 PR 验收 SHA。WorkshopAction shift 必须携带 expectedDay，由真实按钮渲染日期捕获；锁内不匹配直接拒绝，既有 runShift 保持。reset 必须携带确认前展示原始 expectedRaw，锁内原字节不符拒绝，要求重新确认，不以锁后最新值替代原授权。保留现有损坏档恢复 CAS 与正常确认流程，不新增持久字段/账本/依赖。现有 e2e 增双端实际工坊按钮/锁争用：两旧日 shift 只结算一次，排在 peer shift 后的 reset 不覆盖，合法新日 shift、关闭刷新全主档一致；未本地执行、未声称新增测试通过。继续父 SHA 四项门禁，失败则优先修复并重新基准化 C1。待月光街/高额/特别委托目标、设备操作、通知顺序、恢复/备份补偿、全仓审计；不合并、不发布、不进入 U11、不重评。
 

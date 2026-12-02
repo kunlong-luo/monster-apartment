@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import {forecastPatronCommission, PATRON_IMPORT_PRICE, importPatronCore} from '../../../engine/src/workshop-engine';
 import type {WorkshopState} from '../../../engine/src/workshop-engine';
-import type {WorkshopAction} from '../../../engine/src/workshop-runtime-contract';
+import {contractTarget,type WorkshopAction} from '../../../engine/src/workshop-runtime-contract';
 
 const PATRON_LINES: Record<string, string> = {
   offered: '「你的工坊真有本事。月光落下之前，能为我准备这些晶核吗？」',
@@ -147,7 +147,7 @@ export function WorkshopContractPanel({
           type="button"
           id="patron-accept"
           data-testid="v2-patron-accept"
-          onClick={()=>onAction({type:'accept-patron'})}
+          onClick={()=>onAction({type:'accept-patron',target:contractTarget(patron)})}
           hidden={patron?.status !== 'offered'}
         >
           接受月纱委托 · 奖励 ✦{patron?.reward??0}
@@ -157,7 +157,7 @@ export function WorkshopContractPanel({
           type="button"
           id="patron-import"
           data-testid="v2-patron-import"
-          onClick={()=>onAction({type:'import-patron-core'})}
+          onClick={()=>onAction({type:'import-patron-core',target:contractTarget(patron)})}
           hidden={!showImport}
           disabled={importPatronCore(world)===world}
         >

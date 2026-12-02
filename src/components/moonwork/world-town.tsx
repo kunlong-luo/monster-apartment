@@ -77,7 +77,7 @@ export function Town({s}:{s:WorkshopState}){
         </div>
         <p className="mw-resident-explanation">交出的材料将从真实设备或仓库扣除。
           与市集采购共享每日交易次数，无法两边都领。</p>
-        <Action key={s.day} type="resident" testId="resident-deliver" disabled={!canHelp}>
+        <Action world={s} type="resident" testId="resident-deliver" disabled={!canHelp}>
           {visitComplete?'已帮助居民':marketUsed?'今日交易机会已使用':canHelp?'交付材料 · 完成街头委托':'材料不足 · 去工坊生产'}
         </Action>
         {visitComplete&&<p className="mw-visit-result" role="status">{resident.after}</p>}
@@ -115,7 +115,7 @@ export function Town({s}:{s:WorkshopState}){
               <p>+{deal.amount} {offer.kind==='water'?'水汽':offer.kind==='fiber'?'孢子':'晶核'} · {deal.hint}</p>
               <p className="mw-market-price">花费 ✦{deal.cost} 星币</p>
               {missing&&<p className="mw-market-warning">先在工坊建设对应设备</p>}
-              <Action key={s.day} type={offer.action} disabled={!available}>
+              <Action world={s} type={offer.action} disabled={!available}>
                 {marketUsed?'今日机会已使用':available?'购买本日货箱':missing?'先建对应设备':s.coins<deal.cost?'星币不足':'当前无法采购'}
               </Action>
             </div>

@@ -71,7 +71,7 @@ export function Warehouse({s}:{s:WorkshopState}){
         实际结果取决于后续操作与生产。
       </p>}
       {canBuy?<><p data-testid="warehouse-purchase-preview">采购后：剩余 {purchased.coins} 星币 · 库存 {purchased.warehouse.core} 枚晶核</p>
-        <Action type="import">付费采购 +1 晶核</Action></>:<p data-testid="warehouse-purchase-blocked">{blockedReason}</p>}
+        <Action world={s} type="import">付费采购 +1 晶核</Action></>:<p data-testid="warehouse-purchase-blocked">{blockedReason}</p>}
     </Panel>
     </div>
   </>;

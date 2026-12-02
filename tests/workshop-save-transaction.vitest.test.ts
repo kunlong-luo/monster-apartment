@@ -3,7 +3,7 @@ import {newWorkshop,runShift} from '../engine/src/workshop-engine';
 import {startWorkshopAuto,simulateWorkshopAutoUntil} from '../engine/src/workshop-auto-production';
 import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK,parseWorkshopSnapshot,transactWorkshopSave,
   writeWorkshopSnapshot,withWorkshopSaveLock} from '../engine/src/workshop-save-transaction';
-import {reduceWorldAction} from '../src/lib/moonwork/world-store';
+import {reduceWorldAction,commitWorldAction,worldCommand} from '../src/lib/moonwork/world-store';
 
 function storage(initial:string|null=null){
   const map=new Map<string,string>();
@@ -38,15 +38,18 @@ describe('R05 exclusive V2 world save transactions',()=>{
     expect(parseWorkshopSnapshot(s.getItem(WORKSHOP_SAVE_KEY))!.market?.kind).toBe('core');
     expect(names).toEqual([WORKSHOP_SAVE_LOCK,WORKSHOP_SAVE_LOCK]);
   });
-  it('does not lose a manual shift concurrent with a town purchase',async()=>{
-    const s=storage(JSON.stringify(newWorkshop()));
+  it('rejects a queued old-day purchase after a shift, then accepts a fresh quote',async()=>{
+    const initial=newWorkshop();
+    const s=storage(JSON.stringify(initial));
     const {locks}=queuedLocks();
     expect(await Promise.all([
       transactWorkshopSave(s,locks,runShift),
-      transactWorkshopSave(s,locks,w=>reduceWorldAction(w,'marketCore')),
-    ])).toEqual(['applied','applied']);
-    expect(parseWorkshopSnapshot(s.getItem(WORKSHOP_SAVE_KEY)))
-      .toEqual(reduceWorldAction(runShift(newWorkshop()),'marketCore'));
+      commitWorldAction(s,worldCommand(initial,'marketCore'),locks),
+    ])).toEqual(['applied','stale']);
+    const next=runShift(initial);
+    expect(parseWorkshopSnapshot(s.getItem(WORKSHOP_SAVE_KEY))).toEqual(next);
+    expect(await commitWorldAction(s,worldCommand(next,'marketCore'),locks)).toBe('applied');
+    expect(parseWorkshopSnapshot(s.getItem(WORKSHOP_SAVE_KEY))).toEqual(reduceWorldAction(next,'marketCore'));
   });
   it('retains auto production while a town purchase is pending',async()=>{
     let world=newWorkshop();
