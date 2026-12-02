@@ -1,4 +1,6 @@
-import {test,expect} from '@playwright/test';
+import {test,expect,type Page,type BrowserContext,type Locator} from '@playwright/test';
+import {newWorkshop,runShift,acceptPremiumOrder,acceptPatronCommission,importPatronCore,deliverResidentRequest,type WorkshopState} from '../engine/src/workshop-engine';
+import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
 import {navigateScene} from './helpers/scene-navigation';
 
 test('a new player entering via town gets one real initialized save across all scenes',async({page})=>{
@@ -601,4 +603,190 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     expect(final.coins).toBe(190);
   });
 
+}
+
+// A lightweight same-origin test observer holds the real browser lock.
+// It never writes the world or runs a second production implementation.
+async function openU10TradeObserver(context:BrowserContext){
+  const observer=await context.newPage();
+  await observer.route('**/u10-trade-lock-observer',route=>route.fulfill({
+    contentType:'text/html',body:'<!doctype html><title>U10 transaction observer</title>'
+  }));
+  await observer.goto('/u10-trade-lock-observer');
+  return observer;
+}
+const u10TradeRead=(page:Page)=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),WORKSHOP_SAVE_KEY);
+async function u10TradeSeed(page:Page,initial:WorkshopState){
+  await page.addInitScript(({key,raw})=>{
+    if(localStorage.getItem(key)===null)localStorage.setItem(key,raw);
+  },{key:WORKSHOP_SAVE_KEY,raw:JSON.stringify(initial)});
+}
+async function u10TradeOpen(page:Page,viewport:{width:number;height:number},path:string){
+  await page.setViewportSize(viewport);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.bringToFront();
+  await page.goto(path);
+  if(path==='/workshop/'){
+    await expect(page.locator('#root[data-runtime-ready="true"]')).toBeVisible({timeout:30_000});
+    const shift=page.getByTestId('v2-shift');
+    if(!await shift.isVisible())await page.getByTestId('console-tab-logs').click();
+    await expect(shift).toBeEnabled();
+  }else await expect(page.getByTestId('world-day')).not.toHaveText('—');
+}
+async function u10TradeCompete(observer:Page,commands:ReadonlyArray<{page:Page;button:Locator}>,before:WorkshopState){
+  const queue=()=>observer.evaluate(async name=>{
+    const locks=await navigator.locks.query();
+    return {held:(locks.held??[]).filter(lock=>lock.name===name).length,
+      pending:(locks.pending??[]).filter(lock=>lock.name===name).length};
+  },WORKSHOP_SAVE_LOCK);
+  await observer.evaluate(name=>new Promise<void>((ready,reject)=>{
+    void navigator.locks.request(name,()=>new Promise<void>(release=>{
+      window.addEventListener('u10-release-trade-lock',()=>release(),{once:true});
+      ready();
+    })).catch(reject);
+  }),WORKSHOP_SAVE_LOCK);
+  try{
+    for(const [index,{page,button}] of commands.entries()){
+      await page.bringToFront();
+      await expect(button).toBeEnabled();
+      await button.click();
+      await expect.poll(async()=> (await queue()).pending,{timeout:15_000}).toBe(index+1);
+    }
+    expect(await queue()).toEqual({held:1,pending:commands.length});
+    expect(await u10TradeRead(observer)).toEqual(before);
+  }finally{
+    await observer.evaluate(()=>window.dispatchEvent(new Event('u10-release-trade-lock')));
+  }
+  for(const {page} of commands)await page.bringToFront();
+  await expect.poll(queue,{timeout:15_000}).toEqual({held:0,pending:0});
+}
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`old resident and market clicks cannot spend the next day at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(120_000);
+    const initial={...newWorkshop(),day:3,coins:200,warehouse:{core:5}};
+    initial.tiles[5]={craft:'well',worker:null,stored:3};
+    await u10TradeSeed(page,initial);
+    await u10TradeOpen(page,viewport,'/workshop/');
+    const town=await context.newPage();
+    const observer=await openU10TradeObserver(context);
+    try{
+      await u10TradeOpen(town,viewport,'/town/');
+      await expect(town.getByTestId('world-day')).toHaveText('3');
+      const resident=town.getByTestId('resident-deliver');
+      const market=town.getByTestId('town-offer-core').getByRole('button');
+      await u10TradeCompete(observer,[
+        {page,button:page.getByTestId('v2-shift')},
+        {page:town,button:resident},
+        {page:town,button:market},
+      ],initial);
+      const next=runShift(initial);
+      await expect(town.getByTestId('world-day')).toHaveText('4');
+      await expect(page.getByTestId('v2-day')).toHaveText('4');
+      await expect(town.getByText('日期或委托已更新，本次操作未执行。请确认最新信息后重试。',{exact:true})).toHaveCount(2);
+      expect(await u10TradeRead(observer)).toEqual(next);
+      expect(next.coins).toBe(200);
+      expect(next.warehouse.core).toBe(5);
+      // The actual next-day resident now needs water, not the old core.
+      await u10TradeOpen(page,viewport,'/town/');
+      await expect(page.getByTestId('world-day')).toHaveText('4');
+      await u10TradeCompete(observer,[
+        {page:town,button:resident},
+        {page,button:page.getByTestId('town-offer-core').getByRole('button')},
+      ],next);
+      const helped=deliverResidentRequest(next);
+      expect(helped).not.toBe(next);
+      expect(helped.market).toEqual({day:4,kind:'residentWater'});
+      expect(helped.coins).toBe(226);
+      expect(helped.tiles[5]?.stored).toBe(1);
+      for(const tab of [page,town]){
+        await expect(tab.getByTestId('world-coins')).toHaveText('226');
+        await expect(tab.getByTestId('market-status')).toContainText('今日交易已完成');
+      }
+      expect(await u10TradeRead(observer)).toEqual(helped);
+      await town.close();
+      await page.reload();
+      await expect(page.getByTestId('world-coins')).toHaveText('226');
+      expect(await u10TradeRead(page)).toEqual(helped);
+    }finally{
+      await observer.close();
+      if(!town.isClosed())await town.close();
+    }
+  });
+
+  test(`old premium quote cannot upgrade the replacement order at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(120_000);
+    const initial:WorkshopState={...newWorkshop(),day:9,coins:300,completed:1,
+      warehouse:{core:12},order:{due:9,cores:3,reward:95},
+      patron:{status:'offered',due:10,cores:7,reward:135}};
+    await u10TradeSeed(page,initial);
+    await u10TradeOpen(page,viewport,'/workshop/');
+    const orders=await context.newPage();
+    const observer=await openU10TradeObserver(context);
+    try{
+      await u10TradeOpen(orders,viewport,'/orders/');
+      await expect(orders.getByTestId('world-day')).toHaveText('9');
+      const premium=orders.getByRole('button',{name:'接受高额大宗订单'});
+      await u10TradeCompete(observer,[
+        {page,button:page.getByTestId('v2-shift')},
+        {page:orders,button:premium},
+      ],initial);
+      const next=runShift(initial);
+      await expect(orders.getByTestId('world-day')).toHaveText('10');
+      await expect(orders.getByTestId('order-primary-facts')).toContainText('第 13 天');
+      await expect(orders.getByText('日期或委托已更新，本次操作未执行。请确认最新信息后重试。',{exact:true})).toBeVisible();
+      expect(await u10TradeRead(observer)).toEqual(next);
+      expect(next.completed).toBe(2);
+      expect(next.coins).toBe(395);
+      expect(next.warehouse.core).toBe(9);
+      await premium.click();
+      const accepted=acceptPremiumOrder(next);
+      await expect(orders.getByText('高额订单已接受')).toBeVisible();
+      await expect.poll(()=>u10TradeRead(observer)).toEqual(accepted);
+      await expect(page.locator('#contract-title')).toHaveText('高额大宗订单');
+      await expect(page.locator('#target')).toHaveText(String(accepted.order.cores));
+    }finally{
+      await observer.close();
+      await orders.close();
+    }
+  });
+
+  test(`same patron acceptance deduplicates but two paid imports both settle at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(90_000);
+    const initial:WorkshopState={...newWorkshop(),day:6,coins:300,completed:1,
+      warehouse:{core:8},order:{due:9,cores:3,reward:95},
+      patron:{status:'offered',due:8,cores:15,reward:135}};
+    await u10TradeSeed(page,initial);
+    await u10TradeOpen(page,viewport,'/orders/');
+    const peer=await context.newPage();
+    const observer=await openU10TradeObserver(context);
+    try{
+      await u10TradeOpen(peer,viewport,'/orders/');
+      await u10TradeCompete(observer,[page,peer].map(tab=>({
+        page:tab,button:tab.getByRole('button',{name:'接受月纱委托'})
+      })),initial);
+      const accepted=acceptPatronCommission(initial);
+      for(const tab of [page,peer])await expect(tab.getByText('当前状态：进行中')).toBeVisible();
+      expect(await u10TradeRead(observer)).toEqual(accepted);
+      for(const tab of [page,peer])await u10TradeOpen(tab,viewport,'/warehouse/');
+      await u10TradeCompete(observer,[page,peer].map(tab=>({
+        page:tab,button:tab.getByRole('button',{name:'付费采购 +1 晶核'})
+      })),accepted);
+      const purchased=importPatronCore(importPatronCore(accepted));
+      expect(purchased.coins).toBe(216);
+      expect(purchased.warehouse.core).toBe(10);
+      for(const tab of [page,peer]){
+        await expect(tab.getByTestId('world-coins')).toHaveText('216');
+        await expect(tab.getByTestId('world-cores')).toHaveText('10');
+      }
+      expect(await u10TradeRead(observer)).toEqual(purchased);
+      await peer.close();
+      await page.reload();
+      await expect(page.getByTestId('world-cores')).toHaveText('10');
+      expect(await u10TradeRead(page)).toEqual(purchased);
+    }finally{
+      await observer.close();
+      if(!peer.isClosed())await peer.close();
+    }
+  });
 }

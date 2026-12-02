@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 候选（37b8d10 三项 success、Gameplay 待核；C1/C2 日期、重置、交易与委托目标绑定临时候选，待复验） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 候选（PR 4e8b7e2 待四项；C1/C2 日期/委托目标与双端6例交易竞争临时候选，待整合验收） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U10-C2 双标签专项候选：在 eb009d4 临时分支现有 e2e/moonwork-routes.spec.ts 增加两视口共6例；同源轻量观察页持真实 Web Lock，严格检查待处理数与原主档，真实按钮排队后释放、等待队列排空，所有期望由原 domain reducer 推导。旧日轮班先于居民/市集采购，二者 stale、主档未额外变化；次日居民与采购竞争，居民水汽交付一次、另一采购不扣款；正常订单换期后旧高额拒绝、明确重发新高额与工坊同步；双委托所接受月纱一次、双仓库合法付费两次、关闭刷新全档守恒。只为场景初始化写有效前置存档，不注入交易结果。未本地运行或通过 CI；未覆盖工坊 Pixi 肖像跨入口的真实点击竞争、同目标重建 ABA、锁关闭异常。父 PR 4e8b7e2 Quality/Pixel success，Desktop/Gameplay 查询仍运行；暂保持 PR 验收 SHA，本提交仅临时候选，待前置通过再整合并完整复验。无新增文件、依赖或产品规则变更。U10 未关闭、不进入 U11、不合并、不发布、不重评。
 
 U10-C2 月光街及委托目标绑定候选（2026-12-02）：续临时 C1 分支 e333fc0，父验收 37b8d10 三项通过、Gameplay 查询仍运行，不推进 PR 当前 SHA。WorldCommand 明确绑定每日交易 expectedDay 或委托 due/cores/reward；使用原 transactWorkshopSave 锁内核查，过期拒写，领域不可用 blocked 与无 Web Locks unavailable 分开。工坊 React 委托按钮、Pixi 静态/动画人物点击与委托所/仓库共享 contractTarget/matchesContractTarget；不按 status 强制身份相等，现有 reducer 检查 offered/active、期限、资源，合法同目标连续付费采购保留。月光街移除按日重建 Action 的 key，使排队反馈不丢失。复用纯 reducer，不增账本/存档字段。更新既有测试：旧日排队购买必须 stale，重发成功；旧高额不能升级新订单；接受去重、合法重复采购与过期拒写、缺锁拒写。待双真实标签场景与同 SHA 四项 CI，未本地运行。完全相同目标重建 ABA 尚不能识别，不宣称解决；设备、通知、恢复仍待。U10 未验收，不合并发布或进入 U11。
 
