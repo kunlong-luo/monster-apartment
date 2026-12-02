@@ -12,7 +12,7 @@ import {
   workshopProductionLog,type WorkshopLogKind
 } from '@/lib/moonwork/workshop-production-log';
 import type {WorkshopState, Machine, Craft, WorkerId} from '../../../engine/src/workshop-engine';
-import type {WorkshopAction} from '../../../engine/src/workshop-runtime-contract';
+import {plotTarget,type WorkshopAction} from '../../../engine/src/workshop-runtime-contract';
 import wellArt from '../../../engine/art/well-art-review.avif';
 import gardenArt from '../../../engine/art/garden-art-review.avif';
 import kilnArt from '../../../engine/art/kiln-art-review.avif';
@@ -57,6 +57,7 @@ export function WorkshopControls({
   chosenWorker,
   chosenMachine,
   selectedTile,
+  selectedPlot,
   isMoving,
   onAction,
   onAutoSet,
@@ -73,6 +74,7 @@ export function WorkshopControls({
   chosenWorker: WorkerId | null;
   chosenMachine: Craft | null;
   selectedTile: Machine | null;
+  selectedPlot: number | null;
   isMoving: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<'devices' | 'materials' | 'products'>('devices');
@@ -434,7 +436,7 @@ export function WorkshopControls({
           to the production-log tab. Moving equipment appears only if selected. */}
       <div className="workshop-console-actions" data-testid="workshop-quick-actions">
         {(selectedTile||isMoving)&&<button type="button" id="move" data-testid="v2-move"
-          onClick={()=>onAction({type:'toggle-move'})} aria-pressed={isMoving}
+          onClick={()=>onAction({type:'toggle-move',target:plotTarget(world,selectedPlot),cancel:isMoving})} aria-pressed={isMoving}
           aria-label="移动机器设备"
           className="min-h-11 shrink-0 rounded-lg border border-gothic-brass/70 bg-gothic-panel/90 px-3 text-xs font-bold text-gothic-ivory hover:border-gothic-glow">
           <span className="inline-flex items-center gap-1.5"><MoveHorizontal aria-hidden="true" size={15} strokeWidth={1.7}/>{isMoving?'取消移动':'移动设备'}</span>

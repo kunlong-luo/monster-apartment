@@ -12,7 +12,7 @@ import {gothicMotionStorage} from '@/lib/game/storage-service';
 import {presentWorkshopStations} from '../../../engine/src/workshop-station-presenter';
 import {isObservedManualShift} from '../../../engine/src/workshop-stage-diff';
 import type {Craft,DailyProduction,WorkshopState} from '../../../engine/src/workshop-engine';
-import type {WorkshopAction} from '../../../engine/src/workshop-runtime-contract';
+import {plotTarget,type WorkshopAction} from '../../../engine/src/workshop-runtime-contract';
 import {workshopAssetRoot} from '@/lib/moonwork/asset-root';
 import {
   approvedMachineUrls,workerPaintingUrls,
@@ -214,7 +214,7 @@ export function WorkshopCinematicStage({
             :'建设'+MACHINES[craft].zh+'，打开建造棋盘'}
           onClick={()=>{
             if(station){
-              onAction({type:'select-plot',index:station.plot});
+              onAction({type:'select-plot',target:plotTarget(world,station.plot)});
               setOpenCraft(previous=>candidates.length>1&&previous!==craft?craft:null);
             }else{onAction({type:'choose-machine',machine:craft});onOpenGrid();}
           }}
@@ -310,7 +310,7 @@ export function WorkshopCinematicStage({
                   aria-pressed={selectedPlot===candidate.plot}
                   aria-label={'选择'+MACHINES[craft].zh+' '+String(candidate.plot+1).padStart(2,'0')+'号工位，Lv.'+candidate.level}
                   onClick={()=>{
-                    onAction({type:'select-plot',index:candidate.plot});
+                    onAction({type:'select-plot',target:plotTarget(world,candidate.plot)});
                     setOpenCraft(null);
                   }}>
                   {String(candidate.plot+1).padStart(2,'0')} · Lv.{candidate.level}

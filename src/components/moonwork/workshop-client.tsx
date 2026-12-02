@@ -456,6 +456,7 @@ export function WorkshopClient() {
           chosenWorker={selection.worker}
           chosenMachine={selection.machine}
           selectedTile={selectedTile}
+          selectedPlot={selection.selectedPlot}
           isMoving={isMoving}
         />}
 

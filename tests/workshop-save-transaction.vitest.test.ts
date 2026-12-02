@@ -1,8 +1,9 @@
 import {describe,expect,it} from 'vitest';
-import {newWorkshop,runShift} from '../engine/src/workshop-engine';
+import {newWorkshop,runShift,upgradeMachine,salvageMachine,assignWorker,moveMachine} from '../engine/src/workshop-engine';
 import {startWorkshopAuto,simulateWorkshopAutoUntil} from '../engine/src/workshop-auto-production';
 import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK,parseWorkshopSnapshot,transactWorkshopSave,
   writeWorkshopSnapshot,withWorkshopSaveLock} from '../engine/src/workshop-save-transaction';
+import {plotTarget,matchesPlotTarget} from '../engine/src/workshop-runtime-contract';
 import {reduceWorldAction,commitWorldAction,worldCommand} from '../src/lib/moonwork/world-store';
 
 function storage(initial:string|null=null){
@@ -108,5 +109,36 @@ describe('R05 exclusive V2 world save transactions',()=>{
     expect((await withWorkshopSaveLock(locks,()=>42)).status).toBe('ok');
     const broken={getItem:s.getItem,setItem:()=>{throw Error('quota');}};
     expect(await transactWorkshopSave(broken,locks,runShift)).toBe('error');
+  });
+});
+
+describe('U10 device command targets',()=>{
+  it('allows ordinary output but not a different level, worker or device',()=>{
+    const initial=newWorkshop();
+    const target=plotTarget(initial,5);
+    const production={...initial,tiles:initial.tiles.map((tile,i)=>i===5?{...tile!,stored:4}:tile)};
+    expect(matchesPlotTarget(production,target)).toBe(true);
+    expect(matchesPlotTarget(production,target,true)).toBe(false);
+    expect(matchesPlotTarget(assignWorker(initial,'brook',5),target)).toBe(false);
+    expect(matchesPlotTarget(moveMachine(initial,5,6),target)).toBe(false);
+    expect(matchesPlotTarget(initial,plotTarget(initial,6))).toBe(true);
+    expect(matchesPlotTarget(moveMachine(initial,5,6),plotTarget(initial,6))).toBe(false);
+    expect(plotTarget(initial,-1)).toBeNull();
+    expect(matchesPlotTarget(initial,null)).toBe(false);
+  });
+  it('a second queued upgrade cannot buy the next level of the same machine',async()=>{
+    const initial={...newWorkshop(),coins:300,completed:3};
+    const target=plotTarget(initial,5);
+    const s=storage(JSON.stringify(initial));
+    const {locks}=queuedLocks();
+    const apply=(w:typeof initial)=>matchesPlotTarget(w,target)?upgradeMachine(w,5):w;
+    expect(await Promise.all([transactWorkshopSave(s,locks,apply),transactWorkshopSave(s,locks,apply)]))
+      .toEqual(['applied','unchanged']);
+    const upgraded=upgradeMachine(initial,5);
+    expect(upgraded.coins).toBe(260);
+    expect(parseWorkshopSnapshot(s.getItem(WORKSHOP_SAVE_KEY))).toEqual(upgraded);
+    expect(await transactWorkshopSave(s,locks,w=>matchesPlotTarget(w,target,true)?salvageMachine(w,5):w))
+      .toBe('unchanged');
+    expect(parseWorkshopSnapshot(s.getItem(WORKSHOP_SAVE_KEY))).toEqual(upgraded);
   });
 });

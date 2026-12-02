@@ -16,7 +16,7 @@ import {
   MACHINES,
 } from '../../../engine/src/workshop-engine';
 import type {Craft, WorkerId, WorkshopState} from '../../../engine/src/workshop-engine';
-import type {WorkshopAction,WorkshopPresentationMode} from '../../../engine/src/workshop-runtime-contract';
+import {plotTarget,type WorkshopAction,type WorkshopPresentationMode} from '../../../engine/src/workshop-runtime-contract';
 
 function subscribeWideStage(callback:()=>void){
   const query=window.matchMedia('(min-width:1100px) and (min-height:730px)');
@@ -107,14 +107,14 @@ export function WorkshopStageContainer({
   const selectedActions=<>
     <button
       type="button" id="salvage" data-testid="v2-salvage"
-      onClick={()=>onAction({type:'salvage'})}
+      onClick={()=>onAction({type:'salvage',target:plotTarget(world,selectedPlot)})}
       hidden={!selectedTile}
       data-tooltip="只返还设备原价的 60%，已储存材料、升级与派工不会保留"
       className="workshop-selected-action shrink-0 rounded-md border border-gothic-brass/70 bg-gothic-panel/80 px-2 py-1 text-[10px] text-gothic-muted hover:border-gothic-glow hover:text-gothic-ivory"
     >拆除返还 ✦{machineSalvageRefund(selectedTile)}</button>
     <button
       type="button" id="upgrade" data-testid="v2-upgrade"
-      onClick={()=>onAction({type:'upgrade'})}
+      onClick={()=>onAction({type:'upgrade',target:plotTarget(world,selectedPlot)})}
       hidden={!upgradeVisible}
       disabled={upgradeDisabled}
       data-tooltip="等级越高，每班水汽、孢子或晶核产量越多"

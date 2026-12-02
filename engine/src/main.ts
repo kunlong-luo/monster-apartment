@@ -1,11 +1,11 @@
-import { WORKERS, MACHINES, newWorkshop, validWorkshop, validIndex,
+import { WORKERS, MACHINES, newWorkshop, validWorkshop,
   placeMachine, moveMachine, salvageMachine, machineSalvageRefund, assignWorker, autoAssignWorkers, prepareStarterLine, runShift, acceptPatronCommission,
   upgradeMachine, forecastPatronCommission, importPatronCore, PATRON_IMPORT_PRICE,
   PREMIUM_ORDER_PENALTY, STANDARD_ORDER_PENALTY } from './workshop-engine';
 import type { WorkshopState, WorkerId, Craft } from './workshop-engine';
 import { mountWorkshopLab } from './workshop-lab-stage';
-import type {WorkshopAction,WorkshopRuntimeController,WorkshopSelectionListener,WorkshopPresentationMode,ContractTarget} from './workshop-runtime-contract';
-import {matchesContractTarget} from './workshop-runtime-contract';
+import type {WorkshopAction,WorkshopRuntimeController,WorkshopSelectionListener,WorkshopPresentationMode,ContractTarget,PlotTarget} from './workshop-runtime-contract';
+import {matchesContractTarget,matchesPlotTarget,plotTarget} from './workshop-runtime-contract';
 import {
   WORKSHOP_SAVE_KEY,WORKSHOP_CHANGE_EVENT,parseWorkshopSnapshot,
   writeWorkshopSnapshot,withWorkshopSaveLock
@@ -40,6 +40,7 @@ let selectedPlot:number|null=null;
 let chosenWorker:WorkerId|null=null;
 let chosenMachine:Craft|null=null;
 let movingFrom:number|null=null;
+let movingTarget:PlotTarget|null=null;
 let message='从温室开始：把 08 号机器移到水泵旁，再建一座熔炉。';
 let effect:'good'|'bad'|'normal'='normal';
 let disposed=false;
@@ -63,10 +64,19 @@ function apply(next:WorkshopState,feedback:string,tone:typeof effect='normal'):b
   window.dispatchEvent(new Event(WORKSHOP_CHANGE_EVENT));
   return true;
 }
-function clearChoice(){chosenWorker=null;chosenMachine=null;movingFrom=null;}
-function plot(index:number){
-  if(chosenWorker){
-    const id=chosenWorker;
+function clearChoice(){chosenWorker=null;chosenMachine=null;movingFrom=null;movingTarget=null;}
+function rejectDevice(){
+  clearChoice();selectedPlot=null;
+  message='设备或派工状态已更新，本次操作未执行。请重新选择。';effect='normal';render();
+}
+type PlotIntent=Readonly<{worker:WorkerId|null;machine:Craft|null;source:PlotTarget|null;workerFrom:number}>;
+const selectionOnly:PlotIntent={worker:null,machine:null,source:null,workerFrom:-1};
+function plot(target:PlotTarget|null,intent:PlotIntent){
+  if(!target||!matchesPlotTarget(world,target)){rejectDevice();return;}
+  const index=target.index;
+  if(intent.worker){
+    const id=intent.worker;
+    if(world.tiles.findIndex(tile=>tile?.worker===id)!==intent.workerFrom){rejectDevice();return;}
     if(!world.tiles[index]){message='先在这个格子建机器，才能派人。';effect='bad';}
     else{
       const next=assignWorker(world,id,index);
@@ -74,15 +84,16 @@ function plot(index:number){
         selectedPlot=index;
     }
     clearChoice();
-  }else if(chosenMachine){
-    const kind=chosenMachine;
+  }else if(intent.machine){
+    const kind=intent.machine;
     const next=placeMachine(world,index,kind);
     if(apply(next,'已建造 '+MACHINES[kind].zh+'。'))selectedPlot=index;
     clearChoice();
-  }else if(movingFrom!==null){
-    if(movingFrom===index){message='已取消移动。';effect='normal';}
+  }else if(intent.source){
+    if(!matchesPlotTarget(world,intent.source)){rejectDevice();return;}
+    if(intent.source.index===index){message='已取消移动。';effect='normal';}
     else{
-      const next=moveMachine(world,movingFrom,index);
+      const next=moveMachine(world,intent.source.index,index);
       if(apply(next,'机器已搬动。连接路线与下一次产量会随之改变。','good'))
         selectedPlot=index;
     }
@@ -150,7 +161,12 @@ function runSerializedAction(action:()=>void):void{
 }
 const stage=await mountWorkshopLab(
   $('stage'),world,{
-    plot:index=>runSerializedAction(()=>plot(index)),
+    plot:index=>{
+      const target=plotTarget(world,index);
+      const intent:PlotIntent={worker:chosenWorker,machine:chosenMachine,source:movingTarget,
+        workerFrom:chosenWorker?world.tiles.findIndex(tile=>tile?.worker===chosenWorker):-1};
+      runSerializedAction(()=>plot(target,intent));
+    },
     patronTap:target=>runSerializedAction(()=>acceptPatron(target)),
   },assetBase,initialPresentationMode
 );
@@ -185,25 +201,25 @@ function dispatch(action:WorkshopAction):void{
   if(disposed)return;
   switch(action.type){
     case 'select-plot':{
-      if(!validIndex(action.index))return;
-      plot(action.index);
+      plot(action.target,selectionOnly);
       break;
     }
     case 'salvage':{
-    if(selectedPlot===null||!world.tiles[selectedPlot])return;
-    const index=selectedPlot;
+    if(!action.target?.machine||!matchesPlotTarget(world,action.target,true)){rejectDevice();break;}
+    const index=action.target.index;
     const machine=world.tiles[index]!;
     const refund=machineSalvageRefund(machine);
-    const before=world;
     const next=salvageMachine(world,index);
-    apply(next,'已回收 '+MACHINES[machine.craft].zh+'，获得 ✦'+refund+' 星币。','good');
-    if(next!==before){selectedPlot=null;clearChoice();}
+    if(apply(next,'已回收 '+MACHINES[machine.craft].zh+'，获得 ✦'+refund+' 星币。','good')){
+      selectedPlot=null;clearChoice();
+    }
     render();
       break;
     }
     case 'upgrade':{
-    if(selectedPlot!==null){
-      const index=selectedPlot;
+    if(!action.target?.machine||!matchesPlotTarget(world,action.target)){rejectDevice();break;}
+    {
+      const index=action.target.index;
       const before=world.tiles[index];
       const next=upgradeMachine(world,index);
       apply(next,before?'已改造 '+MACHINES[before.craft].zh+'：每班产量提升，机器也会焕发新光。':
@@ -258,14 +274,15 @@ function dispatch(action:WorkshopAction):void{
       break;
     }
     case 'toggle-move':{
-    if(movingFrom!==null){
-      movingFrom=null;
+    if(action.cancel){
+      clearChoice();
       message='已取消设备搬动。';effect='normal';render();
-    }else if(selectedPlot!==null&&world.tiles[selectedPlot]){
-      movingFrom=selectedPlot;chosenMachine=null;chosenWorker=null;
+    }else if(action.target?.machine&&matchesPlotTarget(world,action.target)){
+      selectedPlot=action.target.index;
+      movingFrom=action.target.index;movingTarget=action.target;chosenMachine=null;chosenWorker=null;
       message='现在点击一个空格，搬动这台机器（不收费）。';effect='normal';
       render();
-    }
+    }else rejectDevice();
       break;
     }
     case 'shift':{

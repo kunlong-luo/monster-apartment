@@ -1,4 +1,20 @@
-import type {Craft,WorkerId,WorkshopOrder,PatronCommission} from './workshop-model';
+import {validIndex} from './workshop-model';
+import type {Craft,WorkerId,WorkshopOrder,PatronCommission,Machine,WorkshopState} from './workshop-model';
+
+/** Transient copy of a quoted plot, not a persistent machine identity. */
+export type PlotTarget=Readonly<{index:number;machine:Readonly<Machine>|null}>;
+export function plotTarget(world:WorkshopState,index:number|null):PlotTarget|null{
+  if(index===null||!validIndex(index))return null;
+  const machine=world.tiles[index];
+  return {index,machine:machine?{...machine}:null};
+}
+export function matchesPlotTarget(world:WorkshopState,target:PlotTarget|null,checkStored=false):boolean{
+  if(!target||!validIndex(target.index))return false;
+  const actual=world.tiles[target.index],expected=target.machine;
+  if(!actual||!expected)return actual===null&&expected===null;
+  return actual.craft===expected.craft&&(actual.level??1)===(expected.level??1)&&
+    actual.worker===expected.worker&&(!checkStored||actual.stored===expected.stored);
+}
 
 /** Transient identity of the exact quoted contract, not a new save field. */
 export type ContractTarget=Readonly<Pick<WorkshopOrder,'due'|'cores'|'reward'>>;
@@ -31,10 +47,10 @@ export type WorkshopAction=
   |{type:'auto-assign'}
   |{type:'prepare-starter-line'}
   |{type:'choose-machine';machine:Craft}
-  |{type:'select-plot';index:number}
-  |{type:'toggle-move'}
-  |{type:'salvage'}
-  |{type:'upgrade'}
+  |{type:'select-plot';target:PlotTarget|null}
+  |{type:'toggle-move';target:PlotTarget|null;cancel:boolean}
+  |{type:'salvage';target:PlotTarget|null}
+  |{type:'upgrade';target:PlotTarget|null}
   |{type:'shift';expectedDay:number}
   |{type:'reset';expectedRaw:string}
   |{type:'accept-patron';target:ContractTarget|null}
