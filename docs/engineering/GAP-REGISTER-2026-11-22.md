@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 候选（G2 156运行源码+134测试脚本字面审计；修复7条旧命令断言，PR 0860431 三项通过/Gameplay待核；待整合验收） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 候选（G2 290份字面审计；G3.1同步前台激活修复、手机漏收通知专项待验；PR 161e5b0 正式门禁待齐，未整合） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U10-G3.1 临时候选整合准备与手机通知专项（2026-12-02，续58e76db）：正式 PR 161e5b0 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/46866717797)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/46866717789) success，[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/46866717785)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/46866717796) 查询仍运行；前一0860431完整玩法223 passed/1 flaky/3 skipped，零flaky门禁失败。精确同步161e5b0双工坊实际前台激活轮询及标签诊断到临时分支，保留15s/120s、实际点击/锁及全档断言。新增390px真实工坊+月光街专项：仅在隐藏页捕获并阻止该主档真实storage事件，确认至少一次漏收、后台旧HUD与已提交真实采购不同；实际切回前台（不伪造visibility/focus）读取最新主档，验证库存地块增量、HUD、真实Pixi选区；再注入延迟旧通知/重复通知，验证不回滚、不清选区、不重绘、全档和刷新字节一致。交易预期来自buyTownSupply纯reducer，100→88；不是已通过测试或真实OS休眠/强杀证据。桌面原专项保留，不修改生产代码、存档结构、经济、依赖或CI门禁；新增测试尚未编译/Chromium执行。G2 290份字面审计不重复；正式候选仍在独立验收，未整合入PR，不新建分支、不进入U11、不合并main、不发布、不重评。剩余同形ABA、物理进程中断、全部新增用例编译及双端实证仍为门槛。
 
 U10-G2 测试及脚本调用字面审计收口（2026-12-02，固定候选 21ad43f）：GitHub 递归树不截断，tests/e2e/scripts 下 TS/TSX/JS/MJS/CJS 共134份，按固定路径顺序分九批逐文件读取，134/134成功；首轮超出单次工具调用限制无有效结果，不计数，拆批后完整。扫描 commitWorldAction、WorkshopAction、mountWorkshopGame/Lab、patronTap、退役 toggleWorkshopAutoDelivery、recordWorkerStoryChapter、旧无参数 shift/reset/upgrade/salvage/toggle-move/select-plot/accept-patron/import-patron-core 及新 auto/锁/快照接口；未发现实际旧命令调用，但 tests/typescript-tailwind-migration.vitest.test.ts 仍有7条要求无目标旧命令的静态断言，必与当前候选源码冲突。本轮原地更新7条，明确校验 expectedRaw、expectedDay、PlotTarget、ContractTarget；额外校验 cinematic选择、大厅和通用Action的目标构造、runtime统一锁 dispatcher，不删除既有 React 单入口约束或削弱测试。结合此前156份运行源码静态扫描，字面审计覆盖290份，非语义完备证明，仍需真实编译/单测/双端浏览器。正式PR 0860431 Quality/Pixel/Desktop success，Gameplay查询仍运行；本次只更新既有临时分支，前置回归通过后整合，若失败先修复。无新增文件/依赖/schema/分支，未本地执行或获临时CI，设备同形ABA、手机通知及物理中断剩余风险未关闭。不进入U11、不合并main、不发布、不重评。
 

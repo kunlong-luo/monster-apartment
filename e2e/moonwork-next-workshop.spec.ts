@@ -1,6 +1,6 @@
 import {test,expect,type Page,type BrowserContext} from '@playwright/test';
 import {navigateScene,expectSceneNavigation} from './helpers/scene-navigation';
-import {newWorkshop,runShift,upgradeMachine,salvageMachine,moveMachine,assignWorker,type WorkshopState} from '../engine/src/workshop-engine';
+import {newWorkshop,runShift,upgradeMachine,salvageMachine,moveMachine,assignWorker,buyTownSupply,type WorkshopState} from '../engine/src/workshop-engine';
 import {startWorkshopAuto,setWorkshopAutoDelivery,pauseWorkshopAuto,simulateWorkshopAutoUntil,AUTO_CONTRACT_DAY_MS} from '../engine/src/workshop-auto-production';
 import {WORKSHOP_SAVE_LOCK,WORKSHOP_SAVE_KEY} from '../engine/src/workshop-save-transaction';
 
@@ -829,16 +829,21 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
           void navigator.locks.request(lock,()=>new Promise<void>(()=>ready())).catch(reject);
         }),WORKSHOP_SAVE_LOCK);
         await test.step('both actual buttons queue before the holder closes',async()=>{
-          const clickVisible=async(tab:Page)=>{
-            await tab.bringToFront();
-            await expect.poll(()=>tab.evaluate(()=>document.visibilityState),{timeout:15_000}).toBe('visible');
+          const clickVisible=async(tab:Page,label:string)=>{
+            // A single bringToFront can return before Chromium updates tab
+            // visibility. Re-request activation within the original bounded
+            // poll; do not fake visibility or dispatch a synthetic click.
+            await expect.poll(async()=>{
+              await tab.bringToFront();
+              return tab.evaluate(()=>document.visibilityState);
+            },{timeout:15_000,message:`U10 ${label} must become visible before the real click`}).toBe('visible');
             await readyU10AutoWorkshop(tab);
             await expect(tab.getByTestId(id)).toBeEnabled();
             await tab.getByTestId(id).click({timeout:15_000});
           };
-          await clickVisible(page);
+          await clickVisible(page,'first workshop');
           await expect.poll(async()=> (await queue(page)).pending,{timeout:15_000}).toBe(1);
-          await clickVisible(peer);
+          await clickVisible(peer,'peer workshop');
           await expect.poll(()=>queue(peer),{timeout:15_000}).toEqual({pending:2,held:1});
           expect(await readU10Auto(peer)).toEqual(initial);
         });
@@ -1121,3 +1126,79 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     }finally{await peer.close();}
   });
 }
+
+test('mobile workshop resumes missed storage notifications without rewinding its current plot',async({page,context})=>{
+  test.setTimeout(120_000);
+  const viewport={width:390,height:844};
+  const initial=newWorkshop();
+  await u10DeviceSeed(page,initial);
+  // Install the fault before application listeners. Only suppress the actual
+  // workshop storage event while this document is hidden; never modify
+  // storage bytes or fake visibility. Focus/visibility resume stays native.
+  await page.addInitScript(key=>{
+    window.addEventListener('storage',event=>{
+      const root=document.documentElement;
+      if(event.key!==key||!document.hidden||root.dataset.u10DropStorage!=='true')return;
+      root.dataset.u10DroppedStorage=String(Number(root.dataset.u10DroppedStorage??'0')+1);
+      event.stopImmediatePropagation();
+    },{capture:true});
+  },WORKSHOP_SAVE_KEY);
+  await openU10AutoWorkshop(page,viewport,u10AutoStart);
+  await expect(page.getByTestId('v2-coins')).toHaveText(String(initial.coins));
+  const stage=page.getByTestId('v2-stage');
+  const old=await page.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY);
+  expect(old).toBe(JSON.stringify(initial));
+  await page.evaluate(()=>{document.documentElement.dataset.u10DropStorage='true';});
+  const peer=await context.newPage();
+  try{
+    await peer.setViewportSize(viewport);
+    await peer.emulateMedia({reducedMotion:'reduce'});
+    await peer.clock.setFixedTime(u10AutoStart);
+    await peer.goto('/town/',{waitUntil:'domcontentloaded'});
+    await expect.poll(async()=>{
+      await peer.bringToFront();
+      return page.evaluate(()=>document.visibilityState);
+    },{timeout:15_000}).toBe('hidden');
+    await expect(peer.getByTestId('world-coins')).toHaveText(String(initial.coins));
+    await peer.getByTestId('town-offer-water').getByRole('button',{name:'购买本日货箱'}).click();
+    const expected=buyTownSupply(initial,'water');
+    expect(expected.coins).toBe(initial.coins-12);
+    await expect(peer.getByTestId('world-coins')).toHaveText(String(expected.coins));
+    await expect.poll(()=>readU10Auto(peer)).toEqual(expected);
+    await expect.poll(()=>page.evaluate(()=>Number(document.documentElement.dataset.u10DroppedStorage??'0')),{timeout:15_000}).toBeGreaterThan(0);
+    // The hidden page must have missed the update before its actual resume.
+    await expect(page.getByTestId('v2-coins')).toHaveText(String(initial.coins));
+    await expect.poll(async()=>{
+      await page.bringToFront();
+      return page.evaluate(()=>document.visibilityState);
+    },{timeout:15_000}).toBe('visible');
+    await expect(page.getByTestId('v2-coins')).toHaveText(String(expected.coins));
+    await expect(stage).toHaveAttribute('data-last-stock-plots','5');
+    await u10DevicePlot(page,5,true);
+    await expect(page.getByTestId('v2-salvage')).toBeVisible();
+    const current=await page.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY);
+    const revisions=await stage.getAttribute('data-plot-revisions');
+    const stock=await stage.getAttribute('data-last-stock-plots');
+    // A delayed historical payload must neither restore old stock nor erase
+    // the player's new selection. Inject notifications only, not outcomes.
+    await page.evaluate(({key,old})=>{
+      delete document.documentElement.dataset.u10DropStorage;
+      window.dispatchEvent(new StorageEvent('storage',{key,newValue:old}));
+      window.dispatchEvent(new StorageEvent('storage',{key,newValue:null}));
+      window.dispatchEvent(new Event('moonwork:v2-update'));
+      window.dispatchEvent(new Event('pageshow'));
+    },{key:WORKSHOP_SAVE_KEY,old});
+    await expect(page.getByTestId('v2-salvage')).toBeVisible();
+    await expect(page.getByTestId('v2-coins')).toHaveText(String(expected.coins));
+    expect(await stage.getAttribute('data-plot-revisions')).toBe(revisions);
+    expect(await stage.getAttribute('data-last-stock-plots')).toBe(stock);
+    expect(await page.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY)).toBe(current);
+    expect(await readU10Auto(page)).toEqual(expected);
+    await peer.close();
+    await page.reload({waitUntil:'domcontentloaded'});
+    await readyU10AutoWorkshop(page);
+    await expect(page.getByTestId('v2-coins')).toHaveText(String(expected.coins));
+    expect(await readU10Auto(page)).toEqual(expected);
+    expect(await page.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY)).toBe(current);
+  }finally{if(!peer.isClosed())await peer.close();}
+});
