@@ -667,6 +667,67 @@ const readU12Backup=(page:Page)=>page.evaluate(async key=>{
   }finally{db.close();}
 },WORKSHOP_SAVE_KEY);
 
+// U12: malformed existing recovery records must never be treated as absent.
+// Seed the fault only after the real mirror has committed, using the native
+// object store. No successful recovery output is injected into the primary.
+async function writeU12BackupPayload(page:Page,payload:unknown){
+  await page.evaluate(async ({key,payload})=>{
+    const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+      const req=indexedDB.open('moonwork-local-v1');
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>reject(req.error);
+    });
+    try{
+      await new Promise<void>((resolve,reject)=>{
+        const tx=db.transaction('saves','readwrite');
+        tx.oncomplete=()=>resolve();
+        tx.onerror=()=>reject(tx.error);
+        tx.onabort=()=>reject(tx.error);
+        tx.objectStore('saves').put({key,day:2,updatedAt:Date.now(),payload});
+      });
+    }finally{db.close();}
+  },{key:WORKSHOP_SAVE_KEY,payload});
+}
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`invalid recovery record remains untouched without a primary at ${viewport.width}px`,async({page})=>{
+    test.setTimeout(120_000);
+    await openU10AutoWorkshop(page,viewport,u10AutoStart);
+    await page.getByTestId('v2-shift').click();
+    await expect(page.getByTestId('v2-day')).toHaveText('2');
+    const original=await readU10Auto(page);
+    await expect.poll(()=>readU12Backup(page),{timeout:15_000}).toEqual(original);
+    // Leave gameplay before fault injection so no active producer can
+    // repair the injected corruption by writing another valid mirror.
+    await page.route('**/u12-recovery-inspector',route=>route.fulfill({
+      contentType:'text/html',body:'<!doctype html><title>Recovery inspector</title>'
+    }));
+    await page.goto('/u12-recovery-inspector');
+    const corrupt={...original,version:999};
+    await writeU12BackupPayload(page,corrupt);
+    await page.evaluate(key=>localStorage.removeItem(key),WORKSHOP_SAVE_KEY);
+    await page.goto('/apartment/');
+    await expect(page.locator('.ga-story')).toContainText('经营记录暂不可用');
+    await expect(page.getByTestId('ga-coins')).toHaveText('—');
+    expect(await page.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY)).toBeNull();
+    expect(await readU12Backup(page)).toEqual(corrupt);
+    await page.reload();
+    await expect(page.locator('.ga-story')).toContainText('经营记录暂不可用');
+    expect(await page.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY)).toBeNull();
+    expect(await readU12Backup(page)).toEqual(corrupt);
+    // Remove only the injected test fault by reinstating the prior backup.
+    // The actual app must restore the primary under the shared lock.
+    await writeU12BackupPayload(page,original);
+    await page.reload();
+    await expect(page.getByTestId('ga-day')).toHaveText('2');
+    const restored=await readU10Auto(page);
+    expect(restored.deviceEpoch).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    expect(restored.deviceEpoch).not.toBe(original.deviceEpoch);
+    expect(restored).toEqual({...original,deviceEpoch:restored.deviceEpoch});
+    await expect.poll(()=>readU12Backup(page),{timeout:15_000}).toEqual(restored);
+  });
+}
+
 for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   for(const readFailure of [false,true]){
     test(`missing primary preserves the full V2 backup ${readFailure?'through a failed read':'on restore'} at ${viewport.width}px`,async({page})=>{
@@ -1283,11 +1344,26 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         // and the real upgraded machine is selected again.
         await peer.bringToFront();
         await expect(peer.getByTestId('v2-salvage')).toBeHidden();
-        await u10DevicePlot(peer,5,mobile);
+        // Retain both original grid selections and both contested commands.
+        // On desktop, independently confirm the NEW quote via the player's
+        // real panorama station/context panel, as in the same-shape case.
+        // This is not evidence that every Pixi re-selection is reliable.
+        if(mobile)await u10DevicePlot(peer,5,true);
+        else{
+          await u10NativeButton(peer,peer.getByTestId('workshop-view-cinematic'),'open fresh station quote');
+          const station=peer.getByTestId('workshop-cinematic-machine-well');
+          await expect(station).toHaveAttribute('data-plot','5');
+          await expect(station).toHaveAttribute('data-level','2');
+          await station.click();
+          await expect(station).toHaveAttribute('aria-pressed','true');
+          await expect(peer.getByTestId('workshop-context-panel')).toContainText('水汽泵 · Lv.2');
+        }
         await expect(peer.getByTestId('v2-next-step')).toContainText('选中 06 号地块');
         await expect(peer.getByTestId('v2-upgrade')).toContainText('升级 Lv.2 → 3');
-        await expect(peer.getByTestId('v2-'+competing)).toBeEnabled();
-        await u10NativeButton(peer,peer.getByTestId('v2-'+competing),'fresh '+competing);
+        const freshButton=peer.getByTestId('v2-'+competing);
+        await expect(freshButton).toBeEnabled();
+        if(mobile)await u10NativeButton(peer,freshButton,'fresh '+competing);
+        else await freshButton.click();
         const fresh=competing==='upgrade'?upgradeMachine(expected,5):salvageMachine(expected,5);
         await expect(peer.getByTestId('v2-status')).toContainText(competing==='upgrade'?'已改造':'已回收');
         await expect.poll(()=>readU10Auto(peer)).toEqual(fresh);
