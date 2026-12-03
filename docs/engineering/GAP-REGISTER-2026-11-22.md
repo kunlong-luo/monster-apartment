@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | G5.8 跨世代经营候选（0e4069b 三项CI通过、320 Vitest、Gameplay 254/0失败/1 flaky/3跳过；经营命令及双端重置竞争待验；G5.9/G6/G7未闭环） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | G5.9 地块占用ABA候选（c629482 三项CI通过、322 Vitest，Gameplay 260项未结束；占用版本、旧建拆/搬动及双端建拆待验；G6/G7未闭环） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U10-G5.9 同世代地块占用ABA保护候选（2026-12-03）：c629482 Quality/Pixel/Desktop success，63文件/322 Vitest，Gameplay实际开始260项仍运行，无终态证据；为修复已知业务缺陷推进新SHA，旧CI可能按并发策略取消。唯一V2主档增加可选15位plotOccupancy非负安全整数数组（独立于Pixi视觉重绘计数、非经济账本），旧档缺失视为0且读取不写迁移。建造/拆除只递增目标地块，搬动同时递增起点终点，正常纯reset全部递增并继续原设备序号策略，实际恢复另有deviceEpoch；失败/溢出原状态不写、校验拒绝非法长度/类型/负数/非安全整数。PlotTarget锁内比较世代、占用版本、设备实例及原字段；空→建→拆→空、设备搬走又搬回均拒旧报价，不影响无关地块、派工/升级/日历/生产/采购的占用版本。新增2项真实事务reducer单测（旧建造/搬动、返回原位、无关地块、兼容/重置/溢出）和双视口真实UI建拆后旧空地建造拒绝→重新确认合法建造→关闭刷新；仅通知故障注入，完整经济快照断言。预计324 Vitest/262浏览器；未本地执行，不宣称通过。旧版本应用并发写入不认识新元数据、真实OS休眠/整浏览器强杀及同世代非占用属性ABA未获完整证据；不新增文件、依赖、分支或独立账本，不进入U11、不合并main、不发布、不重评。
 
 U10-G5.8 跨恢复世代经营命令候选（2026-12-03）：0e4069b Quality/Pixel/Desktop success，63文件/320 Vitest；[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/47020727366/job/143961447598) 258项/254 passed/0 failed/1 flaky/3 skipped；四项renderer crash均未列失败/flaky/跳过，前五项确定性失败消除。仅1440同形换机fresh确认的salvage hidden，retry通过；保留陈旧网格请求与全档断言，fresh步骤桌面改为真实全景站点按钮且校验plot/aria，手机保留网格，未证明Pixi漏选根因。复用唯一V2的deviceEpoch：WorldCommand七种交易/委托绑定显示世代并在锁内先校验；React runtime dispatch 显式传入显示世代，Pixi plot及带原报价的patronTap也绑定，锁内拒绝旧世代包括shift、reset、快捷布置、派工；恢复世代变更清除暂态选择并完整重绘，不伪造手动生产动画。自动生产/自动履约四个显式目标状态锁内世代校验，stale专门提示；后台tick仍只消费锁内当前快照，无旧意图。新增2项单测（7种旧world命令、4种旧auto目标与新合法命令）及双端真实确认重置→旧shift/采购队列拒绝→重新采购完整存档；预计322 Vitest/260浏览器，未本地运行，新SHA独立四项CI。旧档undefined与undefined兼容，不增schema/账本/依赖/文件/分支；同世代空地ABA仍待G5.9，真OS后台及整浏览器强杀仍无证据。不进入U11、不合并main、不发布、不重评。
 

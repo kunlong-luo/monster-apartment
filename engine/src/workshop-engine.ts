@@ -51,13 +51,26 @@ export function workshopRank(completed:number):{level:1|2|3;zh:string;nextGoal:n
 export function machineSalvageRefund(machine:Machine|null):number {
   return machine?Math.floor(MACHINES[machine.craft].cost*3/5):0;
 }
+/** Occupancy history is authoritative metadata inside the same save. A
+ * different plot's construction, staffing or stock must not age this quote.
+ * Never wrap a counter or mutate a prior reducer snapshot. */
+function nextPlotOccupancy(s:WorkshopState,indices:readonly number[]):number[]|null{
+  const revisions=s.plotOccupancy?.slice()??Array<number>(BOARD_SIZE).fill(0);
+  for(const index of new Set(indices)){
+    const next=revisions[index]+1;
+    if(!Number.isSafeInteger(next)||next<1)return null;
+    revisions[index]=next;
+  }
+  return revisions;
+}
 export function salvageMachine(s:WorkshopState,index:number):WorkshopState {
   if(!validIndex(index)||!s.tiles[index])return s;
   const refund=machineSalvageRefund(s.tiles[index]);
-  if(!Number.isSafeInteger(s.coins+refund))return s;
+  const plotOccupancy=nextPlotOccupancy(s,[index]);
+  if(!Number.isSafeInteger(s.coins+refund)||!plotOccupancy)return s;
   const tiles=s.tiles.slice();
   tiles[index]=null;
-  return {...s,tiles,coins:s.coins+refund};
+  return {...s,tiles,coins:s.coins+refund,plotOccupancy};
 }
 /** Quick-start only for the untouched, exact Day 1 starter board. We never
  * move a player's custom equipment, consume stored materials or silently
@@ -99,10 +112,11 @@ export function newWorkshop():WorkshopState {
  * the identities that another tab may still have quoted. */
 export function resetWorkshop(s:WorkshopState):WorkshopState {
   let serial=s.deviceSerial??0;
-  if(!Number.isSafeInteger(serial+2))return s;
+  const plotOccupancy=nextPlotOccupancy(s,Array.from({length:BOARD_SIZE},(_,i)=>i));
+  if(!Number.isSafeInteger(serial+2)||!plotOccupancy)return s;
   const next=newWorkshop();
   const tiles=next.tiles.map(tile=>tile?{...tile,instanceId:++serial}:null);
-  return {...next,tiles,deviceSerial:serial,
+  return {...next,tiles,deviceSerial:serial,plotOccupancy,
     ...(s.deviceEpoch===undefined?{}:{deviceEpoch:s.deviceEpoch})};
 }
 export function placeMachine(s:WorkshopState,index:number,craft:Craft):WorkshopState {
@@ -110,15 +124,19 @@ export function placeMachine(s:WorkshopState,index:number,craft:Craft):WorkshopS
   const serial=(s.deviceSerial??0)+1;
   if(!validIndex(index)||s.tiles[index]||!item||s.coins<item.cost||
      !Number.isSafeInteger(serial)||serial<1)return s;
+  const plotOccupancy=nextPlotOccupancy(s,[index]);
+  if(!plotOccupancy)return s;
   const tiles=s.tiles.slice();
   tiles[index]={craft,worker:null,stored:0,instanceId:serial};
-  return {...s,tiles,coins:s.coins-item.cost,deviceSerial:serial};
+  return {...s,tiles,coins:s.coins-item.cost,deviceSerial:serial,plotOccupancy};
 }
 export function moveMachine(s:WorkshopState,from:number,to:number):WorkshopState {
   if(!validIndex(from)||!validIndex(to)||!s.tiles[from]||s.tiles[to])return s;
+  const plotOccupancy=nextPlotOccupancy(s,[from,to]);
+  if(!plotOccupancy)return s;
   const tiles=s.tiles.map(t=>t?{...t}:null);
   tiles[to]=tiles[from];tiles[from]=null;
-  return {...s,tiles};
+  return {...s,tiles,plotOccupancy};
 }
 export function assignWorker(s:WorkshopState,id:WorkerId,index:number):WorkshopState {
   if(!WORKERS[id]||!validIndex(index)||!s.tiles[index])return s;
@@ -313,6 +331,9 @@ export function validWorkshop(value:unknown):value is WorkshopState {
   if(s.deviceEpoch!==undefined&&(typeof s.deviceEpoch!=='string'||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(s.deviceEpoch)))return false;
   if(s.deviceSerial!==undefined&&(!Number.isSafeInteger(s.deviceSerial)||s.deviceSerial<1))return false;
+  if(s.plotOccupancy!==undefined&&(!Array.isArray(s.plotOccupancy)||
+    s.plotOccupancy.length!==BOARD_SIZE||
+    !Array.from(s.plotOccupancy).every(n=>Number.isSafeInteger(n)&&n>=0)))return false;
   const instances=new Set<number>();
   const staffed=new Set<string>();
   for(const t of s.tiles){

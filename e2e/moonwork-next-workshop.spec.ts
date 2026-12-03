@@ -1361,6 +1361,61 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   });
 }
 
+// No direct writes after initialization. A real build + salvage makes
+// the same plot empty again while the first page misses notifications.
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`same-epoch empty plot rejects stale construction at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(120_000);
+    const mobile=viewport.width===390;
+    const initial:WorkshopState={...newWorkshop(),deviceEpoch:'11111111-1111-4111-8111-111111111111'};
+    await u10DeviceSeed(page,initial);
+    await u10InstallMissedNotifications(page);
+    await openU10AutoWorkshop(page,viewport,u10AutoStart);
+    const chooseBuild=async(tab:Page)=>{
+      await u10OpenConsolePanel(tab,mobile,'equipment');
+      await u10NativeButton(tab,tab.getByTestId('v2-build-well'),'choose water pump');
+      await expect(tab.getByTestId('v2-build-well')).toHaveAttribute('aria-pressed','true');
+    };
+    await chooseBuild(page);
+    await page.evaluate(()=>{document.documentElement.dataset.u10DropStorage='true';});
+    const peer=await context.newPage();
+    try{
+      await openU10AutoWorkshop(peer,viewport,u10AutoStart);
+      await chooseBuild(peer);
+      await u10DevicePlot(peer,6,mobile);
+      const built=placeMachine(initial,6,'well');
+      await expect.poll(()=>readU10Auto(peer)).toEqual(built);
+      await expect(peer.getByTestId('v2-salvage')).toBeVisible();
+      await u10NativeButton(peer,peer.getByTestId('v2-salvage'),'clear occupied plot');
+      const cleared=salvageMachine(built,6);
+      await expect.poll(()=>readU10Auto(peer)).toEqual(cleared);
+      expect(cleared.tiles[6]).toBeNull();
+      expect(cleared.deviceEpoch).toBe(initial.deviceEpoch);
+      expect(cleared.plotOccupancy?.[6]).toBe(2);
+      await expect.poll(()=>page.evaluate(()=>Number(document.documentElement.dataset.u10DroppedStorage??'0')),{timeout:15_000}).toBeGreaterThanOrEqual(2);
+      await expect(page.getByTestId('v2-coins')).toHaveText(String(initial.coins));
+      await expect(page.getByTestId('v2-build-well')).toHaveAttribute('aria-pressed','true');
+      await u10DevicePlot(page,6,mobile);
+      await expect(page.getByTestId('v2-status')).toContainText('本次操作未执行');
+      expect(await readU10Auto(page)).toEqual(cleared);
+      await page.evaluate(()=>{
+        delete document.documentElement.dataset.u10DropStorage;
+        window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+      });
+      await expect(page.getByTestId('v2-coins')).toHaveText(String(cleared.coins));
+      await chooseBuild(page);
+      await u10DevicePlot(page,6,mobile);
+      const final=placeMachine(cleared,6,'well');
+      await expect.poll(()=>readU10Auto(page)).toEqual(final);
+      expect(final.plotOccupancy?.[6]).toBe(3);
+      expect(await readU10Auto(peer)).toEqual(final);
+      await peer.close();
+      await page.reload();await readyU10AutoWorkshop(page);
+      expect(await readU10Auto(page)).toEqual(final);
+    }finally{if(!peer.isClosed())await peer.close();}
+  });
+}
+
 test('mobile workshop recovers deliberately missed notifications on lifecycle wake without rewinding its current plot',async({page,context})=>{
   test.setTimeout(120_000);
   const viewport={width:390,height:844};

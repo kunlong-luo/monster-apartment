@@ -152,6 +152,77 @@ describe('U10 recovery-bound business commands',()=>{
 });
 
 describe('U10 device command targets',()=>{
+  it('rejects an empty plot that was built and salvaged while an old build or move waits',async()=>{
+    const initial=beginWorkshopDeviceEpoch(newWorkshop(),'11111111-1111-4111-8111-111111111111');
+    const empty=plotTarget(initial,6),source=plotTarget(initial,5);
+    const untouched=plotTarget(initial,8);
+    const store=storage(JSON.stringify(initial)),{locks}=queuedLocks();
+    const oldBuild=(w:typeof initial)=>matchesPlotTarget(w,empty)?placeMachine(w,6,'well'):w;
+    const oldMove=(w:typeof initial)=>matchesPlotTarget(w,empty)&&matchesPlotTarget(w,source)?moveMachine(w,5,6):w;
+    expect(await Promise.all([
+      transactWorkshopSave(store,locks,w=>placeMachine(w,6,'well')),
+      transactWorkshopSave(store,locks,w=>salvageMachine(w,6)),
+      transactWorkshopSave(store,locks,oldBuild),
+      transactWorkshopSave(store,locks,oldMove),
+    ])).toEqual(['applied','applied','unchanged','unchanged']);
+    const current=salvageMachine(placeMachine(initial,6,'well'),6);
+    expect(current.coins).toBe(91);
+    expect(current.tiles[6]).toBeNull();
+    expect(current.plotOccupancy?.[6]).toBe(2);
+    expect(current.deviceEpoch).toBe(initial.deviceEpoch);
+    expect(store.getItem(WORKSHOP_SAVE_KEY)).toBe(JSON.stringify(current));
+    expect(matchesPlotTarget(current,empty)).toBe(false);
+    expect(matchesPlotTarget(current,source)).toBe(true);
+    expect(matchesPlotTarget(current,untouched)).toBe(true);
+    const fresh=plotTarget(current,6);
+    expect(await transactWorkshopSave(store,locks,w=>matchesPlotTarget(w,fresh)&&matchesPlotTarget(w,source)?moveMachine(w,5,6):w)).toBe('applied');
+    const moved=moveMachine(current,5,6);
+    expect(parseWorkshopSnapshot(store.getItem(WORKSHOP_SAVE_KEY))).toEqual(moved);
+    expect(moved.plotOccupancy?.[5]).toBe(1);
+    expect(moved.plotOccupancy?.[6]).toBe(3);
+    const returned=moveMachine(moved,6,5);
+    expect(returned.tiles).toEqual(current.tiles);
+    expect(matchesPlotTarget(returned,source)).toBe(false);
+    expect(matchesPlotTarget(returned,fresh)).toBe(false);
+    expect(matchesPlotTarget(returned,untouched)).toBe(true);
+    const quote=plotTarget(returned,6);
+    expect(placeMachine(returned,6,'well').plotOccupancy?.[6]).toBe(5);
+    expect(matchesPlotTarget(returned,quote)).toBe(true);
+    expect(initial.plotOccupancy).toBeUndefined();
+  });
+  it('preserves occupancy through non-layout operations and validates legacy, reset and counter exhaustion',()=>{
+    const legacy=newWorkshop();
+    const initial=placeMachine({...legacy,coins:300,completed:3},6,'well');
+    const empty=plotTarget(initial,8);
+    const staffed=assignWorker(initial,'brook',6);
+    const upgraded=upgradeMachine(staffed,6);
+    const purchased=buyTownSupply(upgraded,'water');
+    const shifted=runShift(purchased);
+    const automatic=simulateWorkshopAutoUntil(startWorkshopAuto(shifted,0),30_000);
+    for(const state of [staffed,upgraded,purchased,shifted,automatic]){
+      expect(state.plotOccupancy).toEqual(initial.plotOccupancy);
+      expect(matchesPlotTarget(state,empty)).toBe(true);
+      expect(parseWorkshopSnapshot(JSON.stringify(state))).toEqual(state);
+    }
+    expect(JSON.stringify(parseWorkshopSnapshot(JSON.stringify(legacy)))).toBe(JSON.stringify(legacy));
+    const reset=resetWorkshop(initial);
+    expect(reset.plotOccupancy?.[6]).toBe(2);
+    expect(reset.plotOccupancy?.[8]).toBe(1);
+    expect(matchesPlotTarget(reset,empty)).toBe(false);
+    const revisions=Array<number>(15).fill(0);
+    for(const invalid of [null,[],[...revisions,0],revisions.map((n,i)=>i===6?-1:n),
+      revisions.map((n,i)=>i===6?1.5:n),revisions.map((n,i)=>i===6?'1':n),
+      revisions.map((n,i)=>i===6?Number.MAX_SAFE_INTEGER+1:n)]){
+      expect(parseWorkshopSnapshot(JSON.stringify({...legacy,plotOccupancy:invalid}))).toBeNull();
+    }
+    const exhausted={...initial,plotOccupancy:revisions.map((n,i)=>i===5||i===8?Number.MAX_SAFE_INTEGER:n)};
+    expect(parseWorkshopSnapshot(JSON.stringify(exhausted))).toEqual(exhausted);
+    expect(placeMachine(exhausted,8,'well')).toBe(exhausted);
+    expect(moveMachine(exhausted,5,0)).toBe(exhausted);
+    expect(moveMachine(exhausted,6,8)).toBe(exhausted);
+    expect(salvageMachine(exhausted,5)).toBe(exhausted);
+    expect(resetWorkshop(exhausted)).toBe(exhausted);
+  });
   it('rejects identical device and empty-plot quotes across recovery epochs without changing economics',async()=>{
     const legacy=placeMachine(newWorkshop(),6,'well');
     const first=beginWorkshopDeviceEpoch(legacy,'11111111-1111-4111-8111-111111111111');

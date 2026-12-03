@@ -61,6 +61,9 @@ export type WorkshopState={
   /** Changes only when a primary is created, restored or deliberately reset.
    * Legacy V2 bytes remain readable without an epoch. */
   deviceEpoch?:string;
+  /** Per-plot occupancy generation; increment on build, salvage or either
+   * end of a move. Legacy saves omit it and all plots start at zero. */
+  plotOccupancy?:number[];
   warehouse:{core:number};
   order:WorkshopOrder;
   last:DailyProduction|null;
