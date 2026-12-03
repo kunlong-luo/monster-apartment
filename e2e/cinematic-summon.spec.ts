@@ -412,7 +412,8 @@ const u10SummonRaw=(tab:Page)=>tab.evaluate(keys=>({
 }),u10SummonKeys);
 for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   for(const fault of ['partial','committed'] as const){
-    test(`interrupted ${fault} summon recovers across actual closed and reopened tabs at ${viewport.width}px`,async({page,context})=>{
+    for(const termination of ['close','renderer-crash'] as const){
+    test(`interrupted ${fault} summon recovers after ${termination} at ${viewport.width}px`,async({page,context})=>{
       test.setTimeout(120_000);
       const initial=JSON.stringify({...INITIAL_GACHA_STATE,tickets:1});
       await page.setViewportSize(viewport);
@@ -454,7 +455,16 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       expect(JSON.parse(journal.after.collection).draws).toEqual([JSON.parse(journal.after.gacha).history[0].characterId]);
       expect(interrupted.collection).toBe(journal.after.collection);
       expect(interrupted.gacha).toBe(fault==='partial'?before.gacha:journal.after.gacha);
-      await page.close(); // removes the fault injection with the real document
+      if(termination==='renderer-crash'){
+        // Fault injection created the journal state; now actually crash the
+        // Chromium renderer (not the entire browser or OS). Do not treat a
+        // rejected CDP command alone as evidence of a crash.
+        const cdp=await context.newCDPSession(page);
+        const crashed=page.waitForEvent('crash',{timeout:15_000});
+        void cdp.send('Page.crash').catch(()=>{/* crash closes the target */});
+        await crashed;
+      }
+      if(!page.isClosed())await page.close();
       const fresh=await context.newPage(),peer=await context.newPage();
       try{
         for(const tab of [fresh,peer]){
@@ -488,5 +498,6 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         await fresh.close();
       }
     });
+    }
   }
 }

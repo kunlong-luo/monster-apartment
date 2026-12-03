@@ -239,7 +239,9 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       .toEqual(['yuesha']);
     const before=await page.evaluate(key=>localStorage.getItem(key),loreKey);
     const worldBefore=await initializedWorkshopRaw(page);
-    expect(parseWorkshopSnapshot(worldBefore)).toEqual(newWorkshop());
+    const initialized=parseWorkshopSnapshot(worldBefore);
+    expect(initialized?.deviceEpoch).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(initialized).toEqual({...newWorkshop(),deviceEpoch:initialized?.deviceEpoch});
     await page.evaluate(key=>{
       const set=Storage.prototype.setItem;
       Storage.prototype.setItem=function(name,value){

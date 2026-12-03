@@ -777,6 +777,11 @@ async function seedU10AutoWorkshop(page:Page){
 const readU10Auto=(tab:Page)=>tab.evaluate(key=>JSON.parse(localStorage.getItem(key)!),WORKSHOP_SAVE_KEY);
 
 async function u10NativeButton(tab:Page,button:Locator,label:string){
+  await expect.poll(async()=>{
+    await tab.bringToFront();
+    return tab.evaluate(()=>document.visibilityState);
+  },{timeout:15_000,message:`U10 ${label} tab must be active`}).toBe('visible');
+  await expect(button).toBeVisible();
   await expect(button).toBeEnabled();
   await button.evaluate(el=>el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'}));
   // Chromium can stall the RAF-based locator stability wait when
@@ -1003,7 +1008,9 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     try{
       await openU10AutoWorkshop(peer,viewport,u10AutoStart);
       await day(1);
-      const initial=newWorkshop();
+      const initial:WorkshopState=await readU10Auto(page);
+      expect(initial.deviceEpoch).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect(initial).toEqual({...newWorkshop(),deviceEpoch:initial.deviceEpoch});
       expect(await readU10Auto(peer)).toEqual(initial);
       await test.step('same displayed day: two queued shifts, one settlement',async()=>{
         await u10DeviceCompete(context,[
@@ -1127,8 +1134,10 @@ async function u10DeviceCompete(context:BrowserContext,commands:ReadonlyArray<{t
     }
     expect(await readU10Auto(commands[commands.length-1].tab)).toEqual(initial);
     await holder.close();
-    for(const {tab} of commands)await tab.bringToFront();
-    await expect.poll(()=>queue(commands[commands.length-1].tab),{timeout:15_000}).toEqual({held:0,pending:0});
+    await expect.poll(async()=>{
+      for(const {tab} of commands)await tab.bringToFront();
+      return queue(commands[commands.length-1].tab);
+    },{timeout:15_000}).toEqual({held:0,pending:0});
   }finally{if(!holder.isClosed())await holder.close();}
 }
 const u10DeviceSeed=(tab:Page,state:WorkshopState)=>tab.addInitScript(({key,raw})=>{
@@ -1151,8 +1160,8 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
           await expect(tab.getByTestId('v2-salvage')).toBeVisible();
         }
         await u10DeviceCompete(context,[
-          {tab:page,click:()=>page.getByTestId('v2-upgrade').click({timeout:15_000})},
-          {tab:peer,click:()=>peer.getByTestId('v2-'+competing).click({timeout:15_000})},
+          {tab:page,click:()=>u10NativeButton(page,page.getByTestId('v2-upgrade'),'first upgrade')},
+          {tab:peer,click:()=>u10NativeButton(peer,peer.getByTestId('v2-'+competing),'stale '+competing)},
         ],initial);
         const expected=upgradeMachine(initial,5);
         expect(expected.coins).toBe(260);
@@ -1162,7 +1171,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         // Re-select the current upgraded device and explicitly authorize
         // the operation again. The original stale click did not get applied.
         await u10DevicePlot(peer,5,mobile);
-        await peer.getByTestId('v2-'+competing).click({timeout:15_000});
+        await u10NativeButton(peer,peer.getByTestId('v2-'+competing),'fresh '+competing);
         const fresh=competing==='upgrade'?upgradeMachine(expected,5):salvageMachine(expected,5);
         await expect.poll(()=>readU10Auto(peer)).toEqual(fresh);
         await page.close();
@@ -1181,9 +1190,11 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     try{
       await openU10AutoWorkshop(peer,viewport,u10AutoStart);
       await u10DevicePlot(page,5,mobile);
+      await expect(page.getByTestId('v2-next-step')).toContainText('选中 06 号地块');
       await expect(page.getByTestId('v2-move')).toBeEnabled();
       await u10NativeButton(page,page.getByTestId('v2-move'),'move device');
       await expect(page.getByTestId('v2-move')).toHaveAttribute('aria-pressed','true');
+      await expect(page.getByTestId('v2-next-step')).toContainText('移动设备：再选一个空格');
       await u10OpenRoster(peer,mobile);
       await u10NativeButton(peer,peer.getByTestId('v2-worker-brook'),'choose Brook');
       await expect(peer.getByTestId('v2-worker-brook')).toHaveAttribute('aria-pressed','true');
@@ -1195,14 +1206,22 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       expect(moved.tiles[5]).toBeNull();
       expect(moved.tiles[6]?.worker).toBeNull();
       await expect.poll(()=>readU10Auto(peer)).toEqual(moved);
-      // A new explicit assignment to the actual relocated machine is valid.
+      // A new explicit assignment is only meaningful after both runtime
+      // boards have actually consumed the moved snapshot, not just storage.
+      for(const tab of [page,peer]){
+        await tab.bringToFront();
+        await expect(tab.locator('#summary')).toContainText('7:水汽泵');
+        await expect(tab.locator('#summary')).not.toContainText('6:水汽泵');
+      }
       await u10OpenRoster(peer,mobile);
       await expect(peer.getByTestId('v2-worker-brook')).toHaveAttribute('aria-pressed','false');
       await u10NativeButton(peer,peer.getByTestId('v2-worker-brook'),'choose Brook');
       await expect(peer.getByTestId('v2-worker-brook')).toHaveAttribute('aria-pressed','true');
+      await expect(peer.getByTestId('v2-next-step')).toHaveText('待派工：泉泡');
       await u10DevicePlot(peer,6,mobile);
       const assigned=assignWorker(moved,'brook',6);
       await expect.poll(()=>readU10Auto(peer)).toEqual(assigned);
+      await expect(peer.locator('#summary')).toContainText('7:水汽泵 泉泡');
       expect(await readU10Auto(page)).toEqual(assigned);
       await page.close();
       await peer.reload();
