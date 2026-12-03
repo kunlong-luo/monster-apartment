@@ -9,14 +9,15 @@ export const parseSavedWorld=parseWorkshopSnapshot;
 type SaveStorage=Pick<Storage,'getItem'|'setItem'>;
 export type WorldAction='accept'|'import'|'premium'|'marketWater'|'marketFiber'|'marketCore'|'resident';
 type DailyAction='marketWater'|'marketFiber'|'marketCore'|'resident';
-export type WorldCommand=
+export type WorldCommand=(
   |{type:DailyAction;expectedDay:number}
-  |{type:'accept'|'import'|'premium';target:ContractTarget|null};
+  |{type:'accept'|'import'|'premium';target:ContractTarget|null}
+)&{expectedEpoch:string|undefined};
 /** Bind the displayed offer; never create a new target after obtaining the lock. */
 export function worldCommand(world:WorkshopState,action:WorldAction):WorldCommand{
   if(action==='accept'||action==='import'||action==='premium')
-    return {type:action,target:contractTarget(action==='premium'?world.order:world.patron)};
-  return {type:action,expectedDay:world.day};
+    return {type:action,target:contractTarget(action==='premium'?world.order:world.patron),expectedEpoch:world.deviceEpoch};
+  return {type:action,expectedDay:world.day,expectedEpoch:world.deviceEpoch};
 }
 export type ActionStatus='applied'|'missing'|'unavailable'|'stale'|'blocked'|'error';
 /** One authoritative domain reducer shared by town, orders and warehouse. */
@@ -36,8 +37,8 @@ export async function commitWorldAction(
   let stale=false;
   const status=await transactWorkshopSave(
     store,locks,world=>{
-      stale='expectedDay' in command?world.day!==command.expectedDay:
-        !matchesContractTarget(command.type==='premium'?world.order:world.patron,command.target);
+      stale=world.deviceEpoch!==command.expectedEpoch||('expectedDay' in command?world.day!==command.expectedDay:
+        !matchesContractTarget(command.type==='premium'?world.order:world.patron,command.target));
       return stale?world:reduceWorldAction(world,command.type);
     },onApplied
   );

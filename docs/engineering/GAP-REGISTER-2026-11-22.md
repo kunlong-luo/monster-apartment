@@ -19,7 +19,7 @@
 | U07 | 共享日期 | U04 | 无 V1 独立时钟；手动和自动履约真实推进 | 专项通过（0d391d9 同 SHA 四项 CI、双端日期回归及运行源码专项） |
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
-| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | G5.6 复验阻塞与renderer crash候选（b930b63 三项CI成功、320 Vitest、Gameplay 245/5失败/1 flaky/3跳过；4项世代断言、手机输入修复与4项崩溃专项待验） |
+| U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | G5.8 跨世代经营候选（0e4069b 三项CI通过、320 Vitest、Gameplay 254/0失败/1 flaky/3跳过；经营命令及双端重置竞争待验；G5.9/G6/G7未闭环） |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 候选 |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U10-G5.8 跨恢复世代经营命令候选（2026-12-03）：0e4069b Quality/Pixel/Desktop success，63文件/320 Vitest；[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/47020727366/job/143961447598) 258项/254 passed/0 failed/1 flaky/3 skipped；四项renderer crash均未列失败/flaky/跳过，前五项确定性失败消除。仅1440同形换机fresh确认的salvage hidden，retry通过；保留陈旧网格请求与全档断言，fresh步骤桌面改为真实全景站点按钮且校验plot/aria，手机保留网格，未证明Pixi漏选根因。复用唯一V2的deviceEpoch：WorldCommand七种交易/委托绑定显示世代并在锁内先校验；React runtime dispatch 显式传入显示世代，Pixi plot及带原报价的patronTap也绑定，锁内拒绝旧世代包括shift、reset、快捷布置、派工；恢复世代变更清除暂态选择并完整重绘，不伪造手动生产动画。自动生产/自动履约四个显式目标状态锁内世代校验，stale专门提示；后台tick仍只消费锁内当前快照，无旧意图。新增2项单测（7种旧world命令、4种旧auto目标与新合法命令）及双端真实确认重置→旧shift/采购队列拒绝→重新采购完整存档；预计322 Vitest/260浏览器，未本地运行，新SHA独立四项CI。旧档undefined与undefined兼容，不增schema/账本/依赖/文件/分支；同世代空地ABA仍待G5.9，真OS后台及整浏览器强杀仍无证据。不进入U11、不合并main、不发布、不重评。
 
 U10-G5.6 回归阻塞修复及渲染进程崩溃专项候选（2026-12-03）：b930b63 Quality/Pixel/Desktop success，63文件/320 Vitest；[Gameplay原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47000999054/job/143893449765) 254项/245 passed/5 failed/1 flaky/3 skipped。新增双端同形换机与受控通知恢复未列失败/跳过。确定性4失败（character-life首次选择、工坊陈旧轮班重置各2视口）只因新主档deviceEpoch实际UUID与旧无世代newWorkshop模板全等比较冲突；修复为校验严格UUID、其余完整经济快照全等、基线真实世代参与后续reducer/字节守恒，不去掉字段或降低断言。390px搬动派工首次新派工未写入、retry移动按钮未激活；旧升级首次locator.click等待稳定15s超时、retry通过。统一设备按钮真实前台激活+可见/启用+两次稳定原生命中，队列排空轮询逐次激活实际标签；明确移动/派工意图与两端运行时#summary已消费搬动快照后才发新派工，保持单次点击、真实锁、全档及刷新；未证明手机具体根因，需复验。既有召唤WAL四个正常close用例全部保留并扩展四个renderer-crash（partial/committed ×1440/390），受控写入故障和journal原始字节/队列排空验证后，经真实Chromium CDP Page.crash并必须观察page crash事件，再打开两个新标签验证回滚/精确提交、票券/图鉴/日志、再次合法召唤与刷新。此为故障后真实renderer crash恢复专项，不是交易写入瞬间物理强杀、整个浏览器进程/OS中断或真实手机后台休眠证明。仅3份既有E2E与2份文档；不改生产代码/存档/经济/依赖/门禁，不新增文件/分支。新SHA须独立同SHA四项CI；预计258浏览器、320 Vitest，未本地执行，G5.6/G6/G7仍待；跨世代非设备意图及同世代空地ABA仍有边界。不进入U11、不合并main、不发布、不重评。
 

@@ -1,6 +1,6 @@
 import {test,expect,type Page,type BrowserContext,type Locator} from '@playwright/test';
 import {navigateScene,expectSceneNavigation} from './helpers/scene-navigation';
-import {newWorkshop,runShift,upgradeMachine,salvageMachine,moveMachine,assignWorker,buyTownSupply,placeMachine,type WorkshopState} from '../engine/src/workshop-engine';
+import {newWorkshop,resetWorkshop,runShift,upgradeMachine,salvageMachine,moveMachine,assignWorker,buyTownSupply,placeMachine,type WorkshopState} from '../engine/src/workshop-engine';
 import {startWorkshopAuto,setWorkshopAutoDelivery,pauseWorkshopAuto,simulateWorkshopAutoUntil,AUTO_CONTRACT_DAY_MS} from '../engine/src/workshop-auto-production';
 import {WORKSHOP_SAVE_LOCK,WORKSHOP_SAVE_KEY} from '../engine/src/workshop-save-transaction';
 
@@ -995,6 +995,53 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   });
 }
 
+// Reset and stale actions all queue while the initial epoch is displayed.
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`old day and market intent cannot cross a confirmed reset at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(120_000);
+    await openU10AutoWorkshop(page,viewport,u10AutoStart);
+    const peer=await context.newPage(),town=await context.newPage();
+    try{
+      await openU10AutoWorkshop(peer,viewport,u10AutoStart);
+      await town.setViewportSize(viewport);
+      await town.emulateMedia({reducedMotion:'reduce'});
+      await town.clock.setFixedTime(u10AutoStart);
+      await town.goto('/town/');
+      const initial:WorkshopState=await readU10Auto(page);
+      expect(initial.day).toBe(1);
+      expect(initial.deviceEpoch).toMatch(/^[0-9a-f-]{36}$/);
+      const buy=town.getByTestId('town-offer-water').getByRole('button',{name:'购买本日货箱'});
+      await expect(buy).toBeEnabled();
+      await u10DeviceCompete(context,[
+        {tab:page,click:async()=>{
+          page.once('dialog',dialog=>void dialog.accept());
+          await page.getByTestId('v2-reset').click({timeout:15_000});
+        }},
+        {tab:peer,click:()=>u10NativeButton(peer,peer.getByTestId('v2-shift'),'old day shift')},
+        {tab:town,click:()=>u10NativeButton(town,buy,'old day purchase')},
+      ],initial);
+      const restored:WorkshopState=await readU10Auto(page);
+      expect(restored.deviceEpoch).toMatch(/^[0-9a-f-]{36}$/);
+      expect(restored.deviceEpoch).not.toBe(initial.deviceEpoch);
+      expect(restored).toEqual({...resetWorkshop(initial),deviceEpoch:restored.deviceEpoch});
+      expect(await readU10Auto(peer)).toEqual(restored);
+      await expect(town.getByTestId('world-coins')).toHaveText('100');
+      await expect(peer.getByTestId('v2-day')).toHaveText('1');
+      await u10NativeButton(town,buy,'fresh purchase');
+      const final=buyTownSupply(restored,'water');
+      await expect.poll(()=>readU10Auto(town)).toEqual(final);
+      expect(await readU10Auto(page)).toEqual(final);
+      expect(await readU10Auto(peer)).toEqual(final);
+      await town.close();await peer.close();
+      await page.reload();await readyU10AutoWorkshop(page);
+      expect(await readU10Auto(page)).toEqual(final);
+    }finally{
+      if(!town.isClosed())await town.close();
+      if(!peer.isClosed())await peer.close();
+    }
+  });
+}
+
 // The same user-visible day and reset confirmation must not be reinterpreted
 // against a later save just because the exclusive lock was busy.
 for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
@@ -1290,7 +1337,18 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
       });
       await expect(page.getByTestId('v2-coins')).toHaveText(String(replaced.coins));
-      await u10DevicePlot(page,5,mobile);
+      await expect(page.locator('#summary')).toContainText('6:水汽泵');
+      // Desktop offers a real contextual device button as well as the grid.
+      // Keep the stale grid quote above; use the other actual entry for the
+      // fresh confirmation instead of repeating a missed Pixi pointer.
+      if(mobile)await u10DevicePlot(page,5,true);
+      else{
+        await u10NativeButton(page,page.getByTestId('workshop-view-cinematic'),'open production panorama');
+        const station=page.getByTestId('workshop-cinematic-machine-well');
+        await expect(station).toHaveAttribute('data-plot','5');
+        await u10NativeButton(page,station,'select current water pump');
+        await expect(station).toHaveAttribute('aria-pressed','true');
+      }
       await u10NativeButton(page,page.getByTestId('v2-salvage'),'confirm current device');
       const final=salvageMachine(replaced,5);
       await expect.poll(()=>readU10Auto(page)).toEqual(final);

@@ -8,7 +8,7 @@ import type {MachineVisualSignal} from './workshop-machine-status';
  * latest manual report. Auto delivery retains last and never runs a shift.
  * Hydration, catch-up and ambiguous jumps must not fabricate production. */
 export function isObservedManualShift(before:WorkshopState|null,after:WorkshopState):boolean{
-  return Boolean(before&&!before.auto?.enabled&&!after.auto?.enabled&&
+  return Boolean(before&&before.deviceEpoch===after.deviceEpoch&&!before.auto?.enabled&&!after.auto?.enabled&&
     after.day===before.day+1&&after.last);
 }
 
@@ -54,7 +54,7 @@ export function workshopStagePlotPatch(
   before:WorkshopState,after:WorkshopState
 ):WorkshopStagePlotPatch|null{
   if(before===after)return {rebuildPlots:[],stockPlots:[]};
-  if(before.day!==after.day||
+  if(before.deviceEpoch!==after.deviceEpoch||before.day!==after.day||
      before.completed!==after.completed||
      before.failed!==after.failed||
      JSON.stringify(before.order)!==JSON.stringify(after.order)||

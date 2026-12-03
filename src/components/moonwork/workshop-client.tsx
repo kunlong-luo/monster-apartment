@@ -94,19 +94,21 @@ export function WorkshopClient() {
     presentationModeRef.current=mode;
     gameController.current?.setPresentationMode(mode);
   },[]);
-  const onAction = (action:WorkshopAction) => gameController.current?.dispatch(action);
+  const onAction = (action:WorkshopAction) => gameController.current?.dispatch(action,world.deviceEpoch);
   const [autoError,setAutoError]=useState('');
   const [autoContractError,setAutoContractError]=useState('');
   const onAutoContractSet=(enabled:boolean)=>{
-    void setWorkshopAutoContractEnabled(enabled).then(result=>{
+    void setWorkshopAutoContractEnabled(enabled,world.deviceEpoch).then(result=>{
       setAutoContractError(result==='unavailable'?'自动履约要求先开启自动生产和安全多标签协调。':
+        result==='stale'?'存档世代已更新，请重新确认自动履约。':
         result==='missing'?'工坊存档尚未就绪。':
         result==='error'?'自动委托操作未能写入存档，请重试。':'');
     });
   };
   const onAutoSet=(enabled:boolean)=>{
-    void setWorkshopAutoEnabled(enabled).then(outcome=>{
+    void setWorkshopAutoEnabled(enabled,world.deviceEpoch).then(outcome=>{
       setAutoError(outcome==='unavailable'?'请先派工，或使用支持安全多标签协调的浏览器。':
+        outcome==='stale'?'存档世代已更新，请重新确认自动生产。':
         outcome==='missing'?'工坊尚未初始化，或旧存档不可用。':
         outcome==='error'?'存档写入失败，自动生产状态未改变。':'');
     });

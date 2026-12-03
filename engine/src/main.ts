@@ -143,7 +143,7 @@ function buyPatronCore(target:ContractTarget|null){
 }
 /** All Pixi taps and React commands wait for the same save lock as real-time
  * production. Reload the latest state before evaluating economic actions. */
-function runSerializedAction(action:()=>void):void{
+function runSerializedAction(action:()=>void,expectedEpoch:string|undefined):void{
   if(disposed)return;
   void withWorkshopSaveLock(navigator.locks,()=>{
     if(disposed)return;
@@ -153,8 +153,15 @@ function runSerializedAction(action:()=>void):void{
       message='原始工坊存档缺失或无效，操作已停止以保护数据。';
       effect='bad';render();return;
     }
+    const replaced=world.deviceEpoch!==latest.deviceEpoch;
     world=latest;
     observedRaw=latestRaw;invalidObserved=false;
+    if(replaced){clearChoice();selectedPlot=null;}
+    if(expectedEpoch!==latest.deviceEpoch){
+      clearChoice();selectedPlot=null;
+      message='存档世代已更新，本次操作未执行。请重新确认当前进度。';
+      effect='normal';render();return;
+    }
     expectedRaw=latestRaw;
     try{action();}finally{expectedRaw=null;}
   }).then(result=>{
@@ -171,9 +178,9 @@ const stage=await mountWorkshopLab(
       const target=plotTarget(world,index);
       const intent:PlotIntent={worker:chosenWorker,machine:chosenMachine,source:movingTarget,
         workerFrom:chosenWorker?world.tiles.findIndex(tile=>tile?.worker===chosenWorker):-1};
-      runSerializedAction(()=>plot(target,intent));
+      runSerializedAction(()=>plot(target,intent),world.deviceEpoch);
     },
-    patronTap:target=>runSerializedAction(()=>acceptPatron(target)),
+    patronTap:(target,expectedEpoch)=>runSerializedAction(()=>acceptPatron(target),expectedEpoch),
   },assetBase,initialPresentationMode
 );
 // Contextual navigation from /characters/ selects a genuine worker; the
@@ -358,10 +365,11 @@ const syncPrimary=(source:'storage'|'local'|'resume')=>{
     return;
   }
   invalidObserved=false;
+  const replaced=world.deviceEpoch!==next.deviceEpoch;
   world=next;
-  // Preserve selection on duplicate notifications and local production.
-  // External changes still clear transient choices as before.
-  if(source!=='local'){clearChoice();selectedPlot=null;}
+  // A replacement always invalidates transient choices, even on local recovery.
+  // Preserve selection on duplicate notifications and ordinary local production.
+  if(replaced||source!=='local'){clearChoice();selectedPlot=null;}
   message=source==='local'
     ?(world.auto?.enabled?'自动产线按真实设备节拍生产中。':'工坊产线和库存已同步。')
     :'已同步另一窗口的工坊进度。';
@@ -372,7 +380,7 @@ const unsubscribe=subscribeSaveNotifications([STORAGE],[WORKSHOP_CHANGE_EVENT],s
 syncPrimary('resume');
 render();
 return {
-  dispatch:(action)=>runSerializedAction(()=>dispatch(action)),
+  dispatch:(action,expectedEpoch)=>runSerializedAction(()=>dispatch(action),expectedEpoch),
   setPresentationMode:stage.setPresentationMode,
   destroy:()=>{
     if(disposed)return;

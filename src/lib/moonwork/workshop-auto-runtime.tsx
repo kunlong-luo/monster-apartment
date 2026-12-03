@@ -6,7 +6,7 @@ import {CHANGE_EVENT} from './world-store';
 import {WORKSHOP_SAVE_LOCK,transactWorkshopSave} from '../../../engine/src/workshop-save-transaction';
 
 export const WORKSHOP_AUTO_LOCK=WORKSHOP_SAVE_LOCK;
-export type AutoCommandResult='enabled'|'paused'|'unavailable'|'missing'|'error';
+export type AutoCommandResult='enabled'|'paused'|'unavailable'|'missing'|'stale'|'error';
 
 function commandOutcome(result:string,accepted:boolean,enabled:boolean):AutoCommandResult{
   if(result==='applied'||result==='unchanged')
@@ -15,32 +15,34 @@ function commandOutcome(result:string,accepted:boolean,enabled:boolean):AutoComm
 }
 
 /** Use the target that the player clicked, not a toggle of later state. */
-export async function setWorkshopAutoEnabled(enabled:boolean):Promise<AutoCommandResult>{
+export async function setWorkshopAutoEnabled(enabled:boolean,expectedEpoch:string|undefined):Promise<AutoCommandResult>{
   if(typeof navigator==='undefined'||!navigator.locks)return 'unavailable';
-  let accepted=false;
+  let accepted=false,stale=false;
   const result=await transactWorkshopSave(
     window.localStorage,navigator.locks,world=>{
+      if(world.deviceEpoch!==expectedEpoch){stale=true;return world;}
       const next=enabled?startWorkshopAuto(world,Date.now()):pauseWorkshopAuto(world);
       accepted=Boolean(next.auto?.enabled)===enabled;
       return next;
     },()=>window.dispatchEvent(new Event(CHANGE_EVENT))
   );
-  return commandOutcome(result,accepted,enabled);
+  return stale&&result==='unchanged'?'stale':commandOutcome(result,accepted,enabled);
 }
 
 /** A separate opt-in, serialized with production and manual world actions. */
-export async function setWorkshopAutoContractEnabled(enabled:boolean):Promise<AutoCommandResult>{
+export async function setWorkshopAutoContractEnabled(enabled:boolean,expectedEpoch:string|undefined):Promise<AutoCommandResult>{
   if(typeof navigator==='undefined'||!navigator.locks)return 'unavailable';
-  let accepted=false;
+  let accepted=false,stale=false;
   const result=await transactWorkshopSave(
     window.localStorage,navigator.locks,world=>{
+      if(world.deviceEpoch!==expectedEpoch){stale=true;return world;}
       const next=setWorkshopAutoDelivery(world,Date.now(),enabled);
       accepted=(!enabled||Boolean(next.auto?.enabled))&&
         (next.auto?.autoDeliver===true)===enabled;
       return next;
     },()=>window.dispatchEvent(new Event(CHANGE_EVENT))
   );
-  return commandOutcome(result,accepted,enabled);
+  return stale&&result==='unchanged'?'stale':commandOutcome(result,accepted,enabled);
 }
 
 /** Active on all seven routes, even when workshop Pixi is unmounted.

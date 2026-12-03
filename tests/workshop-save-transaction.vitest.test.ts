@@ -6,6 +6,7 @@ import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK,parseWorkshopSnapshot,transactWorks
 import {plotTarget,matchesPlotTarget} from '../engine/src/workshop-runtime-contract';
 import {workshopStagePlotPatch} from '../engine/src/workshop-stage-diff';
 import {reduceWorldAction,commitWorldAction,worldCommand} from '../src/lib/moonwork/world-store';
+import {setWorkshopAutoEnabled,setWorkshopAutoContractEnabled} from '../src/lib/moonwork/workshop-auto-runtime';
 
 function storage(initial:string|null=null){
   const map=new Map<string,string>();
@@ -110,6 +111,43 @@ describe('R05 exclusive V2 world save transactions',()=>{
     expect((await withWorkshopSaveLock(locks,()=>42)).status).toBe('ok');
     const broken={getItem:s.getItem,setItem:()=>{throw Error('quota');}};
     expect(await transactWorkshopSave(broken,locks,runShift)).toBe('error');
+  });
+});
+
+describe('U10 recovery-bound business commands',()=>{
+  it('rejects every old market/contract command queued behind replacement, while a fresh purchase applies',async()=>{
+    const legacy=newWorkshop();
+    const initial=beginWorkshopDeviceEpoch(legacy,'11111111-1111-4111-8111-111111111111');
+    const restored=beginWorkshopDeviceEpoch(initial,'22222222-2222-4222-8222-222222222222');
+    const store=storage(JSON.stringify(initial)),{locks}=queuedLocks();
+    const commands=(['marketWater','marketFiber','marketCore','resident','premium','accept','import'] as const)
+      .map(type=>worldCommand(initial,type));
+    expect(await Promise.all([transactWorkshopSave(store,locks,()=>restored),
+      ...commands.map(command=>commitWorldAction(store,command,locks))]))
+      .toEqual(['applied',...commands.map(()=> 'stale')]);
+    expect(store.getItem(WORKSHOP_SAVE_KEY)).toBe(JSON.stringify(restored));
+    expect(await commitWorldAction(store,worldCommand(legacy,'marketWater'),locks)).toBe('stale');
+    expect(await commitWorldAction(store,worldCommand(restored,'marketWater'),locks)).toBe('applied');
+    expect(parseWorkshopSnapshot(store.getItem(WORKSHOP_SAVE_KEY))).toEqual(buyTownSupply(restored,'water'));
+  });
+  it('rejects all stale auto toggles after recovery and permits current explicit commands',async()=>{
+    const initial=beginWorkshopDeviceEpoch(newWorkshop(),'11111111-1111-4111-8111-111111111111');
+    const restored=beginWorkshopDeviceEpoch(initial,'22222222-2222-4222-8222-222222222222');
+    const store=storage(JSON.stringify(restored)),{locks}=queuedLocks();
+    vi.stubGlobal('navigator',{locks});
+    vi.stubGlobal('window',{localStorage:store,dispatchEvent:()=>true});
+    try{
+      for(const enabled of [true,false]){
+        expect(await setWorkshopAutoEnabled(enabled,initial.deviceEpoch)).toBe('stale');
+        expect(await setWorkshopAutoContractEnabled(enabled,initial.deviceEpoch)).toBe('stale');
+      }
+      expect(store.getItem(WORKSHOP_SAVE_KEY)).toBe(JSON.stringify(restored));
+      expect(await setWorkshopAutoEnabled(true,restored.deviceEpoch)).toBe('enabled');
+      expect(await setWorkshopAutoContractEnabled(true,restored.deviceEpoch)).toBe('enabled');
+      expect(await setWorkshopAutoEnabled(false,initial.deviceEpoch)).toBe('stale');
+      expect(parseWorkshopSnapshot(store.getItem(WORKSHOP_SAVE_KEY))?.auto?.enabled).toBe(true);
+      expect(await setWorkshopAutoEnabled(false,restored.deviceEpoch)).toBe('paused');
+    }finally{vi.unstubAllGlobals();}
   });
 });
 

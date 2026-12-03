@@ -58,7 +58,8 @@ export type WorkshopAction=
   |{type:'import-patron-core';target:ContractTarget|null};
 
 export type WorkshopRuntimeController=Readonly<{
-  dispatch:(action:WorkshopAction)=>void;
+  // The rendered React snapshot supplies the epoch, not the later lock read.
+  dispatch:(action:WorkshopAction,expectedEpoch:string|undefined)=>void;
   setPresentationMode:(mode:WorkshopPresentationMode)=>void;
   destroy:()=>void;
 }>;

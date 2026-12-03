@@ -23,7 +23,7 @@ import type { WorkshopState, Craft, WorkerId } from './workshop-engine';
 
 import {contractTarget,type ContractTarget} from './workshop-runtime-contract';
 
-export type LabSelect={plot:(index:number)=>void; patronTap?:(target:ContractTarget|null)=>void};
+export type LabSelect={plot:(index:number)=>void; patronTap?:(target:ContractTarget|null,expectedEpoch:string|undefined)=>void};
 export type LabView={
   sync:(state:WorkshopState,selected:number|null)=>void;
   setPresentationMode:(mode:WorkshopPresentationMode)=>void;
@@ -804,7 +804,7 @@ export async function mountWorkshopLab(
         portrait.eventMode=current.patron.status==='offered'?'static':'none';
         portrait.cursor=current.patron.status==='offered'?'pointer':'default';
         const target=contractTarget(current.patron);
-        portrait.on('pointertap',()=>callbacks.patronTap?.(target));
+        portrait.on('pointertap',()=>callbacks.patronTap?.(target,current.deviceEpoch));
         stage.addChild(portrait);
         const ring=new Graphics().circle(x,y,radius+3)
           .stroke({color:0xffdaa2,alpha:.83,width:2});
@@ -818,7 +818,7 @@ export async function mountWorkshopLab(
         visitor.eventMode=current.patron.status==='offered'?'static':'none';
         visitor.cursor=current.patron.status==='offered'?'pointer':'default';
         const target=contractTarget(current.patron);
-        visitor.on('pointertap',()=>callbacks.patronTap?.(target));
+        visitor.on('pointertap',()=>callbacks.patronTap?.(target,current.deviceEpoch));
         stage.addChild(visitor);actors.push(visitor);
       }
       const tag=glabel('月纱 · 成年魔女',isMobile?14:13,0xf6d2bc,true);

@@ -198,7 +198,7 @@ describe('game runtime TypeScript + Tailwind v4 migration boundaries',()=>{
     expect(runtime).not.toContain('onRootClick');
     expect(runtime).not.toContain("root.addEventListener('click'");
     expect(runtime).not.toContain("origin.closest");
-    expect(client).toContain('gameController.current?.dispatch(action)');
+    expect(client).toContain('gameController.current?.dispatch(action,world.deviceEpoch)');
     // A queued command must describe the target rendered before the lock wait.
     expect(client).toContain("onAction({type:'reset',expectedRaw:displayedRaw})");
     expect(controls).toContain("onAction({type:'shift',expectedDay:world.day})");
@@ -216,7 +216,10 @@ describe('game runtime TypeScript + Tailwind v4 migration boundaries',()=>{
     const primitives=read('src/components/moonwork/world-primitives.tsx');
     expect(lobby).toContain("const command=worldCommand(world,'accept')");
     expect(primitives).toContain("window.localStorage,worldCommand(world,type),navigator.locks");
-    expect(runtime).toContain("dispatch:(action)=>runSerializedAction(()=>dispatch(action))");
+    expect(runtime).toContain("dispatch:(action,expectedEpoch)=>runSerializedAction(()=>dispatch(action),expectedEpoch)");
+    expect(runtime).toContain('if(expectedEpoch!==latest.deviceEpoch)');
+    expect(client).toContain('setWorkshopAutoEnabled(enabled,world.deviceEpoch)');
+    expect(client).toContain('setWorkshopAutoContractEnabled(enabled,world.deviceEpoch)');
   });
   it('reuses Pixi ground tiles and pauses worker animation with game motion setting',()=>{
     const scene=read('engine/src/workshop-lab-stage.ts');
