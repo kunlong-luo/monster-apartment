@@ -1037,15 +1037,23 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   });
 }
 
-// The scene-first desktop rail hides ALL panels, even in precise grid
-// mode. Expand the actual console; only mobile uses its tab strip.
-async function u10OpenConsolePanel(tab:Page,mobile:boolean,panel:'roster'|'equipment'){
+async function u10ActivatePreciseGrid(tab:Page){
   await expect.poll(async()=>{
     await tab.bringToFront();
     return tab.evaluate(()=>document.visibilityState);
-  },{timeout:15_000,message:'U10 console tab activation'}).toBe('visible');
+  },{timeout:15_000,message:'U10 precise grid activation'}).toBe('visible');
   const grid=tab.getByTestId('workshop-view-grid');
-  if(await grid.isVisible())await u10NativeButton(tab,grid,'precise grid');
+  if(await grid.isVisible()&&await grid.getAttribute('aria-pressed')!=='true')
+    await u10NativeButton(tab,grid,'precise grid');
+  await expect(tab.getByTestId('workshop-stage-composition')).toHaveAttribute('data-view','grid');
+  const stage=tab.getByTestId('v2-stage');
+  await expect(stage).toHaveAttribute('data-presentation-mode','grid');
+  await expect(stage).toHaveAttribute('data-pixi-ticker','running');
+}
+// The scene-first desktop rail hides ALL panels, even in precise grid
+// mode. Expand the actual console; only mobile uses its tab strip.
+async function u10OpenConsolePanel(tab:Page,mobile:boolean,panel:'roster'|'equipment'){
+  await u10ActivatePreciseGrid(tab);
   const panelTab=tab.getByTestId('console-tab-'+panel);
   if(mobile){
     if(await panelTab.getAttribute('aria-pressed')!=='true')
@@ -1067,24 +1075,35 @@ async function u10OpenRoster(tab:Page,mobile:boolean){
 // Real Pixi pointer locations: the mobile canvas is a pannable full board.
 // Scroll its native viewport before tapping, rather than injecting dispatch.
 async function u10DevicePlot(tab:Page,index:number,mobile:boolean){
-  await tab.bringToFront();
-  await openPreciseGrid(tab);
+  await u10ActivatePreciseGrid(tab);
   const stage=tab.getByTestId('v2-stage');
   const canvas=stage.locator('canvas');
   await expect(canvas).toBeVisible();
   const ratioX=((mobile?15:131)+(index%5)*160+73)/(mobile?830:1050);
   const ratioY=((mobile?225:104)+Math.floor(index/5)*160+73)/(mobile?820:645);
-  await stage.evaluate((el,{ratioX,ratioY})=>{
-    const canvas=el.querySelector('canvas')!;
-    el.scrollLeft=Math.max(0,canvas.clientWidth*ratioX-el.clientWidth/2);
-    el.scrollTop=Math.max(0,canvas.clientHeight*ratioY-el.clientHeight/2);
-  },{ratioX,ratioY});
-  const point=await canvas.evaluate((el,{ratioX,ratioY})=>{
-    const rect=el.getBoundingClientRect();
-    return {x:rect.left+rect.width*ratioX,y:rect.top+rect.height*ratioY};
-  },{ratioX,ratioY});
-  // Check that the actual target is within the viewport and is not occluded.
-  expect(await canvas.evaluate((el,point)=>document.elementFromPoint(point.x,point.y)===el,point)).toBe(true);
+  // Allow the real ResizeObserver and grid presentation to settle, and
+  // sample native hit testing twice. Send exactly one actual pointer click,
+  // never retry an economic plot action or bypass Pixi dispatch.
+  let previous='';
+  let point={x:0,y:0};
+  await expect.poll(async()=>{
+    const hit=await canvas.evaluate((el,{ratioX,ratioY})=>{
+      const stage=el.parentElement!;
+      stage.scrollLeft=Math.max(0,el.clientWidth*ratioX-stage.clientWidth/2);
+      stage.scrollTop=Math.max(0,el.clientHeight*ratioY-stage.clientHeight/2);
+      const rect=el.getBoundingClientRect();
+      const x=rect.left+rect.width*ratioX,y=rect.top+rect.height*ratioY;
+      const ready=document.visibilityState==='visible'&&rect.width>0&&rect.height>0&&
+        stage.dataset.presentationMode==='grid'&&stage.dataset.pixiTicker==='running'&&
+        document.elementFromPoint(x,y)===el;
+      return {ready,x,y,width:rect.width,height:rect.height};
+    },{ratioX,ratioY});
+    const signature=JSON.stringify([hit.x,hit.y,hit.width,hit.height]);
+    const stable=hit.ready&&signature===previous;
+    previous=hit.ready?signature:'';
+    if(stable)point={x:hit.x,y:hit.y};
+    return stable;
+  },{timeout:15_000,message:`U10 plot ${index} must be visible and stable`}).toBe(true);
   await tab.mouse.click(point.x,point.y);
 }
 async function u10DeviceCompete(context:BrowserContext,commands:ReadonlyArray<{tab:Page;click:()=>Promise<void>}>,initial:WorkshopState){
