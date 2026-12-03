@@ -33,6 +33,7 @@ test('fresh visitor sees a full-screen welcome and enters the real saved lobby',
   await page.reload();
   await expect(page.getByTestId('gothic-lobby')).toBeVisible();
   await expect(page.getByTestId('gothic-welcome')).toHaveCount(0);
+  expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:cozy:v1'))).toBeNull();
   await expect(page.getByTestId('gothic-eclipse-feature')).toContainText('神话 · 月蚀');
   await page.getByTestId('gothic-eclipse-feature').click();
   await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
@@ -68,6 +69,7 @@ test('phone welcome preserves touch target and does not scroll',async({page})=>{
   expect(measurement.overflowY).toBeLessThanOrEqual(1);
   await start.click();
   await expect(page.getByRole('navigation',{name:'主要游戏功能'})).toBeVisible();
+  expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:cozy:v1'))).toBeNull();
 });
 test('an existing save changes the main CTA to continue, without resetting progress',async({page})=>{
   await page.addInitScript(()=>{

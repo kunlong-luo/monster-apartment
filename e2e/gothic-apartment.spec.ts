@@ -1,4 +1,5 @@
 import {test,expect,type Page} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
 import {newWorkshop,buyTownSupply,type WorkshopState} from '../engine/src/workshop-engine';
 import {WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
 
@@ -114,19 +115,67 @@ test('a fresh player has four actual character rooms and never creates the retir
   await expect(page.getByTestId('yuesha-private-room')).toBeVisible();
   await expect(page.getByTestId('yuesha-living-state')).toContainText('已交付');
   expect(await page.evaluate(key=>localStorage.getItem(key),retiredKey)).toBeNull();
+  await page.getByRole('button',{name:'关闭月纱对话'}).click();
+  await page.getByRole('button',{name:'公寓日志'}).click();
+  await page.getByRole('button',{name:'导出旧公寓经营记录'}).click();
+  await expect(page.getByRole('status').filter({hasText:'没有旧版公寓经营记录'})).toBeVisible();
+  expect(await page.evaluate(key=>localStorage.getItem(key),retiredKey)).toBeNull();
+  await page.reload();
+  await expect(page.getByTestId('ga-coins')).toHaveText(String(newWorkshop().coins));
+  expect(await page.evaluate(key=>localStorage.getItem(key),retiredKey)).toBeNull();
 });
 
-test('corrupt legacy housing payload remains exportable without blocking or modifying the shared game',async({page})=>{
-  await page.addInitScript(({retiredKey})=>localStorage.setItem(retiredKey,'{broken-legacy'),{retiredKey});
-  await page.goto('/apartment/');
-  await expect(page.getByTestId('ga-coins')).toHaveText(String(newWorkshop().coins));
-  await page.getByRole('button',{name:'公寓日志'}).click();
-  const pending=page.waitForEvent('download');
-  await page.getByRole('button',{name:'导出旧公寓经营记录'}).click();
-  const download=await pending;
-  expect(download.suggestedFilename()).toBe('monster-apartment-retired-housing-v1.json');
-  expect(await page.evaluate(key=>localStorage.getItem(key),retiredKey)).toBe('{broken-legacy');
-});
+// U11: seed once, never on subsequent navigations, so an accidental rewrite
+// or deletion cannot be concealed by an init script.
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  for(const [kind,raw] of [
+    ['normal',' {\r\n  "version":1,"coins":999,"note":"月纱 🌙"\r\n}\n'],
+    ['corrupt','{broken-legacy\r\n月纱 🌙\n'],
+  ] as const){
+    test(`retired ${kind} housing bytes survive download, purchase and reload at ${viewport.width}px`,async({page})=>{
+      test.setTimeout(90_000);
+      await page.setViewportSize(viewport);
+      const initial={...newWorkshop(),coins:200,warehouse:{core:8}};
+      const expected=buyTownSupply(initial,'fiber');
+      const readRecords=()=>page.evaluate(({worldKey,retiredKey})=>({
+        world:localStorage.getItem(worldKey),retired:localStorage.getItem(retiredKey)
+      }),{worldKey,retiredKey});
+      await page.goto('/apartment/');
+      await expect(page.getByTestId('ga-coins')).toHaveText(String(newWorkshop().coins));
+      await page.evaluate(({worldKey,retiredKey,initial,raw})=>{
+        localStorage.setItem(worldKey,JSON.stringify(initial));
+        localStorage.setItem(retiredKey,raw);
+      },{worldKey,retiredKey,initial,raw});
+      await page.reload();
+      await expect(page.getByTestId('ga-coins')).toHaveText('200');
+      await expect(page.getByTestId('ga-cores')).toHaveText('8');
+      const before=await readRecords();
+      expect(before).toEqual({world:JSON.stringify(initial),retired:raw});
+      await page.getByRole('button',{name:'公寓日志'}).click();
+      const pending=page.waitForEvent('download');
+      await page.getByRole('button',{name:'导出旧公寓经营记录'}).click();
+      const download=await pending;
+      expect(download.suggestedFilename()).toBe('monster-apartment-retired-housing-v1.json');
+      const path=await download.path();
+      if(!path)throw new Error('Legacy export did not produce a file');
+      expect(await readFile(path)).toEqual(Buffer.from(raw,'utf8'));
+      await expect(page.getByRole('status').filter({hasText:'已请求导出原始记录'})).toBeVisible();
+      expect(await readRecords()).toEqual(before);
+      await page.goto('/town/');
+      await expect(page.getByTestId('world-coins')).toHaveText('200');
+      await page.getByTestId('town-offer-fiber').getByRole('button',{name:'购买本日货箱'}).click();
+      await expect(page.getByTestId('world-coins')).toHaveText('176');
+      const after=await readRecords();
+      expect(JSON.parse(after.world!)).toEqual(expected);
+      expect(after.retired).toBe(raw);
+      await page.goto('/apartment/');
+      await expect(page.getByTestId('ga-coins')).toHaveText('176');
+      await page.reload();
+      await expect(page.getByTestId('ga-coins')).toHaveText('176');
+      expect(await readRecords()).toEqual(after);
+    });
+  }
+}
 
 test('corrupt unified economic record is not replaced or presented as a new balance',async({page})=>{
   await page.addInitScript(({worldKey})=>localStorage.setItem(worldKey,'{broken-workshop'),{worldKey});
