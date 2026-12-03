@@ -216,3 +216,5 @@ V3.88 PC 截图表明 `/town/` 左侧曾使用 `lobby-hero-v2.webp`，`/workshop
 历史实现、首轮 lint 失败、修正与当时验收证据：[R12.33 原报告](https://github.com/kunlong-luo/monster-apartment/blob/b9e00acf9b343fe4ab5cc1c423b9b8325afb57d2/docs/design/R12-33-WEB-REVIEW-QUERY-ISOLATION-2026-11-24.md) · [R12.34 原报告](https://github.com/kunlong-luo/monster-apartment/blob/b9e00acf9b343fe4ab5cc1c423b9b8325afb57d2/docs/design/R12-34-WEB-REVIEW-IMAGE-LIFECYCLE-2026-11-24.md)。现行工程实现以源码与同 SHA 检查为准。
 
 R12.96：本文涉及的装饰及海报资源路径已同步至现行目录 decorations/、postcards/，原画字节和原有审核语义未改变。
+
+R13.1-K 主线收敛候选（2026-12-03）：仅保留 PR #64 对现行公寓 `.ga-story` 生效的桌面密度改善（内边距20px、间距12px、正文16px），不恢复已退役住房抽屉、建造按钮、旧动画或其测试。原手机样式、四位角色入口、共享经营快照不变；既有双端 HUD E2E 补现行故事链接命中及桌面尺寸断言，须新 SHA 实际验收，不宣称已上线或已人工阅图。

@@ -50,5 +50,14 @@ test('apartment status and controls remain reachable in 390px mobile viewport',a
   );
   expect(Math.abs(desktop[0]-desktop[1])).toBeLessThan(10);
   expect(Math.abs(desktop[0]-desktop[2])).toBeLessThan(10);
+  // Keep only the active story-panel part of R13.1-K; the old housing
+  // drawer is retired. The current link must remain reachable.
+  const story=page.locator('.ga-story');
+  await expect(story).toBeVisible();
+  await expect(story).toHaveCSS('padding-top','20px');
+  await expect(story).toHaveCSS('gap','12px');
+  await expect(story.locator('strong')).toHaveCSS('font-size','16px');
+  await expect(story.getByRole('link')).toBeInViewport({ratio:1});
+  await story.getByRole('link').click({trial:true});
   await page.screenshot({path:'visual-evidence/apartment/desktop-1440-hud.png',fullPage:false});
 });

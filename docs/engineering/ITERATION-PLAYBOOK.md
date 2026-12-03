@@ -55,7 +55,7 @@
 ## 5. 分支、依赖与速度
 
 - 用户偏好快速主线迭代：当前 `main` 未配置保护时，可针对**低风险的小规模改动**直接提交并看 Quality/Pages；并不表示把失败或未经审核的生产素材直接推入主线是安全做法。
-- 对存档、概率、全站导航、付费性质操作和里程碑，优先短命分支 + PR + 对应检查。待 [Issue #9](https://github.com/kunlong-luo/monster-apartment/issues/9) 的保护规则真正启用，**以 GitHub 实际规则为准**，不能为了省一步绕过它。
+- 2026-12-03 主线治理：用户要求整合现存分支后仅保留 `main` 研发。先核对实际分支祖先、squash 等价、独有有效变更与退役代码；历史成果使用固定 SHA 保留，禁止以旧树覆盖现行主线。现有 PR #65 验收与 U11–U16 既定门槛未完成前不推进 main；main push 的 Quality 成功会自动触发 Pages，不能把主线合并当作非发布操作。完成后默认直接 main 小步迭代，不再新建长期分支；涉及存档、概率、全站导航、付费性质操作和里程碑，仍须在发布前获得相应验证，不能验证则停止推进，需临时候选时先获用户授权。待 [Issue #9](https://github.com/kunlong-luo/monster-apartment/issues/9) 的保护规则真正启用，**以 GitHub 实际规则为准**，不能为了省一步绕过它。
 - 依赖安装以 CI 的 `bun install --frozen-lockfile` 和 `bun.lock` 为可复现基线；`package.json` 当前声明 `pnpm@12.13.0` 用于脚本执行，Pixi `engine/` 使用自己的 npm 构建链。仓库出现多个 lockfile 时先核对用途，**不可盲删/盲重生成**。
 - 先查看现有 Next/React/Tailwind/Motion/Pixi/Zustand/Dexie/Lucide 能否解决，再评估新库的维护、许可、安全、包体积、TypeScript 和 Pages basePath；新增依赖记入 ADR，固定可复现版本。
 - 不为单次重构写脆弱的源码字符串断言；测试真实的业务不变量和页面行为，不牺牲安全与存档恢复。
