@@ -17,7 +17,7 @@ import {WorkshopStageContainer} from './workshop-stage-container';
 import {WorkshopMachineArtReview} from './workshop-machine-art-review';
 import {WorkshopControls} from './workshop-controls';
 import {workshopDialogue} from '@/lib/moonwork/workshop-dialogue';
-import {newWorkshop,workshopRank,type WorkshopState} from '../../../engine/src/workshop-engine';
+import {newWorkshop,workshopRank} from '../../../engine/src/workshop-engine';
 import workshopHall from '../../../public/art/world-scenes/workshop-gothic-hall.webp';
 import moonveilPortrait from '../../../public/art/characters/yuesha/yuesha-portrait-v3.webp';
 import yueshaBust from '../../../public/art/characters/yuesha/yuesha-bust-v3.webp';
