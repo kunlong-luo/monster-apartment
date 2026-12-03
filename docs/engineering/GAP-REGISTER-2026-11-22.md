@@ -20,7 +20,7 @@
 | U08 | 共享库存 | U04 | 晶核生产、采购、消耗跨页一致 | 专项通过（241131b 同 SHA 四项 CI、双端库存守恒及 175 份运行源码字面专项） |
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
 | U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 专项通过（6c2182a、a65765f、167bb7d各四项CI；324 Vitest、259 browser passed/3 skipped/0 flaky/0 failed）；全部历史分支祖先已收敛，删除待主线合并 |
-| U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 专项候选（双端真实下载字节、现行全档守恒、跨页刷新及新玩家缺键断言；新SHA待验） |
+| U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 验收阻塞（aa19089 三项CI通过，Gameplay 260 passed/2 flaky/3 skipped；两项旧设备fresh操作，U11专项未列失败；修复候选待验） |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 待办 |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
 | U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 待办 |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U11 验收阻塞修复候选（2026-12-03）：aa19089 同 SHA Quality/Pixel/Desktop success；[Gameplay 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47066532079/job/144114840780) 265项/260 passed/2 flaky/3 skipped/0 failed（22.5m），CI failOnFlakyTests 门禁失败。两项均为既有 U10 设备专项：390px old salvage 首次在旧报价拒绝后的fresh拆除全档轮询5s超时（260星币/Lv2仍在，预期273/空地）；1440px same-shape replacement 首次在真实拆除后fresh建造全档轮询5s超时（104星币/空地/serial1/占用3，预期82/新设备/serial2/占用4），retry均通过；U11四个实际下载及新玩家用例未列失败/flaky/跳过。未证明丢点击、Pixi/React调度或事务拒绝的确切根因，不将本轮解释为已证实经济破坏。保留真实旧报价拒绝、全档等值、单次点击、锁/刷新及零flaky门禁；现有原生命中辅助在两次稳定几何采样之间先真实移动鼠标以捕获hover/画布滚动后的实际命中，不重试经济点击；fresh拆除/升级前等待陈旧选择消失、重新选中06号地块及Lv2→3真实报价，fresh建造前等空地实际运行时summary、余额及旧按钮消失、真实建造选择提示，两处均增加明确运行时成功反馈断言后保持完整主档比较。仅既有E2E及两份文档，不改变生产、存档、经济、测试总时限/重试/门禁或依赖；仍须新SHA独立四项CI，未本地运行/人工阅图，不声称已修复根因。U11待复验，不提前进入U12、不合并main、不发布、不新建分支、不重评。
 
 2026-12-03 · U11 旧记录保护专项候选：整合前置 [167bb7d](https://github.com/kunlong-luo/monster-apartment/commit/167bb7db03e292dd94defdd3d8e6165097930d3a) 同 SHA 四项 CI success：[Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/47036331067/job/144013340755) 63文件/324 Vitest；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/47036330971)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/47036330952)、[Gameplay full](https://github.com/kunlong-luo/monster-apartment/actions/runs/47036331099/job/144013341188) 262项/259 passed/3 skipped/0 failed/0 flaky（20.4m），[截图](https://github.com/kunlong-luo/monster-apartment/actions/runs/47036331099/artifacts/15686888958) 已归档，未人工阅图。现有路径审计577份文本、旧引擎/路径0违规、CSS0引用；旧键唯一生产字面入口为公寓只读导出，3份测试引用，19份历史文档。回读实际公寓、欢迎页、存储及工坊入口；不恢复旧引擎或旧账本。现有损坏旧档测试只检查文件名及本地值，无法证明下载字节；扩展为1440/390 × 正常/损坏4项真实下载，单次种子避免刷新重置掩盖写入；包含CRLF、中文、emoji及空白，读取实际下载文件与原字符串UTF-8字节比较，导出前后完整现行主档与旧档一致，真实市集采购200→176及回公寓/刷新后核对全档、旧档不变；无旧档时真实导出提示及刷新仍不创建旧键，欢迎页双端新玩家进入后亦断言缺失。未改生产逻辑/保存键/经济/依赖/门禁；预计265浏览器（原单例替换为4例），324 Vitest。尚未本地执行或取得新SHA CI；文字扫描非任意动态语义证明，Blob对原始JS字符串的UTF-8编码（不声称任意非Unicode二进制存档）。U11候选待验；U12/U14–U16仍保留，main不变、不发布、不新增分支、不重评。
 

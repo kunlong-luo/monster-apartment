@@ -803,6 +803,9 @@ async function u10NativeButton(tab:Page,button:Locator,label:string){
     });
     const signature=JSON.stringify([hit.x,hit.y,hit.width,hit.height]);
     const stable=hit.ready&&previous===signature;
+    // Move the real pointer before the second sample, so hover-triggered
+    // layout/tooltip changes are measured before issuing the one click.
+    if(hit.ready&&!stable)await tab.mouse.move(hit.x,hit.y);
     previous=hit.ready?signature:'';
     if(stable)point={x:hit.x,y:hit.y};
     return stable;
@@ -1154,6 +1157,9 @@ async function u10DevicePlot(tab:Page,index:number,mobile:boolean){
     },{ratioX,ratioY});
     const signature=JSON.stringify([hit.x,hit.y,hit.width,hit.height]);
     const stable=hit.ready&&signature===previous;
+    // Prime Pixi's actual pointer position after scrolling, then require
+    // another stable native hit sample before pressing. No economic retry.
+    if(hit.ready&&!stable)await tab.mouse.move(hit.x,hit.y);
     previous=hit.ready?signature:'';
     if(stable)point={x:hit.x,y:hit.y};
     return stable;
@@ -1215,11 +1221,17 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         expect(expected.tiles[5]?.level).toBe(2);
         await expect.poll(()=>readU10Auto(peer)).toEqual(expected);
         for(const tab of [page,peer])await expect(tab.getByTestId('v2-coins')).toHaveText('260');
-        // Re-select the current upgraded device and explicitly authorize
-        // the operation again. The original stale click did not get applied.
+        // A new quote is valid only after the stale selection has cleared
+        // and the real upgraded machine is selected again.
+        await peer.bringToFront();
+        await expect(peer.getByTestId('v2-salvage')).toBeHidden();
         await u10DevicePlot(peer,5,mobile);
+        await expect(peer.getByTestId('v2-next-step')).toContainText('选中 06 号地块');
+        await expect(peer.getByTestId('v2-upgrade')).toContainText('升级 Lv.2 → 3');
+        await expect(peer.getByTestId('v2-'+competing)).toBeEnabled();
         await u10NativeButton(peer,peer.getByTestId('v2-'+competing),'fresh '+competing);
         const fresh=competing==='upgrade'?upgradeMachine(expected,5):salvageMachine(expected,5);
+        await expect(peer.getByTestId('v2-status')).toContainText(competing==='upgrade'?'已改造':'已回收');
         await expect.poll(()=>readU10Auto(peer)).toEqual(fresh);
         await page.close();
         await peer.reload();
@@ -1319,11 +1331,16 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       await u10NativeButton(peer,peer.getByTestId('v2-salvage'),'salvage original device');
       const empty=salvageMachine(initial,5);
       await expect.poll(()=>readU10Auto(peer)).toEqual(empty);
+      await expect(peer.getByTestId('v2-coins')).toHaveText(String(empty.coins));
+      await expect(peer.locator('#summary')).not.toContainText('6:水汽泵');
+      await expect(peer.getByTestId('v2-salvage')).toBeHidden();
       await u10OpenConsolePanel(peer,mobile,'equipment');
       await u10NativeButton(peer,peer.getByTestId('v2-build-well'),'choose water pump');
       await expect(peer.getByTestId('v2-build-well')).toHaveAttribute('aria-pressed','true');
+      await expect(peer.getByTestId('v2-next-step')).toHaveText('待建造：水汽泵');
       await u10DevicePlot(peer,5,mobile);
       const replaced=placeMachine(empty,5,'well');
+      await expect(peer.getByTestId('v2-status')).toContainText('已建造 水汽泵');
       await expect.poll(()=>readU10Auto(peer)).toEqual(replaced);
       expect(replaced.tiles[5]?.instanceId).not.toBe(initial.tiles[5]?.instanceId);
       await expect.poll(()=>page.evaluate(()=>Number(document.documentElement.dataset.u10DroppedStorage??'0')),{timeout:15_000}).toBeGreaterThanOrEqual(2);
