@@ -1,4 +1,5 @@
 import {test,expect,type Page,type BrowserContext,type Locator} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
 import {navigateScene,expectSceneNavigation} from './helpers/scene-navigation';
 import {newWorkshop,resetWorkshop,runShift,upgradeMachine,salvageMachine,moveMachine,assignWorker,buyTownSupply,placeMachine,type WorkshopState} from '../engine/src/workshop-engine';
 import {startWorkshopAuto,setWorkshopAutoDelivery,pauseWorkshopAuto,simulateWorkshopAutoUntil,AUTO_CONTRACT_DAY_MS} from '../engine/src/workshop-auto-production';
@@ -275,27 +276,45 @@ test('workshop reset keeps the save when cancelled and only resets after confirm
   await expect.poll(async()=> (await snapshot()).day).toBe(1);
 });
 
-test('invalid save is preserved until the player explicitly confirms recovery', async ({page}) => {
-  test.setTimeout(90_000);
-  await page.addInitScript(() => {
-    localStorage.setItem('monster-apartment:workshop-v2-lab', '{broken');
+// U12: verify actual exported bytes and explicit reset on both viewports.
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`invalid save survives download until explicit recovery at ${viewport.width}px`,async({page})=>{
+    test.setTimeout(90_000);
+    await page.setViewportSize(viewport);
+    const raw='{broken\r\n月纱 🌙\n';
+    await page.addInitScript(({key,raw})=>{
+      if(sessionStorage.getItem('u12-seeded')===null){
+        localStorage.setItem(key,raw);
+        sessionStorage.setItem('u12-seeded','1');
+      }
+    },{key:WORKSHOP_SAVE_KEY,raw});
+    await page.goto('/workshop/');
+    const recovery=page.getByRole('alertdialog',{name:'工坊存档需要处理'});
+    await expect(recovery).toBeVisible();
+    await expect(recovery.getByTestId('workshop-backup-status')).toContainText('未找到可用的本地备份。');
+    const readRaw=()=>page.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY);
+    expect(await readRaw()).toBe(raw);
+    const [download]=await Promise.all([
+      page.waitForEvent('download'),recovery.getByTestId('workshop-download-broken-save').click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('monster-apartment-workshop-original.txt');
+    const path=await download.path();
+    if(!path)throw new Error('Original save export did not produce a file');
+    expect(await readFile(path)).toEqual(Buffer.from(raw,'utf8'));
+    expect(await readRaw()).toBe(raw);
+    await recovery.getByRole('button',{name:'确认重新开始'}).click();
+    await expect(recovery).toHaveCount(0);
+    await expect(page.locator('#root')).toHaveAttribute('data-runtime-ready','true',{timeout:30_000});
+    await expect(page.getByTestId('v2-day')).toHaveText('1');
+    const reset=await readU10Auto(page);
+    expect(reset.deviceEpoch).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    expect(reset).toEqual({...newWorkshop(),deviceEpoch:reset.deviceEpoch});
+    const saved=await readRaw();
+    await page.reload();
+    await expect(page.getByTestId('v2-day')).toHaveText('1');
+    expect(await readRaw()).toBe(saved);
   });
-  await page.goto('/workshop/');
-  const recovery = page.getByRole('alertdialog', {name: '工坊存档需要处理'});
-  await expect(recovery).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('monster-apartment:workshop-v2-lab'))).toBe('{broken');
-  await expect(recovery.getByTestId('workshop-backup-status')).toContainText('未找到可用的本地备份。');
-  const [download]=await Promise.all([
-    page.waitForEvent('download'),recovery.getByTestId('workshop-download-broken-save').click(),
-  ]);
-  expect(download.suggestedFilename()).toBe('monster-apartment-workshop-original.txt');
-  expect(await page.evaluate(() => localStorage.getItem('monster-apartment:workshop-v2-lab'))).toBe('{broken');
-  page.once('dialog', dialog => dialog.accept());
-  await recovery.getByRole('button', {name: '确认重新开始'}).click();
-  await expect(page.getByTestId('v2-stage').locator('canvas')).toBeVisible({timeout: 25_000});
-  await expect(page.getByTestId('v2-day')).toHaveText('1');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('monster-apartment:workshop-v2-lab') || '{}').version)).toBe(2);
-});
+}
 
 for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   test(`real second-tab recovery protects the repaired save against stale reset and restore at ${viewport.width}px`,async({page,context})=>{
@@ -632,35 +651,74 @@ test('gothic workshop renders an optional guest as a real portrait cameo',async(
 });
 
 
-test('Dexie restores the same V2 world after the localStorage key is lost', async ({page}) => {
-  test.setTimeout(90_000);
-  await page.goto('/workshop/');
-  await expect(page.getByTestId('v2-stage').locator('canvas')).toBeVisible({timeout:25_000});
-  await expect(page.locator('#root')).toHaveAttribute('data-runtime-ready','true',{timeout:25_000});
-  await page.getByTestId('v2-shift').click();
-  await expect(page.getByTestId('v2-day')).toHaveText('2');
-  await expect.poll(()=>page.evaluate(async()=>{
-    const db = await new Promise<IDBDatabase>((resolve,reject)=>{
-      const request=indexedDB.open('moonwork-local-v1');
-      request.onsuccess=()=>resolve(request.result);
-      request.onerror=()=>reject(request.error);
+// Read the real native recovery record, never an injected successful result.
+const readU12Backup=(page:Page)=>page.evaluate(async key=>{
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+    const req=indexedDB.open('moonwork-local-v1');
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+  });
+  try{
+    return await new Promise<unknown>((resolve,reject)=>{
+      const req=db.transaction('saves','readonly').objectStore('saves').get(key);
+      req.onsuccess=()=>resolve(req.result?.payload??null);
+      req.onerror=()=>reject(req.error);
     });
-    try{
-      return await new Promise<number|null>((resolve,reject)=>{
-        const transaction=db.transaction('saves','readonly');
-        const request=transaction.objectStore('saves').get('monster-apartment:workshop-v2-lab');
-        request.onsuccess=()=>resolve(request.result?.payload?.day??null);
-        request.onerror=()=>reject(request.error);
-      });
-    }finally{db.close();}
-  }),{timeout:15_000}).toBe(2);
-  await page.evaluate(()=>localStorage.removeItem('monster-apartment:workshop-v2-lab'));
-  await page.reload();
-  await expect(page.getByTestId('v2-stage').locator('canvas')).toBeVisible({timeout:25_000});
-  await expect(page.getByTestId('v2-day')).toHaveText('2');
-  expect(await page.evaluate(()=>JSON.parse(
-    localStorage.getItem('monster-apartment:workshop-v2-lab')||'{}').version)).toBe(2);
-});
+  }finally{db.close();}
+},WORKSHOP_SAVE_KEY);
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  for(const readFailure of [false,true]){
+    test(`missing primary preserves the full V2 backup ${readFailure?'through a failed read':'on restore'} at ${viewport.width}px`,async({page})=>{
+      test.setTimeout(120_000);
+      await openU10AutoWorkshop(page,viewport,u10AutoStart);
+      await page.getByTestId('v2-shift').click();
+      await expect(page.getByTestId('v2-day')).toHaveText('2');
+      const original=await readU10Auto(page);
+      await expect.poll(()=>readU12Backup(page),{timeout:15_000}).toEqual(original);
+      if(readFailure){
+        // Block only the native recovery lookup, not successful game writes.
+        // A real existing backup is created first. Reload clears the fault.
+        await page.addInitScript(()=>{
+          if(sessionStorage.getItem('u12-fail-backup-read')!=='1')return;
+          const original=IDBObjectStore.prototype.get;
+          IDBObjectStore.prototype.get=function(...args:Parameters<IDBObjectStore['get']>){
+            if(this.name==='saves'&&this.transaction.db.name==='moonwork-local-v1'){
+              const root=document.documentElement;
+              root.dataset.u12BackupFailures=String(Number(root.dataset.u12BackupFailures??'0')+1);
+              throw new DOMException('Injected backup read failure','InvalidStateError');
+            }
+            return original.apply(this,args);
+          };
+        });
+        await page.evaluate(()=>sessionStorage.setItem('u12-fail-backup-read','1'));
+      }
+      await page.evaluate(key=>localStorage.removeItem(key),WORKSHOP_SAVE_KEY);
+      await page.goto('/apartment/');
+      if(readFailure){
+        await expect.poll(()=>page.locator('html').getAttribute('data-u12-backup-failures')).not.toBeNull();
+        await expect(page.locator('.ga-story')).toContainText('经营记录暂不可用');
+        await expect(page.getByTestId('ga-coins')).toHaveText('—');
+        expect(await page.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY)).toBeNull();
+        await page.evaluate(()=>sessionStorage.removeItem('u12-fail-backup-read'));
+        await page.reload();
+      }
+      await expect(page.getByTestId('ga-day')).toHaveText('2');
+      const restored=await readU10Auto(page);
+      expect(restored.deviceEpoch).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+      expect(restored.deviceEpoch).not.toBe(original.deviceEpoch);
+      expect(restored).toEqual({...original,deviceEpoch:restored.deviceEpoch});
+      await expect.poll(()=>readU12Backup(page),{timeout:15_000}).toEqual(restored);
+      await page.goto('/workshop/');
+      await readyU10AutoWorkshop(page);
+      await expect(page.getByTestId('v2-day')).toHaveText('2');
+      expect(await readU10Auto(page)).toEqual(restored);
+      await page.reload();
+      await readyU10AutoWorkshop(page);
+      expect(await readU10Auto(page)).toEqual(restored);
+    });
+  }
+}
 
 
 test('workshop roster remains legible and operable at desktop and phone widths',async({page})=>{

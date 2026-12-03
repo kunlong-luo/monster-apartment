@@ -8,7 +8,7 @@ import {workshopAssetRoot} from '@/lib/moonwork/asset-root';
 import {GothicResourcePill} from '@/components/game/gothic-hud';
 import {useWorkshopWorld} from './world-save-react';
 import {SAVE_KEY, CHANGE_EVENT, parseSavedWorld} from '@/lib/moonwork/world-store';
-import {readWorkshopBackup} from '@/lib/moonwork/world-database';
+import {readWorkshopBackup,type WorkshopBackupRead} from '@/lib/moonwork/world-database';
 import {withWorkshopSaveLock,beginWorkshopDeviceEpoch} from '../../../engine/src/workshop-save-transaction';
 import {setWorkshopAutoEnabled,setWorkshopAutoContractEnabled} from '@/lib/moonwork/workshop-auto-runtime';
 import {WorkshopContractPanel} from './workshop-contract-panel';
@@ -119,8 +119,8 @@ export function WorkshopClient() {
   const [runtimeReady,setRuntimeReady] = useState(false);
   const [blockedSave, setBlockedSave] = useState(false);
   const invalidSaveRawRef=useRef<string|null>(null);
-  const [recoveryBackup,setRecoveryBackup]=useState<WorkshopState|null>(null);
-  const [backupChecked,setBackupChecked]=useState(false);
+  const [backupRead,setBackupRead]=useState<WorkshopBackupRead|null>(null);
+  const recoveryBackup=backupRead?.status==='valid'?backupRead.world:null;
   const [recoveryVersion, setRecoveryVersion] = useState(0);
   const [speechIndex, setSpeechIndex] = useState(0);
   // Presentation-only: switching scene/console priority never writes a save.
@@ -217,14 +217,11 @@ export function WorkshopClient() {
     if (raw !== null && !parseSavedWorld(raw)) {
       invalidSaveRawRef.current=raw;
       setBlockedSave(true);
-      setBackupChecked(false);
-      setRecoveryBackup(null);
+      setBackupRead(null);
       let active=true;
       void readWorkshopBackup().then(backup=>{
-        if(!active)return;
-        setRecoveryBackup(backup);
-        setBackupChecked(true);
-      }).catch(()=>{if(active)setBackupChecked(true);});
+        if(active)setBackupRead(backup);
+      }).catch(()=>{if(active)setBackupRead({status:'unavailable'});});
       return ()=>{active=false;};
     }
     invalidSaveRawRef.current=null;
@@ -250,7 +247,11 @@ export function WorkshopClient() {
     };
 
     void ensureWorkshopWorld()
-      .then(()=>cancelled?Promise.resolve():loadRuntimeResilient(base))
+      .then(world=>{
+        if(cancelled)return;
+        if(!world)throw Error('无法安全读取或初始化工坊存档，原记录尚未覆盖');
+        return loadRuntimeResilient(base);
+      })
       .then(async () => {
         if (cancelled) return;
         const runtime = window.MoonworkRuntime;
@@ -482,8 +483,10 @@ export function WorkshopClient() {
             <h2 id="workshop-save-error" className="text-xl font-semibold text-gothic-glow">工坊存档需要处理</h2>
             <p className="mt-3 text-sm leading-7 text-gothic-muted">检测到已有但无法读取的工坊存档，原数据尚未覆盖。可以先导出副本；如果检测到有效的本地备份，可由你决定是否恢复。重新开始会覆盖损坏存档。</p>
             <p className="mt-2 text-xs text-gothic-muted" data-testid="workshop-backup-status" role="status">
-              {!backupChecked?'正在检查本地备份…':recoveryBackup
+              {!backupRead?'正在检查本地备份…':recoveryBackup
                 ?'检测到第 '+recoveryBackup.day+' 天的有效备份；可能早于最后一次游玩。'
+                :backupRead.status==='unavailable'?'暂时无法读取本地备份，请检查存储权限后刷新。'
+                :backupRead.status==='invalid'?'本地备份结构异常，无法安全恢复。'
                 :'未找到可用的本地备份。'}
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
@@ -502,7 +505,7 @@ export function WorkshopClient() {
       )}
       {error && !blockedSave && (
         <p role="alert" className="mw-runtime-error">
-          工坊画面未能启动：{error}。请检查浏览器 WebGL 支持并刷新。
+          工坊画面未能启动：{error}。请检查浏览器本地存储权限或 WebGL 支持并刷新。
         </p>
       )}
     </div>

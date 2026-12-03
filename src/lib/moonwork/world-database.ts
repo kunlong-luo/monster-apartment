@@ -20,15 +20,25 @@ function openDatabase():Dexie|null{
   return database;
 }
 
-export async function readWorkshopBackup():Promise<WorkshopState|null>{
-  const db=openDatabase();
-  if(!db)return null;
+export type WorkshopBackupRead=
+  |{status:'valid';world:WorkshopState}
+  |{status:'missing'|'invalid'|'unavailable'};
+
+/** A failed read is not evidence of an empty database. Only a successful
+ * lookup of an absent record may authorize first-game initialization. */
+export async function readWorkshopBackup():Promise<WorkshopBackupRead>{
   try{
+    const db=openDatabase();
+    if(!db)return {status:'unavailable'};
     const entry=await db.table<SaveRecord,string>('saves').get(SAVE_KEY);
-    return entry&&validWorkshop(entry.payload)?entry.payload:null;
+    if(entry===undefined)return {status:'missing'};
+    return entry&&validWorkshop(entry.payload)
+      ?{status:'valid',world:entry.payload}
+      :{status:'invalid'};
   }catch{
-    // Private browsing and storage quota restrictions must not block the game.
-    return null;
+    // Keep existing valid primary gameplay independent of backup access.
+    // With no primary, fail closed rather than overwrite unseen progress.
+    return {status:'unavailable'};
   }
 }
 

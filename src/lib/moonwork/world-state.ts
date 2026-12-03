@@ -72,7 +72,8 @@ export function ensureWorkshopWorld():Promise<WorkshopState|null>{
     const result=await withWorkshopSaveLock(navigator.locks,()=>{
       const latest=window.localStorage.getItem(SAVE_KEY);
       if(latest!==null)return parseSavedWorld(latest);
-      const world=beginWorkshopDeviceEpoch(backup??newWorkshop());
+      if(backup.status!=='valid'&&backup.status!=='missing')return null;
+      const world=beginWorkshopDeviceEpoch(backup.status==='valid'?backup.world:newWorkshop());
       window.localStorage.setItem(SAVE_KEY,JSON.stringify(world));
       window.dispatchEvent(new Event(CHANGE_EVENT));
       return world;
