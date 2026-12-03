@@ -2,14 +2,14 @@ import {validIndex} from './workshop-model';
 import type {Craft,WorkerId,WorkshopOrder,PatronCommission,Machine,WorkshopState} from './workshop-model';
 
 /** Transient quote of a plot, including any persisted equipment instance. */
-export type PlotTarget=Readonly<{index:number;machine:Readonly<Machine>|null}>;
+export type PlotTarget=Readonly<{index:number;machine:Readonly<Machine>|null;deviceEpoch?:string}>;
 export function plotTarget(world:WorkshopState,index:number|null):PlotTarget|null{
   if(index===null||!validIndex(index))return null;
   const machine=world.tiles[index];
-  return {index,machine:machine?{...machine}:null};
+  return {index,machine:machine?{...machine}:null,deviceEpoch:world.deviceEpoch};
 }
 export function matchesPlotTarget(world:WorkshopState,target:PlotTarget|null,checkStored=false):boolean{
-  if(!target||!validIndex(target.index))return false;
+  if(!target||!validIndex(target.index)||target.deviceEpoch!==world.deviceEpoch)return false;
   const actual=world.tiles[target.index],expected=target.machine;
   if(!actual||!expected)return actual===null&&expected===null;
   return actual.instanceId===expected.instanceId&&actual.craft===expected.craft&&

@@ -58,6 +58,9 @@ export type WorkshopState={
   /** High-water mark in the authoritative save, never decremented by salvage.
    * Absent in legacy V2 saves; the first construction allocates 1. */
   deviceSerial?:number;
+  /** Changes only when a primary is created, restored or deliberately reset.
+   * Legacy V2 bytes remain readable without an epoch. */
+  deviceEpoch?:string;
   warehouse:{core:number};
   order:WorkshopOrder;
   last:DailyProduction|null;

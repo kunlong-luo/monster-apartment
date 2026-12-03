@@ -1,6 +1,6 @@
 import {test,expect,type Page,type BrowserContext,type Locator} from '@playwright/test';
 import {navigateScene,expectSceneNavigation} from './helpers/scene-navigation';
-import {newWorkshop,runShift,upgradeMachine,salvageMachine,moveMachine,assignWorker,buyTownSupply,type WorkshopState} from '../engine/src/workshop-engine';
+import {newWorkshop,runShift,upgradeMachine,salvageMachine,moveMachine,assignWorker,buyTownSupply,placeMachine,type WorkshopState} from '../engine/src/workshop-engine';
 import {startWorkshopAuto,setWorkshopAutoDelivery,pauseWorkshopAuto,simulateWorkshopAutoUntil,AUTO_CONTRACT_DAY_MS} from '../engine/src/workshop-auto-production';
 import {WORKSHOP_SAVE_LOCK,WORKSHOP_SAVE_KEY} from '../engine/src/workshop-save-transaction';
 
@@ -337,11 +337,14 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       await peer.getByTestId('workshop-restore-backup').click();
       await readyU10AutoWorkshop(peer);
       await expect(peer.getByTestId('v2-day')).toHaveText('2');
-      expect(await peer.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY)).toBe(original);
+      const restored=await readU10Auto(peer);
+      expect(restored.deviceEpoch).toMatch(/^[0-9a-f-]{36}$/);
+      expect(restored.deviceEpoch).not.toBe(JSON.parse(original).deviceEpoch);
+      expect(restored).toEqual({...JSON.parse(original),deviceEpoch:restored.deviceEpoch});
       await peer.getByTestId('v2-shift').click();
       await expect(peer.getByTestId('v2-day')).toHaveText('3');
       const progressed=await peer.evaluate(key=>localStorage.getItem(key)!,WORKSHOP_SAVE_KEY);
-      expect(JSON.parse(progressed)).toEqual(runShift(JSON.parse(original)));
+      expect(JSON.parse(progressed)).toEqual(runShift(restored));
       await page.bringToFront();
       await expect(recovery).toBeVisible();
       await recovery.getByRole('button',{name:'确认重新开始'}).click();
@@ -1034,20 +1037,30 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   });
 }
 
-// Desktop has three columns; its mobile tab strip is intentionally hidden.
-// Wait for the real roster after activating and opening the precise grid.
-async function u10OpenRoster(tab:Page,mobile:boolean){
+// The scene-first desktop rail hides ALL panels, even in precise grid
+// mode. Expand the actual console; only mobile uses its tab strip.
+async function u10OpenConsolePanel(tab:Page,mobile:boolean,panel:'roster'|'equipment'){
   await expect.poll(async()=>{
     await tab.bringToFront();
     return tab.evaluate(()=>document.visibilityState);
-  },{timeout:15_000,message:'U10 roster tab activation'}).toBe('visible');
+  },{timeout:15_000,message:'U10 console tab activation'}).toBe('visible');
   const grid=tab.getByTestId('workshop-view-grid');
   if(await grid.isVisible())await u10NativeButton(tab,grid,'precise grid');
-  const rosterTab=tab.getByTestId('console-tab-roster');
-  if(mobile&&await rosterTab.getAttribute('aria-pressed')!=='true'){
-    await u10NativeButton(tab,rosterTab,'mobile roster');
+  const panelTab=tab.getByTestId('console-tab-'+panel);
+  if(mobile){
+    if(await panelTab.getAttribute('aria-pressed')!=='true')
+      await u10NativeButton(tab,panelTab,'mobile '+panel);
+  }else{
+    await expect(panelTab).toBeHidden();
+    const shell=tab.getByTestId('next-workshop-shell');
+    if(await shell.getAttribute('data-console-layout')!=='expanded')
+      await u10NativeButton(tab,tab.getByTestId('workshop-stage-layout-toggle'),'expand desktop console');
+    await expect(shell).toHaveAttribute('data-console-layout','expanded');
   }
-  if(!mobile)await expect(rosterTab).toBeHidden();
+  await expect(tab.getByTestId('console-'+panel)).toBeVisible({timeout:15_000});
+}
+async function u10OpenRoster(tab:Page,mobile:boolean){
+  await u10OpenConsolePanel(tab,mobile,'roster');
   await expect(tab.getByTestId('v2-worker-brook')).toBeVisible({timeout:15_000});
 }
   
@@ -1180,11 +1193,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   });
 }
 
-test('mobile workshop recovers deliberately missed notifications on lifecycle wake without rewinding its current plot',async({page,context})=>{
-  test.setTimeout(120_000);
-  const viewport={width:390,height:844};
-  const initial=newWorkshop();
-  await u10DeviceSeed(page,initial);
+async function u10InstallMissedNotifications(page:Page){
   // Headless Chromium can report both pages visible. Deliberately suppress
   // the actual primary storage event and incidental lifecycle wakes until
   // the explicit pageshow probe. This tests recovery, not OS backgrounding
@@ -1202,6 +1211,66 @@ test('mobile workshop recovers deliberately missed notifications on lifecycle wa
     window.addEventListener('pageshow',suppressWake,{capture:true});
     document.addEventListener('visibilitychange',suppressWake,{capture:true});
   },WORKSHOP_SAVE_KEY);
+}
+
+// Keep the original quote visible in a second real page through two
+// committed device writes. Only notification delivery is fault-injected;
+// both economic operations and the stale retry use real game controls.
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`same-shape replacement rejects the old device quote at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(120_000);
+    const mobile=viewport.width===390;
+    const initial=placeMachine(salvageMachine(newWorkshop(),5),5,'well');
+    await u10DeviceSeed(page,initial);
+    await u10InstallMissedNotifications(page);
+    await openU10AutoWorkshop(page,viewport,u10AutoStart);
+    await u10DevicePlot(page,5,mobile);
+    await expect(page.getByTestId('v2-salvage')).toBeVisible();
+    await page.evaluate(()=>{document.documentElement.dataset.u10DropStorage='true';});
+    const peer=await context.newPage();
+    try{
+      await openU10AutoWorkshop(peer,viewport,u10AutoStart);
+      await u10DevicePlot(peer,5,mobile);
+      await u10NativeButton(peer,peer.getByTestId('v2-salvage'),'salvage original device');
+      const empty=salvageMachine(initial,5);
+      await expect.poll(()=>readU10Auto(peer)).toEqual(empty);
+      await u10OpenConsolePanel(peer,mobile,'equipment');
+      await u10NativeButton(peer,peer.getByTestId('v2-build-well'),'choose water pump');
+      await expect(peer.getByTestId('v2-build-well')).toHaveAttribute('aria-pressed','true');
+      await u10DevicePlot(peer,5,mobile);
+      const replaced=placeMachine(empty,5,'well');
+      await expect.poll(()=>readU10Auto(peer)).toEqual(replaced);
+      expect(replaced.tiles[5]?.instanceId).not.toBe(initial.tiles[5]?.instanceId);
+      await expect.poll(()=>page.evaluate(()=>Number(document.documentElement.dataset.u10DroppedStorage??'0')),{timeout:15_000}).toBeGreaterThanOrEqual(2);
+      await expect(page.getByTestId('v2-coins')).toHaveText(String(initial.coins));
+      await page.bringToFront();
+      await u10NativeButton(page,page.getByTestId('v2-salvage'),'reject stale same-shape device');
+      await expect(page.getByTestId('v2-status')).toContainText('本次操作未执行');
+      expect(await readU10Auto(page)).toEqual(replaced);
+      await page.evaluate(()=>{
+        delete document.documentElement.dataset.u10DropStorage;
+        window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+      });
+      await expect(page.getByTestId('v2-coins')).toHaveText(String(replaced.coins));
+      await u10DevicePlot(page,5,mobile);
+      await u10NativeButton(page,page.getByTestId('v2-salvage'),'confirm current device');
+      const final=salvageMachine(replaced,5);
+      await expect.poll(()=>readU10Auto(page)).toEqual(final);
+      expect(await readU10Auto(peer)).toEqual(final);
+      await peer.close();
+      await page.reload();
+      await readyU10AutoWorkshop(page);
+      expect(await readU10Auto(page)).toEqual(final);
+    }finally{if(!peer.isClosed())await peer.close();}
+  });
+}
+
+test('mobile workshop recovers deliberately missed notifications on lifecycle wake without rewinding its current plot',async({page,context})=>{
+  test.setTimeout(120_000);
+  const viewport={width:390,height:844};
+  const initial=newWorkshop();
+  await u10DeviceSeed(page,initial);
+  await u10InstallMissedNotifications(page);
   await openU10AutoWorkshop(page,viewport,u10AutoStart);
   await expect(page.getByTestId('v2-coins')).toHaveText(String(initial.coins));
   const stage=page.getByTestId('v2-stage');

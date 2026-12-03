@@ -9,7 +9,7 @@ import {GothicResourcePill} from '@/components/game/gothic-hud';
 import {useWorkshopWorld} from './world-save-react';
 import {SAVE_KEY, CHANGE_EVENT, parseSavedWorld} from '@/lib/moonwork/world-store';
 import {readWorkshopBackup} from '@/lib/moonwork/world-database';
-import {withWorkshopSaveLock} from '../../../engine/src/workshop-save-transaction';
+import {withWorkshopSaveLock,beginWorkshopDeviceEpoch} from '../../../engine/src/workshop-save-transaction';
 import {setWorkshopAutoEnabled,setWorkshopAutoContractEnabled} from '@/lib/moonwork/workshop-auto-runtime';
 import {WorkshopContractPanel} from './workshop-contract-panel';
 import {WorkshopShiftPanel} from './workshop-shift-panel';
@@ -153,7 +153,7 @@ export function WorkshopClient() {
       const latest=window.localStorage.getItem(SAVE_KEY);
       // Another tab may already have recovered or replaced this save.
       if(latest!==expectedRaw||parseSavedWorld(latest))return false;
-      window.localStorage.setItem(SAVE_KEY,JSON.stringify(backup));
+      window.localStorage.setItem(SAVE_KEY,JSON.stringify(beginWorkshopDeviceEpoch(backup)));
       return true;
     }).then(result=>{
       if(result.status!=='ok'||!result.value){
@@ -175,7 +175,7 @@ export function WorkshopClient() {
     // recovered since this modal first detected the broken save.
     void withWorkshopSaveLock(navigator.locks,()=>{
       if(window.localStorage.getItem(SAVE_KEY)!==expectedRaw)return false;
-      window.localStorage.setItem(SAVE_KEY,JSON.stringify(newWorkshop()));
+      window.localStorage.setItem(SAVE_KEY,JSON.stringify(beginWorkshopDeviceEpoch(newWorkshop())));
       return true;
     }).then(result=>{
       if(result.status!=='ok'||!result.value){

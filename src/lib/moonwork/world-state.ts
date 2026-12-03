@@ -5,7 +5,7 @@ import {newWorkshop} from '../../../engine/src/workshop-engine';
 import type {WorkshopState} from '../../../engine/src/workshop-engine';
 import type {WorkshopSelectionSnapshot} from '../../../engine/src/workshop-runtime-contract';
 import {CHANGE_EVENT,SAVE_KEY,parseSavedWorld} from './world-store';
-import {withWorkshopSaveLock,subscribeSaveNotifications} from '../../../engine/src/workshop-save-transaction';
+import {withWorkshopSaveLock,subscribeSaveNotifications,beginWorkshopDeviceEpoch} from '../../../engine/src/workshop-save-transaction';
 import {mirrorWorkshopSave,readWorkshopBackup,retryWorkshopMirror} from './world-database';
 
 export const EMPTY_SELECTION:WorkshopSelectionSnapshot={
@@ -72,7 +72,7 @@ export function ensureWorkshopWorld():Promise<WorkshopState|null>{
     const result=await withWorkshopSaveLock(navigator.locks,()=>{
       const latest=window.localStorage.getItem(SAVE_KEY);
       if(latest!==null)return parseSavedWorld(latest);
-      const world=backup??newWorkshop();
+      const world=beginWorkshopDeviceEpoch(backup??newWorkshop());
       window.localStorage.setItem(SAVE_KEY,JSON.stringify(world));
       window.dispatchEvent(new Event(CHANGE_EVENT));
       return world;

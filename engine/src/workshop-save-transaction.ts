@@ -18,6 +18,17 @@ export function parseWorkshopSnapshot(raw:string|null):WorkshopState|null{
   }catch{return null;}
 }
 
+/** A new identity namespace prevents a restored high-water mark from
+ * matching a device quote from before recovery. Only call at an authorized
+ * primary creation/replacement while holding the shared save lock.
+ * The optional explicit token keeps unit tests deterministic. A failed UUID
+ * generation/validation aborts before writing, with no unsafe fallback. */
+export function beginWorkshopDeviceEpoch(world:WorkshopState,epoch:string=crypto.randomUUID()):WorkshopState{
+  const next={...world,deviceEpoch:epoch};
+  if(epoch===world.deviceEpoch||!validWorkshop(next))throw Error('Invalid workshop device epoch');
+  return next;
+}
+
 /** Call while holding WORKSHOP_SAVE_LOCK, never with a stale snapshot. */
 export function writeWorkshopSnapshot(
   storage:WorkshopStorage,expectedRaw:string|null,next:WorkshopState

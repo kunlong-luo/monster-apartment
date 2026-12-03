@@ -2,7 +2,7 @@ import {describe,expect,it,vi} from 'vitest';
 import {newWorkshop,resetWorkshop,runShift,upgradeMachine,salvageMachine,assignWorker,moveMachine,placeMachine,buyTownSupply} from '../engine/src/workshop-engine';
 import {startWorkshopAuto,simulateWorkshopAutoUntil,workshopAutoLayout} from '../engine/src/workshop-auto-production';
 import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK,parseWorkshopSnapshot,transactWorkshopSave,
-  writeWorkshopSnapshot,withWorkshopSaveLock,subscribeSaveNotifications} from '../engine/src/workshop-save-transaction';
+  writeWorkshopSnapshot,withWorkshopSaveLock,subscribeSaveNotifications,beginWorkshopDeviceEpoch} from '../engine/src/workshop-save-transaction';
 import {plotTarget,matchesPlotTarget} from '../engine/src/workshop-runtime-contract';
 import {workshopStagePlotPatch} from '../engine/src/workshop-stage-diff';
 import {reduceWorldAction,commitWorldAction,worldCommand} from '../src/lib/moonwork/world-store';
@@ -114,6 +114,32 @@ describe('R05 exclusive V2 world save transactions',()=>{
 });
 
 describe('U10 device command targets',()=>{
+  it('rejects identical device and empty-plot quotes across recovery epochs without changing economics',async()=>{
+    const legacy=placeMachine(newWorkshop(),6,'well');
+    const first=beginWorkshopDeviceEpoch(legacy,'11111111-1111-4111-8111-111111111111');
+    const restored=beginWorkshopDeviceEpoch(first,'22222222-2222-4222-8222-222222222222');
+    expect(restored).toEqual({...first,deviceEpoch:'22222222-2222-4222-8222-222222222222'});
+    expect(restored.tiles[6]?.instanceId).toBe(first.tiles[6]?.instanceId);
+    for(const index of [5,6,8]){
+      expect(matchesPlotTarget(restored,plotTarget(legacy,index),true)).toBe(false);
+      expect(matchesPlotTarget(restored,plotTarget(first,index),true)).toBe(false);
+      expect(matchesPlotTarget(restored,plotTarget(restored,index),true)).toBe(true);
+    }
+    const raw=JSON.stringify(restored),store=storage(raw),{locks}=queuedLocks();
+    const old=plotTarget(first,6);
+    expect(await transactWorkshopSave(store,locks,w=>matchesPlotTarget(w,old,true)?salvageMachine(w,6):w)).toBe('unchanged');
+    expect(store.getItem(WORKSHOP_SAVE_KEY)).toBe(raw);
+    const fresh=plotTarget(restored,6);
+    expect(await transactWorkshopSave(store,locks,w=>matchesPlotTarget(w,fresh,true)?salvageMachine(w,6):w)).toBe('applied');
+    expect(parseWorkshopSnapshot(store.getItem(WORKSHOP_SAVE_KEY))).toEqual(salvageMachine(restored,6));
+    expect(resetWorkshop(first).deviceEpoch).toBe(first.deviceEpoch);
+    expect(parseWorkshopSnapshot(JSON.stringify({...legacy,deviceEpoch:'bad'}))).toBeNull();
+    expect(()=>beginWorkshopDeviceEpoch(first,first.deviceEpoch)).toThrow();
+    expect(()=>beginWorkshopDeviceEpoch(first,'bad')).toThrow();
+    const actual=beginWorkshopDeviceEpoch(first);
+    expect(actual.deviceEpoch).not.toBe(first.deviceEpoch);
+    expect(parseWorkshopSnapshot(JSON.stringify(actual))).toEqual(actual);
+  });
   it('rejects a legacy or identified stale quote after an identical replacement under the real transaction reducer',async()=>{
     const initial=newWorkshop();
     const legacy=plotTarget(initial,5);

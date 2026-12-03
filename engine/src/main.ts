@@ -8,7 +8,7 @@ import type {WorkshopAction,WorkshopRuntimeController,WorkshopSelectionListener,
 import {matchesContractTarget,matchesPlotTarget,plotTarget} from './workshop-runtime-contract';
 import {
   WORKSHOP_SAVE_KEY,WORKSHOP_CHANGE_EVENT,parseWorkshopSnapshot,
-  writeWorkshopSnapshot,withWorkshopSaveLock,subscribeSaveNotifications
+  writeWorkshopSnapshot,withWorkshopSaveLock,subscribeSaveNotifications,beginWorkshopDeviceEpoch
 } from './workshop-save-transaction';
 
 const STORAGE=WORKSHOP_SAVE_KEY;
@@ -325,7 +325,8 @@ function dispatch(action:WorkshopAction):void{
       message='存档已更新，重新开始未执行。请确认最新进度后重新确认。';
       effect='bad';render();break;
     }
-    if(apply(resetWorkshop(world),'新工坊已开始。先连接温室和水泵。')){
+    const reset=resetWorkshop(world);
+    if(apply(reset===world?world:beginWorkshopDeviceEpoch(reset),'新工坊已开始。先连接温室和水泵。')){
       clearChoice();selectedPlot=null;
     }
     render();

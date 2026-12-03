@@ -102,7 +102,8 @@ export function resetWorkshop(s:WorkshopState):WorkshopState {
   if(!Number.isSafeInteger(serial+2))return s;
   const next=newWorkshop();
   const tiles=next.tiles.map(tile=>tile?{...tile,instanceId:++serial}:null);
-  return {...next,tiles,deviceSerial:serial};
+  return {...next,tiles,deviceSerial:serial,
+    ...(s.deviceEpoch===undefined?{}:{deviceEpoch:s.deviceEpoch})};
 }
 export function placeMachine(s:WorkshopState,index:number,craft:Craft):WorkshopState {
   const item=MACHINES[craft];
@@ -309,6 +310,8 @@ export function validWorkshop(value:unknown):value is WorkshopState {
       ||!Number.isSafeInteger(p.cores)||p.cores<5
       ||!Number.isSafeInteger(p.reward)||p.reward<=0)return false;
   }
+  if(s.deviceEpoch!==undefined&&(typeof s.deviceEpoch!=='string'||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(s.deviceEpoch)))return false;
   if(s.deviceSerial!==undefined&&(!Number.isSafeInteger(s.deviceSerial)||s.deviceSerial<1))return false;
   const instances=new Set<number>();
   const staffed=new Set<string>();
