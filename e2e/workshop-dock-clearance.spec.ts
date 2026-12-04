@@ -167,10 +167,14 @@ for (const viewport of [{width:1440,height:900},{width:390,height:844}]) {
     // Verify the ordinary catalog's actual AVIFs, not only its Pixi tier
     // or the separately opted-in WebP research thumbnails.
     const layout=page.getByTestId('next-workshop-shell');
-    if(await layout.getAttribute('data-console-layout')==='scene')
-      await page.getByTestId('workshop-stage-layout-toggle').click();
-    const equipmentTab=page.getByTestId('console-tab-equipment');
-    if(await equipmentTab.isVisible())await equipmentTab.click();
+    if(viewport.width===1440){
+      if(await layout.getAttribute('data-console-layout')==='scene')
+        await page.getByTestId('workshop-stage-layout-toggle').click();
+    }else{
+      const equipmentTab=page.getByTestId('console-tab-equipment');
+      await expect(equipmentTab).toBeVisible();
+      await equipmentTab.click();
+    }
     await expect(page.getByTestId('console-equipment')).toBeVisible();
     for(const craft of ['well','garden','kiln'] as const){
       const frame=page.getByTestId('workshop-machine-thumbnail-frame-'+craft);
