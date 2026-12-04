@@ -274,7 +274,12 @@ test('320px and 390px summon HUD keeps resource row and core actions in first sc
     for(const element of [header,wallet,controls,pool,summon,ten,mapToggle])
       await expect(element).toBeVisible();
     await expect(page.getByRole('navigation',{name:'月影契约世界导航'})).toHaveCount(0);
-    if(width===390)await page.screenshot({path:'test-results/summon-mobile.png',animations:'disabled'});
+    if(width===390){
+      const hero=page.getByTestId('summon-featured-portrait').locator('img[data-portrait-source="dedicated-heroine"]');
+      await expect(hero).toBeVisible();
+      await expect.poll(()=>hero.evaluate(img=>img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0)).toBe(true);
+      await page.screenshot({path:'test-results/summon-mobile.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
+    }
     const geometry=await page.evaluate(()=>{
       const box=(selector:string)=>{
         const r=document.querySelector(selector)?.getBoundingClientRect();

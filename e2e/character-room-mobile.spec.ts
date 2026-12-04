@@ -25,6 +25,7 @@ async function reviewBackgroundCandidate(page:Page){
 
 test('mobile personal suites keep hotspots inside the scene and close naturally',async({page})=>{
   await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto('/characters/');
   for(const room of [
     {id:'brook',name:'泉泡',first:'toolbox'},
@@ -36,7 +37,11 @@ test('mobile personal suites keep hotspots inside the scene and close naturally'
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId('room-scene-backdrop').locator('img'))
       .toHaveAttribute('src',new RegExp(room.id+'/concept-scene\\.svg'));
-    await page.screenshot({path:'test-results/room-'+room.id+'-mobile.png'});
+    const portrait=dialog.getByTestId('room-portrait-cameo-'+room.id).locator('img');
+    await expect(portrait).toBeVisible();
+    await expect.poll(()=>portrait.evaluate(img=>img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0)).toBe(true);
+    await expect.poll(()=>dialog.evaluate(el=>Number(getComputedStyle(el).opacity))).toBe(1);
+    await page.screenshot({path:'test-results/room-'+room.id+'-mobile.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
     const scene=page.getByLabel(room.name+'的房间概念场景');
     const sceneBox=await scene.boundingBox();
     const hotspot=page.getByTestId('scene-object-'+room.first);
@@ -63,6 +68,7 @@ test('mobile personal suites keep hotspots inside the scene and close naturally'
 
 test('mobile Moonsha visit still supports scenic inspection and return',async({page})=>{
   await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto('/apartment/');
   await page.getByRole('button',{name:'与女主人月纱交流'}).click();
   await page.getByTestId('visit-yuesha-room').click();
@@ -71,11 +77,14 @@ test('mobile Moonsha visit still supports scenic inspection and return',async({p
   await expect(page.getByTestId('room-scene-backdrop')).toHaveAttribute('data-composition','layered-concept');
   await expect(page.getByTestId('room-resident-layer')).toHaveAttribute('data-render-mode','separate');
   await expect(page.getByTestId('room-resident-present-yuesha')).toHaveCount(1);
-  await page.screenshot({path:'test-results/room-yuesha-mobile.png'});
+  const portrait=page.getByTestId('room-resident-present-yuesha').locator('img');
+  await expect.poll(()=>portrait.evaluate(img=>img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0)).toBe(true);
+  await page.screenshot({path:'test-results/room-yuesha-mobile.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
   await expect(page.getByTestId('scene-object-seal')).toHaveAttribute('data-marker-layout','compact');
   await page.getByTestId('scene-object-seal').click();
   await expect(page.getByTestId('room-scene-focus')).toHaveAttribute('data-object-id','seal');
-  await page.screenshot({path:'test-results/room-yuesha-inspection-mobile.png'});
+  await expect(page.getByTestId('scene-discovery')).toBeVisible();
+  await page.screenshot({path:'test-results/room-yuesha-inspection-mobile.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
   await expect(page.getByTestId('scene-discovery')).toContainText('月纹');
   await expect(page.getByTestId('yuesha-memory-progress')).toContainText('1 / 4');
   await expect(page.getByTestId('yuesha-memory-card-ledger')).toBeDisabled();

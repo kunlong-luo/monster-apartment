@@ -12,6 +12,7 @@ test('mobile apartment keeps room entrances available without covering the chara
   await expect(toggle).toContainText('人物房间 · 4 间');
   await expect(page.getByTestId('ga-room-0')).toBeHidden();
   await expect(page.getByTestId('ga-room-3')).toBeHidden();
+  await expect(page.getByTestId('ga-day')).toHaveText('1');
 
   mkdirSync('visual-evidence/apartment',{recursive:true});
   await page.screenshot({path:'visual-evidence/apartment/mobile-room-chooser-closed-390.png',animations:'disabled'});
@@ -19,7 +20,17 @@ test('mobile apartment keeps room entrances available without covering the chara
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded','true');
   await expect(panel).toBeVisible();
-  for(let i=0;i<4;i++)await expect(page.getByTestId('ga-room-'+i)).toBeVisible();
+  for(let i=0;i<4;i++){
+    const door=page.getByTestId('ga-room-'+i);
+    await expect(door).toBeVisible();
+    // A visible DOM box alone does not prove the story panel is not
+    // painting above it. Check the actual pointer hit target.
+    await expect.poll(()=>door.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      const target=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+      return target!==null&&el.contains(target);
+    })).toBe(true);
+  }
 
   const bounds=await panel.boundingBox();
   expect(bounds).not.toBeNull();

@@ -10,7 +10,9 @@ export function GothicRoomDoors({roomHref}:{roomHref:string}){
   const [mobileOpen,setMobileOpen]=useState(false);
   const menuId=useId();
   const mobileToggle=useRef<HTMLButtonElement>(null);
-  return <aside className="ga-room-list absolute z-[3] top-[18%] left-[clamp(9px,2vw,28px)] flex max-h-[60%] w-[clamp(195px,19vw,278px)] flex-col gap-2.5 max-[850px]:w-[220px] max-[840px]:top-[15%] max-[600px]:top-[14%] max-[600px]:left-[7px] max-[600px]:w-fit max-[600px]:gap-1" aria-label="可交互的公寓房间"
+  // The story panel follows this rail in DOM order at z=3. Only an open
+  // mobile menu needs to sit above it (and below the z=5 resource header).
+  return <aside className={'ga-room-list absolute z-[3] top-[18%] left-[clamp(9px,2vw,28px)] flex max-h-[60%] w-[clamp(195px,19vw,278px)] flex-col gap-2.5 max-[850px]:w-[220px] max-[840px]:top-[15%] max-[600px]:top-[14%] max-[600px]:left-[7px] max-[600px]:w-fit max-[600px]:gap-1 '+(mobileOpen?'max-[600px]:z-[4]':'')} aria-label="可交互的公寓房间"
     onKeyDown={event=>{if(event.key==='Escape'&&mobileOpen){event.preventDefault();event.stopPropagation();setMobileOpen(false);mobileToggle.current?.focus();}}}>
     <button type="button" ref={mobileToggle} data-testid="ga-room-menu-toggle"
       aria-controls={menuId} aria-expanded={mobileOpen} aria-label={mobileOpen?'收起公寓房间列表':'展开公寓房间列表'}
