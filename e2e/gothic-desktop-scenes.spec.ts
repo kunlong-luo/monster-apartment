@@ -86,9 +86,19 @@ test('four PC private suites render independent portrait layers without changing
   await page.goto('/apartment/?visit=yuesha');
   await expect(page.getByTestId('yuesha-private-room')).toBeVisible();
   await expect(page.getByTestId('room-scene-backdrop')).toHaveAttribute('data-art-quality','concept');
-  await expect(page.getByTestId('room-resident-present-yuesha').locator('img')).toBeVisible();
-  await page.addStyleTag({content:'nextjs-portal{display:none!important}'});
-  await page.screenshot({path:'test-results/desktop-room-yuesha-v369.png',animations:'disabled'});
+  const moonRoom=page.getByTestId('yuesha-private-room');
+  const portrait=moonRoom.getByTestId('room-resident-present-yuesha').locator('img');
+  await expect(portrait).toBeVisible();
+  await expect.poll(()=>portrait.evaluate(img=>img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0)).toBe(true);
+  await expect(moonRoom.getByTestId('room-story-rail')).toBeVisible();
+  await moonRoom.getByTestId('room-scenic-toggle').click({trial:true});
+  await expect.poll(()=>moonRoom.evaluate(el=>{
+    for(let node:Element|null=el;node;node=node.parentElement){
+      if(Number(getComputedStyle(node).opacity)<0.99)return false;
+    }
+    return true;
+  })).toBe(true);
+  await page.screenshot({path:'test-results/desktop-room-yuesha-v369.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
 });
 
 test('mobile town keeps the existing artwork and all real destination links',async({page})=>{

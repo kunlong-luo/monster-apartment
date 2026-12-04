@@ -23,7 +23,7 @@
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 专项通过（93c2166 四项CI，324 Vitest、265 browser/262 passed/3 skipped/0 flaky/0 failed） |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 专项通过（c26ef8c 同SHA四项CI，324 Vitest、275 browser/272 passed/3 skipped/0 flaky/0 failed；双端显式恢复/重置缺锁与写失败专项） |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
-| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 首轮阅图已发现中文缺失、截取时机、手机房间入口遮挡；首批候选待验，完整双端证据待补 |
+| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 第二轮阅图完成21张；首批遮挡/字体/采集与图鉴水合修复候选待验，月纱桌面剧情及其他剩余证据待复验 |
 | U15 | 完整回归 | U14 | 同 SHA Quality、Desktop、Pixel、Gameplay full 全通过，0 flaky | 待办（U14 前置待验） |
 | U16 | 合并发布 | U15 | PR 合并，main 同 SHA Quality/Pages 与线上核验 | 待办 |
 
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U14 第二轮实际阅图（2026-12-04）：下载2122161 [Desktop ZIP](https://github.com/kunlong-luo/monster-apartment/actions/runs/47244893962/artifacts/15794161869)（约145.7MB），实际核对21张截图：街区/委托/仓库/图鉴各1440×900、390×844；四个桌面房间1440×900、四个手机观赏房间390×844；公寓菜单3张；大厅tooltip双端2张。安装CJK的Desktop截图中文可读，说明首轮缺字与采集环境有关，不证明玩家所有设备字体正常。街区市场及仓库截图来自滚动位置，委托/仓库/街区长面板仍需验证首屏标题、滚动可达；图鉴横向卡片为有意滚动，不能凭部分卡片出框判横向页面溢出。手机公寓第四门确实被剧情面板覆盖，首批z层修复仍待复验。桌面三工匠剧情房间为concept绘景；名为desktop-room-yuesha-v369的原图实际仍在公寓读取记录，证据不合格，新增真实立绘解码、剧情轨及按钮trial命中、所有祖先opacity稳定后截图。手机四间R12-60截图为观赏模式，不是剧情交互证据；其独立高清立绘与背景可见但存在Next 1 Issue标记。Desktop [日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47244893962/job/144745537773) 证实CharacterGalleryPetals SSR ambient/client reduced属性及transform不一致；本轮以useSyncExternalStore服务端false快照/客户端真实matchMedia及change订阅修复图鉴首次水合，新增初始reduce与两次媒体切换、console/pageerror水合断言，保留原动画及浏览器设置，不使用suppressHydrationWarning。观赏截图增加真实toggle命中及截图时开发portal隔离；不以隐藏徽标代替修复，其他水合警告仍须审计。大厅tooltip两尺寸示例可读；不代表全部tooltip通过。以上是第二轮候选，不是已验证修复，未执行新SHA CI，U14继续；不改经营/依赖/门禁，不新增文件、分支，不合并main、不发布。
 
 U14 首轮真实阅图及首批修复准备（2026-12-04）：实际下载 c26ef8c [Gameplay ZIP](https://github.com/kunlong-luo/monster-apartment/actions/runs/47239347742/artifacts/15790698428)，逐张查看26张PNG（12桌面/14手机）；欢迎、大厅、公寓、工坊、召唤多处中文空白/方框，三个工匠手机房间出现半透明入场画面与图鉴重叠，手机召唤主立绘尚未出现，部分Next开发徽标入镜；Gameplay仅fc-match sans-serif，而Desktop工作流安装fonts-noto-cjk，源码证实房间测试在toBeVisible后即截取、召唤手机仅等待核心按钮。截图证据不等同正式部署缺陷。手机公寓打开菜单截图中第四入口被剧情面板覆盖，源码 GothicRoomDoors 与后置 ga-lower 均z=3，header z=5；仅打开手机菜单时提升至z=4，桌面和关闭状态保留原层级，既有测试新增四个实际elementFromPoint命中断言与共享日期就绪检查。完整Gameplay补与Desktop一致的CJK系统字体安装及Sans/Serif中文字体匹配门禁（无运行时CDN或新应用依赖）；既有手机房间截图用reducedMotion/实际图片解码及opacity确认，召唤手机等待真实立绘解码，截取时仅隐藏Next开发portal；不删除业务UI、不改变测试重试或通过门槛。四间房在Gameplay桌面归档为1280×720（另有Desktop工作流1440×900截图待实际读取）；月光街/仓库/委托/图鉴缺该ZIP的双端证据，需从Desktop归档补验。概念房间仍为concept，不能宣称独立HD场景完成。此为首批修复候选，未本地执行、未取得新SHA CI及修复后截图，不关闭U14。保留2122161在途CI；准备提交待接入，main不变、不合并、不发布、不重评、不新增分支/文件。
 
