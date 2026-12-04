@@ -164,8 +164,11 @@ export function GothicLobby(){
       collectionStatus={collectionStatus} tickets={gacha.tickets}
       ownedContractCount={ownedContractCount}/>
 
+    {/* The hotspot owns its hover/focus hint in gothic-polish.css. The generic
+        data-tooltip selector sets position:relative and would collapse this
+        absolute art hit region into normal flow. */}
     <button type="button" className="gothic-lobby__character-hit absolute z-[1] border-0! bg-transparent! inset-[15%_46%_16%_20%] max-[700px]:inset-[22%_27%_24%_25%] cursor-pointer focus-visible:outline-2 focus-visible:outline-gothic-glow"
-      onClick={talk} aria-label="与月纱互动" data-tooltip="与月纱互动"/>
+      onClick={talk} aria-label="与月纱互动"/>
 
     {/* One true speech interaction in the open space beside the heroine.
         Unlike a screenshot click map, it is accessible and backed by story state. */}

@@ -58,11 +58,22 @@ test('mobile lobby prioritizes heroine painting without losing summon or seven r
     expect(Math.abs(f!.y+f!.height-b!.y-b!.height)).toBeLessThanOrEqual(2);
     const usable=await rail.evaluate(el=>({scroll:el.scrollHeight,client:el.clientHeight}));
     expect(usable.scroll).toBeLessThanOrEqual(usable.client+2);
-    const faceHit=await page.evaluate(()=>{
-      const hit=document.elementFromPoint(innerWidth*.5,innerHeight*.42);
-      return Boolean(hit?.closest('.gothic-lobby__character-hit'));
+    const hotspot=page.getByRole('button',{name:'与月纱互动',exact:true});
+    await expect(hotspot).toHaveCSS('position','absolute');
+    const sample=await hotspot.evaluate(el=>{
+      const x=innerWidth*.5,y=innerHeight*.42;
+      const hit=document.elementFromPoint(x,y),rect=el.getBoundingClientRect();
+      return {ready:hit!==null&&el.contains(hit),x,y,
+        position:getComputedStyle(el).position,
+        rect:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},
+        hit:hit?{tag:hit.tagName,className:hit.getAttribute('class'),testId:hit.closest('[data-testid]')?.getAttribute('data-testid')}:null};
     });
-    expect(faceHit).toBe(true);
+    expect(sample,'Portrait center must hit the real story hotspot').toMatchObject({ready:true});
+    await page.mouse.click(sample.x,sample.y);
+    const dialogue=page.getByRole('dialog',{name:'与月纱交谈'});
+    await expect(dialogue).toBeVisible();
+    await dialogue.getByRole('button',{name:'关闭面板'}).click();
+    await expect(dialogue).toHaveCount(0);
     for(const target of [mainQuest,feature,page.getByTestId('gothic-character-talk-mobile'),page.getByTestId('gothic-character-room')])
       await target.click({trial:true});
     expect(await page.evaluate(()=>document.documentElement.scrollHeight-innerHeight)).toBeLessThanOrEqual(2);
