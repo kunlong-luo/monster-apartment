@@ -977,32 +977,43 @@ async function u10NativeButton(tab:Page,button:Locator,label:string){
   await expect(button).toBeVisible();
   await expect(button).toBeEnabled();
   await button.evaluate(el=>el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'}));
-  // Chromium can stall the RAF-based locator stability wait when
-  // switching two WebGL tabs. Require two stable, unobscured native
-  // hit-test samples instead, then send one real mouse click.
-  let previous='';
+  // Require two real foreground hit samples before one native click.
+  // Allow only subpixel geometry jitter, not a different hit target.
+  let previous:{x:number;y:number;width:number;height:number}|null=null;
   let point={x:0,y:0};
   await expect.poll(async()=>{
+    if(await tab.evaluate(()=>document.visibilityState)!=='visible'){
+      await tab.bringToFront();
+      previous=null;
+    }
     const hit=await button.evaluate((el:HTMLElement)=>{
       const rect=el.getBoundingClientRect(),style=getComputedStyle(el);
       const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
       const target=document.elementFromPoint(x,y);
-      const ready=document.visibilityState==='visible'&&
+      const visibility=document.visibilityState;
+      const enabled=!el.matches(':disabled,[aria-disabled="true"]')&&!el.closest('[inert]');
+      const inViewport=x>=0&&x<innerWidth&&y>=0&&y<innerHeight;
+      const ready=visibility==='visible'&&inViewport&&
         rect.width>0&&rect.height>0&&style.visibility==='visible'&&
-        style.display!=='none'&&!el.closest('[inert]')&&
-        !el.matches(':disabled,[aria-disabled="true"]')&&
-        target!==null&&el.contains(target);
-      return {ready,x,y,width:rect.width,height:rect.height};
+        style.display!=='none'&&enabled&&target!==null&&el.contains(target);
+      return {ready,x,y,width:rect.width,height:rect.height,visibility,enabled,inViewport,
+        hit:target?{tag:target.tagName,testId:target.closest('[data-testid]')?.getAttribute('data-testid'),
+          className:target.getAttribute('class')?.slice(0,160)}:null};
     });
-    const signature=JSON.stringify([hit.x,hit.y,hit.width,hit.height]);
-    const stable=hit.ready&&previous===signature;
-    // Move the real pointer before the second sample, so hover-triggered
-    // layout/tooltip changes are measured before issuing the one click.
-    if(hit.ready&&!stable)await tab.mouse.move(hit.x,hit.y);
-    previous=hit.ready?signature:'';
+    const stable=Boolean(hit.ready&&previous&&
+      Math.abs(hit.x-previous.x)<=0.25&&Math.abs(hit.y-previous.y)<=0.25&&
+      Math.abs(hit.width-previous.width)<=0.25&&Math.abs(hit.height-previous.height)<=0.25);
+    if(!hit.inViewport){
+      await button.evaluate(el=>el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'}));
+    }else if(hit.ready&&!stable){
+      await tab.mouse.move(hit.x,hit.y);
+    }
+    previous=hit.ready?hit:null;
     if(stable)point={x:hit.x,y:hit.y};
-    return stable;
-  },{timeout:15_000,message:`U10 ${label} real button must be stable and unobscured`}).toBe(true);
+    // On failure retain the actual obstruction/visibility/geometry instead
+    // of a bare false; never dispatch a synthetic or forced action.
+    return {...hit,stable};
+  },{timeout:15_000,message:`U10 ${label} real button must be stable and unobscured`}).toMatchObject({stable:true});
   await tab.mouse.click(point.x,point.y);
 }
 
@@ -1257,8 +1268,8 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       expect(await readU10Auto(peer)).toEqual(initial);
       await test.step('same displayed day: two queued shifts, one settlement',async()=>{
         await u10DeviceCompete(context,[
-          {tab:page,click:()=>page.getByTestId('v2-shift').click({timeout:15_000})},
-          {tab:peer,click:()=>peer.getByTestId('v2-shift').click({timeout:15_000})},
+          {tab:page,click:()=>u10NativeButton(page,page.getByTestId('v2-shift'),'first same-day shift')},
+          {tab:peer,click:()=>u10NativeButton(peer,peer.getByTestId('v2-shift'),'second same-day shift')},
         ],initial);
         await day(2);
         expect(await readU10Auto(peer)).toEqual(runShift(initial));
@@ -1266,7 +1277,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       await test.step('confirmed reset waits behind a real shift and cannot erase it',async()=>{
         const before=runShift(initial);
         await u10DeviceCompete(context,[
-          {tab:peer,click:()=>peer.getByTestId('v2-shift').click({timeout:15_000})},
+          {tab:peer,click:()=>u10NativeButton(peer,peer.getByTestId('v2-shift'),'shift before reset')},
           {tab:page,click:async()=>{
             page.once('dialog',dialog=>void dialog.accept());
             await page.getByTestId('v2-reset').click({timeout:15_000});
@@ -1276,7 +1287,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         expect(await readU10Auto(peer)).toEqual(runShift(before));
       });
       await page.bringToFront();
-      await page.getByTestId('v2-shift').click();
+      await u10NativeButton(page,page.getByTestId('v2-shift'),'fresh shift after reset');
       await day(4);
       expect(await readU10Auto(page)).toEqual(runShift(runShift(runShift(initial))));
       await peer.close();
