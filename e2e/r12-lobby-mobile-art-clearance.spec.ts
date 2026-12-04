@@ -25,11 +25,11 @@ test('mobile lobby prioritizes heroine painting without losing summon or seven r
   expect(featureBox).not.toBeNull();
   expect(questBox).not.toBeNull();
   expect(dockBox).not.toBeNull();
-  // Before the change the separate promo card occupied ~120px (244-364),
-  // masking the face. Keep this as one compact but usable contract shortcut.
+  // The independent vertical painting now places the face in the central
+  // viewing band. Both real links belong below it, not at a fixed top offset.
   expect(featureBox!.height).toBeLessThanOrEqual(76);
   expect(featureBox!.height).toBeGreaterThanOrEqual(44);
-  expect(featureBox!.y+featureBox!.height).toBeLessThanOrEqual(328);
+  expect(questBox!.height).toBeGreaterThanOrEqual(44);
   expect(questBox!.y+questBox!.height).toBeLessThanOrEqual(featureBox!.y+2);
   expect(dockBox!.width).toBeLessThanOrEqual(60);
   expect(dockBox!.x).toBeGreaterThanOrEqual(290);
@@ -38,7 +38,37 @@ test('mobile lobby prioritizes heroine painting without losing summon or seven r
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
 
   mkdirSync('visual-evidence/lobby',{recursive:true});
-  await page.screenshot({path:'visual-evidence/lobby/mobile-art-clearance-390.png',animations:'disabled',fullPage:false});
+  for(const height of [844,550]){
+    await page.setViewportSize({width:390,height});
+    const art=page.getByTestId('gothic-lobby-painting-image');
+    await expect.poll(()=>art.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+    await expect.poll(()=>art.evaluate((img:HTMLImageElement)=>img.currentSrc)).toContain('lobby-hero-v4-mobile');
+    const actions=page.locator('.gothic-lobby__character-actions');
+    const rail=page.locator('.gothic-lobby__mission-rail');
+    const [q,f,b,r]=await Promise.all([mainQuest.boundingBox(),feature.boundingBox(),actions.boundingBox(),rail.boundingBox()]);
+    expect(q&&f&&b&&r).toBeTruthy();
+    // Conservative screen-space clearance for the current approved composition;
+    // this is not automatic face recognition or approval of replacement art.
+    expect(q!.y).toBeGreaterThanOrEqual(height*.58-1);
+    expect(b!.y).toBeGreaterThanOrEqual(height*.58-1);
+    expect(f!.y+f!.height).toBeLessThanOrEqual(height-24);
+    expect(b!.y+b!.height).toBeLessThanOrEqual(height-24);
+    expect(q!.y+q!.height).toBeLessThanOrEqual(f!.y+2);
+    expect(r!.x+r!.width).toBeLessThan(b!.x-6);
+    expect(Math.abs(f!.y+f!.height-b!.y-b!.height)).toBeLessThanOrEqual(2);
+    const usable=await rail.evaluate(el=>({scroll:el.scrollHeight,client:el.clientHeight}));
+    expect(usable.scroll).toBeLessThanOrEqual(usable.client+2);
+    const faceHit=await page.evaluate(()=>{
+      const hit=document.elementFromPoint(innerWidth*.5,innerHeight*.42);
+      return Boolean(hit?.closest('.gothic-lobby__character-hit'));
+    });
+    expect(faceHit).toBe(true);
+    for(const target of [mainQuest,feature,page.getByTestId('gothic-character-talk-mobile'),page.getByTestId('gothic-character-room')])
+      await target.click({trial:true});
+    expect(await page.evaluate(()=>document.documentElement.scrollHeight-innerHeight)).toBeLessThanOrEqual(2);
+    await page.screenshot({path:height===844?'visual-evidence/lobby/mobile-art-clearance-390.png':'visual-evidence/lobby/mobile-art-clearance-390x550.png',animations:'disabled',fullPage:false,style:'nextjs-portal{display:none!important}'});
+  }
+  await page.setViewportSize({width:390,height:844});
   await feature.click();
   await expect(page).toHaveURL(/\/characters\/?#summon-screen$/);
   await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();

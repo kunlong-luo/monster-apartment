@@ -329,7 +329,15 @@
  * Desktop reference keeps the approved full illustrated feature card.
  */
 @media(max-width:600px){
-  .gothic-lobby__mission-rail{gap:6px}
+  .gothic-lobby{--mobile-lobby-bottom:max(28px,calc(env(safe-area-inset-bottom,0px) + 12px))}
+  /* Keep the existing two real links out of the portrait's central face band.
+     Both bottom groups share a safe edge; short screens retain local scroll. */
+  .gothic-lobby__mission-rail{
+    top:auto;bottom:var(--mobile-lobby-bottom);gap:6px;
+    max-height:calc(42dvh - var(--mobile-lobby-bottom));
+  }
+  .gothic-lobby [data-testid="gothic-main-quest"]{bottom:auto}
+  .gothic-lobby__character-actions{top:auto;bottom:var(--mobile-lobby-bottom)}
   .gothic-lobby__mission-card--eclipse{
     min-height:65px;max-height:70px;
     padding:7px 10px;gap:3px;
