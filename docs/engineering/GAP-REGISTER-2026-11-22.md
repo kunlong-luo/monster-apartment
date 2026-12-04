@@ -23,7 +23,7 @@
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 专项通过（93c2166 四项CI，324 Vitest、265 browser/262 passed/3 skipped/0 flaky/0 failed） |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 专项通过（c26ef8c 同SHA四项CI，324 Vitest、275 browser/272 passed/3 skipped/0 flaky/0 failed；双端显式恢复/重置缺锁与写失败专项） |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
-| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计156张；d066f79 Quality/Pixel及桌面居中/采购定向通过；Desktop/full在途；移动活动卡遮脸及短屏风险保留 |
+| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计179张；d066f79 Quality/Pixel/Desktop通过，普通设备解码及召唤分层取得实机证据；full在途，移动遮脸/短屏/原画风险保留 |
 | U15 | 完整回归 | U14 | 同 SHA Quality、Desktop、Pixel、Gameplay full 全通过，0 flaky | 待办（U14 前置待验） |
 | U16 | 合并发布 | U15 | PR 合并，main 同 SHA Quality/Pages 与线上核验 | 待办 |
 
@@ -96,6 +96,9 @@
 
 
 
+
+
+U14 第十三轮桌面完整视觉复验（2026-12-04）：正式d066f79 [Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119853) 双job success，[普通日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119853/job/144823730078) 15组定向共101 passed（3+8+6×1+30+4+4+6+4+35+1），四场景30/30、工坊35/35、A05与截图留存通过，普通设备双端真实legacy三图decode/非零尺寸检查通过；日志hydration相关关键词0匹配、AVIF静态导入警告693条仍在（此前三源），不能用浏览器解码通过宣称构建警告已消除。研究job success，不晋级原画。实际下载同SHA [Desktop ZIP](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119853/artifacts/15809219474) 130张PNG；打开23张缩略预览（4手机召唤默认/三工匠、3桌面居中、4双端委托/仓库首屏、2街区市场滚动、2普通工坊设备、8桌面召唤/揭晓/单十连/候选卡等），累计CI人审179张（含重复构图；本归档另107未阅）。三桌面居中真实图与几何/九入口trial通过；双端仓库委托首屏正确，手机市场滚动图可见交易按钮（同测试验证三按钮44px/可达），设备图双端三缩略图可见；四位手机召唤已真实保存且各自身份正确，默认PC与泉泡切池缩览不见此前明显双人物重影，现有建筑背景有较亮黄橙地面、人物肖像仍有矩形边界和原画风格割裂，需后续独立召唤原画/构图，不把过渡图当正式CG；桌面另外两工匠切池专门截图仍待Gameplay归档，部分图仍Next开发徽标。手机大厅遮脸、短屏空间、DPR2原画、AVIF构建警告保留；同SHA Quality/Pixel/Desktop success、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119848) 查询仍in_progress无artifact，1440选工匠及零flaky/failed待终态。基于6c030dc只更新两份现有文档，暂不快进避免取消完整回归，PR同步现行结果；本轮无运行代码/测试改动、无本地执行、未部署独立预览，不合并main、不发布、不重评、不新增分支。U14未关闭。
 
 U14 第十二轮大厅居中实机复验（2026-12-04）：正式候选d066f79 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119846) 全部success，checks原日志63/63文件、324/324 Vitest、review-unreachable 0；静态导出/Pixi通过；[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119854) success。实际下载同SHA [Pixel ZIP](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119854/artifacts/15809739709) 20张PNG及report.json，实际打开其中四张大厅图（1440×900 DPR1原图、1648×928 DPR2缩览、390×844 DPR2缩览、390×550 DPR2缩览），累计CI阅图156张（含重复构图，非独立场景数）；其余16未阅。本轮桌面1440、1648真实画面左住客+主线、右活动+入口明显围绕视口中线，横向外边距均衡，品牌/资源/地图仍在顶部，中央人物保留；1440图可见左组约y249–640、右组239–668（人工读图估算，非DOM精确测量），中心约444.5/453.5对450；对应截图仍有Next开发徽标，不作正式生产图。390×844活动卡遮住部分月纱面部，390×550短屏脸部可见但活动卡遮身体、上部控件密集；旧r12-lobby-mobile-art-clearance只保护卡高/固定底边<=328与命中，未明确脸部保护区，记录独立移动端构图欠账，后续以真实独立竖幅原画与面部区域验收，不盲删主线/召唤功能。Desktop [run](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119853) 前置手机召唤、四场景desktop smoke（含三桌面居中、采购44px）、场景研究job均已success；Desktop整体及Gameplay [run](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119848) 仍in_progress，工坊普通AVIF和1440选工匠flaky终态待核实。此轮不改运行代码/测试，不中断长回归；仅两既有文档准备提交及PR现行证据同步，待原CI终态统一接入。独立试玩仍未部署，不能把旧Pages当候选。U14未关闭，不合并main、不发布、不重评、不新增分支。
 
