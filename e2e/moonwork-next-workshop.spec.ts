@@ -1342,32 +1342,46 @@ async function u10DevicePlot(tab:Page,index:number,mobile:boolean){
   await expect(canvas).toBeVisible();
   const ratioX=((mobile?15:131)+(index%5)*160+73)/(mobile?830:1050);
   const ratioY=((mobile?225:104)+Math.floor(index/5)*160+73)/(mobile?820:645);
-  // Allow the real ResizeObserver and grid presentation to settle, and
-  // sample native hit testing twice. Send exactly one actual pointer click,
-  // never retry an economic plot action or bypass Pixi dispatch.
-  let previous='';
+  // Match the native button contract: two real foreground hits with only
+  // subpixel jitter allowed. The desktop canvas fits the stage; only the
+  // mobile camera needs native scrolling. Never retry a plot command.
+  let previous:{x:number;y:number;width:number;height:number}|null=null;
   let point={x:0,y:0};
   await expect.poll(async()=>{
-    const hit=await canvas.evaluate((el,{ratioX,ratioY})=>{
+    if(await tab.evaluate(()=>document.visibilityState)!=='visible'){
+      await tab.bringToFront();
+      previous=null;
+    }
+    const hit=await canvas.evaluate((el,{ratioX,ratioY,mobile})=>{
       const stage=el.parentElement!;
-      stage.scrollLeft=Math.max(0,el.clientWidth*ratioX-stage.clientWidth/2);
-      stage.scrollTop=Math.max(0,el.clientHeight*ratioY-stage.clientHeight/2);
+      if(mobile){
+        const left=Math.max(0,Math.min(stage.scrollWidth-stage.clientWidth,el.clientWidth*ratioX-stage.clientWidth/2));
+        const top=Math.max(0,Math.min(stage.scrollHeight-stage.clientHeight,el.clientHeight*ratioY-stage.clientHeight/2));
+        if(Math.abs(stage.scrollLeft-left)>1)stage.scrollLeft=left;
+        if(Math.abs(stage.scrollTop-top)>1)stage.scrollTop=top;
+      }
       const rect=el.getBoundingClientRect();
       const x=rect.left+rect.width*ratioX,y=rect.top+rect.height*ratioY;
-      const ready=document.visibilityState==='visible'&&rect.width>0&&rect.height>0&&
-        stage.dataset.presentationMode==='grid'&&stage.dataset.pixiTicker==='running'&&
-        document.elementFromPoint(x,y)===el;
-      return {ready,x,y,width:rect.width,height:rect.height};
-    },{ratioX,ratioY});
-    const signature=JSON.stringify([hit.x,hit.y,hit.width,hit.height]);
-    const stable=hit.ready&&signature===previous;
-    // Prime Pixi's actual pointer position after scrolling, then require
-    // another stable native hit sample before pressing. No economic retry.
+      const visibility=document.visibilityState;
+      const target=document.elementFromPoint(x,y);
+      const mode=stage.dataset.presentationMode,ticker=stage.dataset.pixiTicker;
+      const inViewport=x>=0&&x<innerWidth&&y>=0&&y<innerHeight;
+      const ready=visibility==='visible'&&rect.width>0&&rect.height>0&&
+        mode==='grid'&&ticker==='running'&&inViewport&&target===el;
+      return {ready,x,y,width:rect.width,height:rect.height,visibility,mode,ticker,inViewport,
+        scrollLeft:stage.scrollLeft,scrollTop:stage.scrollTop,
+        hit:target?{tag:target.tagName,testId:target.closest('[data-testid]')?.getAttribute('data-testid'),
+          className:target.getAttribute('class')?.slice(0,160)}:null};
+    },{ratioX,ratioY,mobile});
+    const stable=Boolean(hit.ready&&previous&&
+      Math.abs(hit.x-previous.x)<=0.25&&Math.abs(hit.y-previous.y)<=0.25&&
+      Math.abs(hit.width-previous.width)<=0.25&&Math.abs(hit.height-previous.height)<=0.25);
+    // Prime the real Pixi pointer only after a verified canvas hit.
     if(hit.ready&&!stable)await tab.mouse.move(hit.x,hit.y);
-    previous=hit.ready?signature:'';
+    previous=hit.ready?hit:null;
     if(stable)point={x:hit.x,y:hit.y};
-    return stable;
-  },{timeout:15_000,message:`U10 plot ${index} must be visible and stable`}).toBe(true);
+    return {...hit,stable};
+  },{timeout:15_000,message:`U10 plot ${index} must be visible and stable`}).toMatchObject({stable:true});
   await tab.mouse.click(point.x,point.y);
 }
 async function u10DeviceCompete(context:BrowserContext,commands:ReadonlyArray<{tab:Page;click:()=>Promise<void>}>,initial:WorkshopState){

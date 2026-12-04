@@ -23,7 +23,7 @@
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 专项通过（93c2166 四项CI，324 Vitest、265 browser/262 passed/3 skipped/0 flaky/0 failed） |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 专项通过（c26ef8c 同SHA四项CI，324 Vitest、275 browser/272 passed/3 skipped/0 flaky/0 failed；双端显式恢复/重置缺锁与写失败专项） |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
-| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计179张；d066f79三项CI通过/full在途；移动大厅下置安全区修复待接入与实机复验，短屏/原画风险保留 |
+| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计182张；d066f79三项通过/full 274 passed/1 flaky/3 skipped；移动大厅安全区、真实地块命中同步待新SHA复验 |
 | U15 | 完整回归 | U14 | 同 SHA Quality、Desktop、Pixel、Gameplay full 全通过，0 flaky | 待办（U14 前置待验） |
 | U16 | 合并发布 | U15 | PR 合并，main 同 SHA Quality/Pages 与线上核验 | 待办 |
 
@@ -98,6 +98,9 @@
 
 
 
+
+
+U14 第十五轮完整回归终态及地块真实命中同步（2026-12-04）：d066f79 Quality/Pixel/Desktop success；[Gameplay原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119848/job/144823730007) 278项/274 passed/1 flaky/3 skipped/0最终failed（23.0m），failOnFlakyTests使failure；hydration相关关键词0匹配。上轮390采购36px与设备隐藏按钮两项确定性失败已消失，唯一flaky仍为1440 queued assignment cannot silently target a moved machine，但首次失败位置变为u10DevicePlot index6 15s native稳定命中等待，重试通过。实际下载[Gameplay ZIP](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119848/artifacts/15810423326)，读取1份error-context（无失败PNG）：移动模式已激活、操作提示目标07号地块、初始摘要6:水汽泵/8:孢子温室，不能确定失败是亚像素抖动、可见性还是遮挡，未见事务断言失败；不归因CI负载。核对engine/src/workshop-lab-stage.ts实际W/H、CELL/GAP与resize：桌面fit、手机native pan。u10DevicePlot对齐已用的按钮命中合同：前台必要恢复、连续真实canvas中心命中、grid/ticker/viewport检查，最多0.25 CSS px几何抖动；仅手机按实际可滚范围设置位置、避免重复微滚；失败输出真实hit、geometry、visibility、mode/ticker与scroll。原15s阈值、真实Pixi鼠标单击、lock持有/排队、移动/派工全档案断言和重试门禁均不变，不force、不合成、不重复交易；未证实唯一根因，须新SHA独立复验。另实际阅同归档青枝/炽角/泉泡三张PC切池图（累计182张，含重复构图）：角色与卡池正确、未见明显双人物重影，原画矩形边界、明亮黄橙地面仍有视觉割裂，保留R14.6原画任务，不宣称正式CG。此前18cad45手机大厅下置方案及两文档准备提交仍需新浏览器截图。原full已终态，基于18cad45准备直接子提交，核对expected_sha后可统一非强制快进4提交，独立CI；未本地执行，不新增分支/依赖/运行域逻辑。U14未关闭，保留移动遮挡复验、短屏、DPR2、AVIF构建警告及独立预览欠账，不合并main、不发布、不重评。
 
 U14 第十四轮移动大厅人物保护修复准备（2026-12-04）：d066f79 Quality/Pixel/Desktop三项success，完整Gameplay [47268119848](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119848) 查询仍in_progress；保留原在途任务。依据第十二轮实际390×844活动卡遮脸、390×550上部密集，核对gothic-lobby.css 151px/短屏111px旧top及旧main-quest bottom:77px相对定位，旧E2E要求活动卡底≤328导致固定上置。只在既有≤600px最终样式块使用共享--mobile-lobby-bottom max(28px,env safe-area+12px)，原任务/召唤左下、人物交谈/房间右下、取消旧相对bottom，任务栏可用高度42dvh减安全底边；不新增组件/入口/依赖/素材，不改PC居中、真实概率/经济/存档或导航。扩展既有r12-lobby-mobile-art-clearance测试：390×844/550真实竖幅v4图片解码、HUD起点≥58%、底边≥24、底部对齐、两卡完整/无溢出、中心42%命中实际人物热区、四入口trial及原七地图/召唤导航/PC卡高；替换旧固定328px断言而非删除画面保护，截图保留既有路径及短屏新增归档。保护带是现行原画人工构图规则，不是自动识别人脸；极短屏内部滚动与长文本仍须实际复验。DESIGN与架构/风险文档同步，基于862b954连续准备提交，未本地执行、未取得新SHA CI/实机图，不宣称遮脸修复已通过。累计阅图179不变；原full终态后统一非强制接入准备链，保留1440选工匠flaky、短屏工坊、AVIF构建警告、DPR2/原画与独立预览欠账。U14未关闭，不合并main、不发布、不重评、不新增分支。
 
