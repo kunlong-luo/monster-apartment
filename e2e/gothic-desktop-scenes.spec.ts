@@ -151,6 +151,11 @@ test('R13.1-F operations retain readable facts, bounded panels and reachable act
       expect(metrics.panelOverflow).toBeLessThanOrEqual(2);
       expect(metrics.pageOverflow).toBeLessThanOrEqual(2);
       if(viewport.width===1440)expect(metrics.width).toBeLessThanOrEqual(600);
+      // Capture the initial player viewport before the action scrolls the panel.
+      const shell=world.locator('.mw-main--red-gold');
+      const initialScroll=await shell.evaluate(el=>el.scrollTop);
+      expect(initialScroll).toBeLessThanOrEqual(1);
+      await page.screenshot({path:'test-results/desktop-operations-first-'+area+'-'+viewport.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
       await action.scrollIntoViewIfNeeded();
       expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await expect(action).toBeInViewport();
@@ -197,6 +202,16 @@ test('R13.1-G town keeps the street painting, larger guide and readable actual t
   await page.setViewportSize({width:390,height:844});
   await page.goto('/town/');
   await expect(page.getByTestId('town-resident')).toBeVisible();
+  for(const painting of [art,guide]){
+    await expect.poll(()=>painting.evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth>0)).toBe(true);
+  }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(2);
-  await page.screenshot({path:'test-results/desktop-town-mobile-390.png',animations:'disabled'});
+  await page.screenshot({path:'test-results/desktop-town-mobile-390.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
+  for(const kind of ['water','fiber','core']){
+    const action=market.getByTestId('town-offer-'+kind).getByRole('button');
+    await action.scrollIntoViewIfNeeded();
+    await expect(action).toBeInViewport();
+    expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.screenshot({path:'test-results/desktop-town-market-390.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
 });

@@ -164,6 +164,28 @@ for (const viewport of [{width:1440,height:900},{width:390,height:844}]) {
     }
     await shift.click();
     await expect(page.getByTestId('v2-day')).toHaveText('2');
+    // Verify the ordinary catalog's actual AVIFs, not only its Pixi tier
+    // or the separately opted-in WebP research thumbnails.
+    const layout=page.getByTestId('next-workshop-shell');
+    if(await layout.getAttribute('data-console-layout')==='scene')
+      await page.getByTestId('workshop-stage-layout-toggle').click();
+    const equipmentTab=page.getByTestId('console-tab-equipment');
+    if(await equipmentTab.isVisible())await equipmentTab.click();
+    await expect(page.getByTestId('console-equipment')).toBeVisible();
+    for(const craft of ['well','garden','kiln'] as const){
+      const frame=page.getByTestId('workshop-machine-thumbnail-frame-'+craft);
+      const image=page.getByTestId('workshop-machine-thumbnail-'+craft);
+      await expect(frame).toHaveAttribute('data-art-tier','legacy');
+      await expect(image).toBeVisible();
+      await image.scrollIntoViewIfNeeded();
+      await expect.poll(()=>image.evaluate(async el=>{
+        const img=el as HTMLImageElement;
+        try{await img.decode();}catch{return false;}
+        return img.complete&&img.naturalWidth>0&&img.naturalHeight>0;
+      })).toBe(true);
+    }
+    await mkdir('visual-evidence/workshop',{recursive:true});
+    await page.screenshot({path:'visual-evidence/workshop/desktop-workshop-ordinary-equipment-'+viewport.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
   });
 }
 
