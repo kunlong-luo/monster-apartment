@@ -8,8 +8,7 @@ import {SummonShowcase} from './summon-showcase';
 import {SummonCollectionArchive} from './summon-collection-archive';
 import {SummonHeroineSpotlight} from './SummonHeroineSpotlight';
 import './summon-screen.css';
-import lobbyHero from '../../../public/art/world-scenes/lobby/lobby-hero-v3.webp';
-import lobbyHeroBackup from '../../../public/art/world-scenes/lobby/lobby-hero-v2.webp';
+import summonHall from '../../../public/art/world-scenes/workshop-gothic-hall.webp';
 import {useCharacterLife} from '@/lib/game/character-life-store';
 import {useWorkshopWorld} from '@/components/moonwork/world-save-react';
 import {claimProgressTickets,claimTrialTicket,gachaSaveStatus,GACHA_CHARACTERS} from '@/lib/summon/gacha-engine';
@@ -100,10 +99,11 @@ export function GothicSummonScreen() {
       data-testid="character-collection"
       className="summon-cinematic relative flex h-dvh w-full flex-col overflow-hidden bg-[#0c050b] font-serif text-[#f4ddc5]"
     >
-      {/* Static imports preserve the real Next.js Pages basePath and keep
-          the original painting sharp after client navigation. */}
+      {/* Reuse the gallery's transitional architecture, not a portrait baked
+          into the lobby. If it fails to load, retain the dark scene surface
+          rather than reintroduce a different character as fallback. */}
       <div className="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
-        <Image src={lobbyHero} fallbackSrc={lobbyHeroBackup} alt="" fill priority unoptimized sizes="100vw"
+        <Image src={summonHall} alt="" fill priority unoptimized sizes="100vw"
           data-testid="summon-background-painting"
           className="select-none object-cover object-center" draggable={false}/>
       </div>

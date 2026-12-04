@@ -23,7 +23,7 @@
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 专项通过（93c2166 四项CI，324 Vitest、265 browser/262 passed/3 skipped/0 flaky/0 failed） |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 专项通过（c26ef8c 同SHA四项CI，324 Vitest、275 browser/272 passed/3 skipped/0 flaky/0 failed；双端显式恢复/重置缺锁与写失败专项） |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
-| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计152张；b788ce8三项CI通过/full在途；两批验收增强待接入；新增默认召唤重影与390×550短屏空间风险 |
+| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计152张；b788ce8三项CI通过/full在途；召唤人物/环境分层修复与验收增强待接入；390×550短屏等风险保留 |
 | U15 | 完整回归 | U14 | 同 SHA Quality、Desktop、Pixel、Gameplay full 全通过，0 flaky | 待办（U14 前置待验） |
 | U16 | 合并发布 | U15 | PR 合并，main 同 SHA Quality/Pages 与线上核验 | 待办 |
 
@@ -92,6 +92,9 @@
 
 
 
+
+
+U14 第九轮召唤重影修复准备（2026-12-04）：b788ce8 [Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/47254552137) 查询仍in_progress，保留在途。核对PRODUCT/DESIGN、现有美术目录及source-manifest：workshop-gothic-hall.webp 1920×1080、world-scene-transitional、作者页面许可自述及原SHA保留，已用于Pixi及图鉴。实际回看同SHA A05 1440截图，露出的背景为建筑环境；连接器不能解码独立WebP字节，未完整裸图人审，不将过渡图宣称正式召唤原画。召唤将旧带人物lobby-hero-v3/v2全屏层换为现有同风格hall静态导入，不再以另一人物原画回退（底色仍在）；前景主容器opacity统一1，删除默认img opacity-95、手机及worker额外opacity，保留独立人物、worker边缘mask、原HUD/卡池及动画、概率/扣费/存档。扩展既有PC/手机召唤测试验证1920×1080实际背景解码、单一独立角色img及opacity，PC与390切换三工匠真实截图和原概率检查，Desktop在专项后立即保存四张手机图，Gameplay归档summon-*.png。source-manifest与美术目录同步实际过渡用途，不改变roomArtApproval/原始哈希/媒体文件/原画等级。未本地执行或新SHA CI，真实新构图尚须阅图，若hall复用不能满足场景身份则R14.6制作独立原画；不因本次修复宣称正式CG或DPR2达标。累计人工查看152张（重复检查旧A05不计）；仍保留短屏工坊、普通设备AVIF、fill定位、其余首屏/tooltip等风险。基于12b06f9准备直接子提交，待原full终态再非强制接入；U14未关闭，不合并main、不发布、不重评、不新增分支/依赖/资源。
 
 U14 第八轮补充视觉人审（2026-12-04）：正式候选仍b788ce8，Quality/Desktop/Pixel success，完整Gameplay [run 47254552137](https://github.com/kunlong-luo/monster-apartment/actions/runs/47254552137) 查询仍in_progress、无artifact；保留原run，不重复启动或取消。实际打开同SHA [Pixel ZIP](https://github.com/kunlong-luo/monster-apartment/actions/runs/47254552168/artifacts/15803611888) 中20张PNG（1440×900 DPR1、1648×928 DPR2、390×844 DPR2、390×550 DPR2各五场景：首页、公寓、委托、仓库、工坊），并补查 [Desktop ZIP](https://github.com/kunlong-luo/monster-apartment/actions/runs/47254552142/artifacts/15802879800) 此前未阅15张（general四尺寸大厅tooltip、四张召唤/单抽/十连、欢迎双端、桌面工坊展开/场景/实时三张、手机自动履约/减动两张），累计人工查看152张（含跨SHA重复构图，缩略预览，非152个独立场景；默认召唤另以1440×900原图复查不重复计数）。PC仓库/委托首屏标题和主要事实可见，手机内部滚动必要；390×550工坊中央网格被剧情/派工/操作区显著压缩，短屏大厅首层卡片密集、公寓剧情遮挡人物展示面积，保留交互不盲删，列入短屏空间优化欠账。四尺寸大厅同一“查看本日委托”tooltip可见且无明显裁切，不代表所有提示/输入方式通过。欢迎双端按钮可见；PC工坊展开/实时截图设备卡实际可见，尚非原生解码或手机设备栏目证明。召唤默认月纱1440原图可见双人物重影（背景另一个白发角色透过前景月纱）；源码 gothic-summon-screen.tsx 使用带人物的 lobby-hero-v3/v2 全屏背景，SummonHeroineSpotlight 独立人物，summon-screen.css 前景容器opacity .83、默认img opacity-95，构图叠加是明确需修复的视觉风险，不等同资源请求失败。保留现有美术身份和构图规则，优先核查无人物背景与资源审批，避免直接替换未审图或误宣称CG完成；后续需PC/手机默认与切池实际截图。当前仅记录证据，不扩展生产修改，既有d0e958d两批测试/工作流修复仍待正式接入，已回读world-ui.tsx确认.mw-main--red-gold为真实滚动容器，workshop-controls.tsx设备栏目与legacy标识存在，未实际执行新增测试。两份现有文档补充本轮，待原full终态后统一快进，不新增文件/依赖/分支；U14未关闭，AVIF实际解码、召唤归档/重影、短屏、fill定位警告及剩余门禁保留，不合并main、不发布、不重评。
 

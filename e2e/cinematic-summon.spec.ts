@@ -13,9 +13,16 @@ test('the image-guided full-screen summon is a real scene with one persisted pul
   const paintedBackground=page.getByTestId('summon-background-painting');
   await expect(paintedBackground).toBeVisible();
   await expect.poll(()=>paintedBackground.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThan(0);
-  const backgroundSrc=await paintedBackground.getAttribute('src');
-  expect(backgroundSrc).toContain('lobby-hero');
-  await page.screenshot({path:'test-results/summon-desktop.png',animations:'disabled'});
+  await expect(paintedBackground).toHaveAttribute('src',/workshop-gothic-hall/);
+  await expect(paintedBackground).toHaveJSProperty('naturalWidth',1920);
+  await expect(paintedBackground).toHaveJSProperty('naturalHeight',1080);
+  const defaultPortrait=page.getByTestId('summon-featured-portrait');
+  await expect(defaultPortrait).toHaveCSS('opacity','1');
+  const defaultImage=defaultPortrait.locator('img');
+  await expect(defaultImage).toHaveCount(1);
+  await expect(defaultImage).toHaveCSS('opacity','1');
+  await expect.poll(()=>defaultImage.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+  await page.screenshot({path:'test-results/summon-desktop.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
   const featuredCardImage=page.getByTestId('summon-featured-card').locator('img').first();
   await expect.poll(()=>featuredCardImage.evaluate((img:HTMLImageElement)=>
     img.complete&&img.naturalWidth>0)).toBe(true);
@@ -82,6 +89,10 @@ test('the image-guided full-screen summon is a real scene with one persisted pul
     await expect.poll(()=>image.evaluate(img=>(img as HTMLImageElement).naturalWidth))
       .toBeGreaterThan(0);
     await expect(page.getByTestId('collection-odds')).toContainText('46.00%');
+    await expect(featured).toHaveCSS('opacity','1');
+    await expect(featured.locator('img')).toHaveCount(1);
+    await expect(paintedBackground).toHaveAttribute('src',/workshop-gothic-hall/);
+    await page.screenshot({path:'test-results/summon-desktop-'+hero+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
   }
   await pools.filter({hasText:'红月之邀'}).click();
   await page.reload();
@@ -283,6 +294,11 @@ test('320px and 390px summon HUD keeps resource row and core actions in first sc
       await expect(hero).toHaveAttribute('src',/yuesha-bust-v3/);
       await expect(hero).toBeVisible();
       await expect(hero).toBeInViewport();
+      await expect(featured).toHaveCSS('opacity','1');
+      await expect(hero).toHaveCSS('opacity','1');
+      const background=page.getByTestId('summon-background-painting');
+      await expect(background).toHaveAttribute('src',/workshop-gothic-hall/);
+      await expect.poll(()=>background.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth===1920&&img.naturalHeight===1080)).toBe(true);
       await expect.poll(()=>hero.evaluate(img=>img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0)).toBe(true);
       await page.screenshot({path:'test-results/summon-mobile.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
     }
@@ -314,6 +330,21 @@ test('320px and 390px summon HUD keeps resource row and core actions in first sc
     expect(geometry.ten.bottom).toBeLessThanOrEqual(height+1);
     await expect(summon).toBeEnabled();
     await expect(ten).toBeEnabled();
+    if(width===390){
+      for(const [label,id] of [['赤焰工坊','cinder'],['荆棘回响','fern'],['潮汐来信','brook']] as const){
+        await pool.locator('.summon-pool-item').filter({hasText:label}).click();
+        const featured=page.getByTestId('summon-featured-portrait');
+        await expect(featured).toHaveAttribute('data-featured-character',id);
+        await expect(featured).toHaveCSS('opacity','1');
+        const portrait=featured.locator('img');
+        await expect(portrait).toHaveCount(1);
+        await expect(portrait).toBeInViewport();
+        await expect.poll(()=>portrait.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+        await expect(page.getByTestId('summon-background-painting')).toHaveAttribute('src',/workshop-gothic-hall/);
+        await page.screenshot({path:'test-results/summon-mobile-'+id+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
+      }
+      await pool.locator('.summon-pool-item').filter({hasText:'神话 · 月蚀'}).click();
+    }
   }
 });
 
