@@ -667,6 +667,80 @@ const readU12Backup=(page:Page)=>page.evaluate(async key=>{
   }finally{db.close();}
 },WORKSHOP_SAVE_KEY);
 
+// Exercise both real recovery actions under each injected failure. Reload
+// removes the fault; one explicit successful action then replaces the save.
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  for(const fault of ['no-lock','quota'] as const){
+    test(`explicit recovery and reset fail closed under ${fault} at ${viewport.width}px`,async({page})=>{
+      test.setTimeout(120_000);
+      await openU10AutoWorkshop(page,viewport,u10AutoStart);
+      await page.getByTestId('v2-shift').click();
+      await expect(page.getByTestId('v2-day')).toHaveText('2');
+      const original=await readU10Auto(page);
+      await expect.poll(()=>readU12Backup(page),{timeout:15_000}).toEqual(original);
+      const damaged='{broken-u12\r\n月纱 🌙\n';
+      await page.evaluate(({key,damaged})=>localStorage.setItem(key,damaged),{key:WORKSHOP_SAVE_KEY,damaged});
+      await page.reload();
+      const recovery=page.getByRole('alertdialog',{name:'工坊存档需要处理'});
+      await expect(recovery.getByTestId('workshop-backup-status')).toContainText('第 2 天',{timeout:15_000});
+      const readRaw=()=>page.evaluate(key=>localStorage.getItem(key),WORKSHOP_SAVE_KEY);
+      expect(await readRaw()).toBe(damaged);
+      // Fault only the native capability in this document, after the real
+      // backup was loaded. No lock, successful write or reducer is mocked.
+      await page.evaluate(({fault,key})=>{
+        if(fault==='no-lock'){
+          Object.defineProperty(navigator,'locks',{configurable:true,value:undefined});
+        }else{
+          const setItem=Storage.prototype.setItem;
+          Storage.prototype.setItem=function(name,value){
+            if(this===window.localStorage&&name===key){
+              const root=document.documentElement;
+              root.dataset.u12QuotaFailures=String(Number(root.dataset.u12QuotaFailures??'0')+1);
+              throw new DOMException('Injected primary write failure','QuotaExceededError');
+            }
+            return setItem.call(this,name,value);
+          };
+        }
+      },{fault,key:WORKSHOP_SAVE_KEY});
+      if(fault==='no-lock')expect(await page.evaluate(()=>navigator.locks===undefined)).toBe(true);
+      const actions=[
+        {button:recovery.getByTestId('workshop-restore-backup'),prefix:'存档恢复未完成'},
+        {button:recovery.getByRole('button',{name:'确认重新开始'}),prefix:'重新开始未执行'},
+      ];
+      for(const [i,{button,prefix}] of actions.entries()){
+        await button.click();
+        const alert=recovery.getByRole('alert');
+        await expect(alert).toContainText(prefix);
+        await expect(alert).toContainText(fault==='no-lock'?'不支持安全存档锁':'安全存档事务失败');
+        await expect(recovery).toBeVisible();
+        expect(await readRaw()).toBe(damaged);
+        expect(await readU12Backup(page)).toEqual(original);
+        if(fault==='quota')await expect(page.locator('html')).toHaveAttribute('data-u12-quota-failures',String(i+1));
+      }
+      // Reload clears only the injected browser fault. No repair is made
+      // by the test; the old bytes and real mirror must still be present.
+      await page.reload();
+      await expect(recovery.getByTestId('workshop-backup-status')).toContainText('第 2 天',{timeout:15_000});
+      expect(await readRaw()).toBe(damaged);
+      expect(await readU12Backup(page)).toEqual(original);
+      expect(await page.evaluate(()=>typeof navigator.locks?.request)).toBe('function');
+      const restore=fault==='no-lock';
+      await (restore?actions[0].button:actions[1].button).click();
+      await expect(recovery).toHaveCount(0);
+      await readyU10AutoWorkshop(page);
+      const actual=await readU10Auto(page);
+      expect(actual.deviceEpoch).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+      expect(actual.deviceEpoch).not.toBe(original.deviceEpoch);
+      expect(actual).toEqual({...(restore?original:newWorkshop()),deviceEpoch:actual.deviceEpoch});
+      await expect(page.getByTestId('v2-day')).toHaveText(restore?'2':'1');
+      await expect.poll(()=>readU12Backup(page),{timeout:15_000}).toEqual(actual);
+      await page.reload();
+      await readyU10AutoWorkshop(page);
+      expect(await readU10Auto(page)).toEqual(actual);
+    });
+  }
+}
+
 // U12: malformed existing recovery records must never be treated as absent.
 // Seed the fault only after the real mirror has committed, using the native
 // object store. No successful recovery output is injected into the primary.

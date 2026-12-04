@@ -21,7 +21,7 @@
 | U09 | 共享委托 | U06–08 | 实际交付后各页进度一致 | 专项通过（50a0c4d 同 SHA 四项 CI；双端真实结算、剧情/召唤奖励去重、损坏档保护） |
 | U10 | 多标签事务 | U06–09 | 并发不丢更新、不重复结算 | 专项通过（6c2182a、a65765f、167bb7d各四项CI；324 Vitest、259 browser passed/3 skipped/0 flaky/0 failed）；全部历史分支祖先已收敛，删除待主线合并 |
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 专项通过（93c2166 四项CI，324 Vitest、265 browser/262 passed/3 skipped/0 flaky/0 failed） |
-| U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 复验阻塞（abbc967 三项CI通过，269 browser/264 passed/2 flaky/3 skipped；U12新增恢复无失败名单；桌面fresh入口修正及双端非法备份专项待验） |
+| U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 候选待验（985f3eb 三项CI通过、Gameplay重跑中；显式恢复与重置缺锁/写失败双端专项已准备，待新SHA独立验收） |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
 | U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 待办 |
 | U15 | 完整回归 | U14 | 同 SHA Quality、Desktop、Pixel、Gameplay full 全通过，0 flaky | 待办（U14 前置待验） |
@@ -86,6 +86,8 @@
 候选 `826dd0f` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664) 失败；[checks 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032664/job/140283445970) 明确 TS6133（公寓未用 Link）及 TS2305（欢迎页仍导入已删除 cozyStorage）。Pixi 作业成功，静态导出因同一缺失导出失败；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032781)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032667)、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/45931032641) 因 WebServer 无法编译而超时，未真正验收玩法/视觉。修复旧导入、未用导入及导航文案，不恢复旧引擎。新增欢迎页旧档保护及剧情继续的 E2E。新提交待 CI，暂不判通过；下一唯一项 U04：核对新 SHA 的 Quality 和残余引用，不绕过测试。历史73分不变，新产品未评，正式发行暂缓。
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
+
+U12 显式恢复异常候选（2026-12-04）：前置 985f3eb Quality/Pixel/Desktop success，Gameplay run 47121754757 首次仅 Set up job、日志404且无artifact，第二次仍 in_progress，尚不能断言测试或底层失败原因。保留该候选原分支指针与CI；本轮准备其直接子提交，待前置验收核实后再快进。运行端仅区分恢复/重置的缺锁、事务失败与原档比较冲突提示，保留原Web Lock、原始字节比较、写入及新deviceEpoch逻辑，不更改经济或恢复授权。新增1440/390×缺锁/主键QuotaExceededError四项用例，每项均实际轮班及真实IDB完整镜像，损坏主档后加载真实恢复界面，注入单文档原生能力故障，分别点击恢复和重置，核对准确提示、原始字符串、完整有效备份及弹窗仍在（quota额外断言两次真实写入抛错）；刷新仅解除注入故障，缺锁组真实恢复、quota组真实重置，核对全档、新UUID、备份镜像与刷新一致。故障解除后的成功路径分组覆盖，不声称每种故障与每种成功动作的笛卡尔积；不模拟真实磁盘耗尽或OS权限系统。预计275浏览器、324 Vitest，未本地执行，新SHA无CI，不宣称通过；无新增文件/依赖/分支/门禁变化。仍须确认985f3eb完整回归结果及新候选独立四项CI；U12待验，不进入U14，不合并main、不发布、不重评。
 
 U12 第二次验收修复候选（2026-12-03）：abbc967 同 SHA Quality/Pixel/Desktop success；[Gameplay 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47088962472/job/144192541899) 269项/264 passed/2 flaky/3 skipped/0 failed（26.1m），零flaky门禁失败。两项均为1440px旧升级/拆除事务专项的fresh操作：升级首次状态仍为设备选择说明、未观察到已改造；拆除首次未观察到重新选中06号地块；重试均通过，U12新增六个恢复用例未列失败/flaky/跳过。保留双方初次真实Pixi选区、原始命令争锁、旧报价拒绝、全档守恒及关闭刷新；桌面fresh确认改为既有真实生产全景站点（plot5、Lv2、aria-pressed、实际情境面板），单次真实按钮click完成新报价；手机保持原网格，新增断言保留。此为独立真实入口专项，不是修复或证明任意桌面Pixi重复点击，具体根因仍未实证。另补1440/390非法备份真实原生IDB专项：实际轮班及完整镜像后离开工坊，注入version999恢复副本并移除主档；两次进入公寓皆不可用、无伪造余额、主档不创建、非法备份完整保留；仅移除测试故障（恢复先前真实备份），正常初始化须新UUID且其余完整快照一致，镜像一致。保留正常/读失败的既有专项。预计271浏览器/324 Vitest，新SHA待独立四项CI。未改生产逻辑、测试时限/重试/门禁、依赖/保存键/分支；未本地运行或人工阅图。显式恢复/重置锁与存储写入失败仍待专项，U12未关闭、不进入U14、不合并main、不发布、不重评。
 

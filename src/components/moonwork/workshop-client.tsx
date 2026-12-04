@@ -158,8 +158,14 @@ export function WorkshopClient() {
       window.localStorage.setItem(SAVE_KEY,JSON.stringify(beginWorkshopDeviceEpoch(backup)));
       return true;
     }).then(result=>{
-      if(result.status!=='ok'||!result.value){
-        setError('存档恢复未完成：请确认当前页面未在其它标签页修改，或检查浏览器存储权限。');
+      if(result.status!=='ok'){
+        setError(result.status==='unavailable'
+          ?'存档恢复未完成：浏览器不支持安全存档锁，请检查浏览器支持。'
+          :'存档恢复未完成：安全存档事务失败，请检查本地存储权限或可用空间。');
+        return;
+      }
+      if(!result.value){
+        setError('存档恢复未完成：存档已在其它标签页更新，请刷新后检查。');
         return;
       }
       invalidSaveRawRef.current=null;
@@ -180,7 +186,13 @@ export function WorkshopClient() {
       window.localStorage.setItem(SAVE_KEY,JSON.stringify(beginWorkshopDeviceEpoch(newWorkshop())));
       return true;
     }).then(result=>{
-      if(result.status!=='ok'||!result.value){
+      if(result.status!=='ok'){
+        setError(result.status==='unavailable'
+          ?'重新开始未执行：浏览器不支持安全存档锁，请检查浏览器支持。'
+          :'重新开始未执行：安全存档事务失败，请检查本地存储权限或可用空间。');
+        return;
+      }
+      if(!result.value){
         setError('重新开始未执行：存档可能已在其它标签页更新。请刷新后检查。');
         return;
       }
