@@ -23,7 +23,7 @@
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 专项通过（93c2166 四项CI，324 Vitest、265 browser/262 passed/3 skipped/0 flaky/0 failed） |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 专项通过（c26ef8c 同SHA四项CI，324 Vitest、275 browser/272 passed/3 skipped/0 flaky/0 failed；双端显式恢复/重置缺锁与写失败专项） |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
-| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 第三轮新增27张（累计74张）；cb7eb4c Quality通过、Desktop召唤选择器失败，第四房门截图改善；修复准备与双端完整复验待完成 |
+| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计74张；cb7eb4c Quality/Pixel通过，Desktop/Gameplay同一召唤选择器失败；新增月纱直链水合修复候选，双端独立复验待完成 |
 | U15 | 完整回归 | U14 | 同 SHA Quality、Desktop、Pixel、Gameplay full 全通过，0 flaky | 待办（U14 前置待验） |
 | U16 | 合并发布 | U15 | PR 合并，main 同 SHA Quality/Pages 与线上核验 | 待办 |
 
@@ -87,6 +87,9 @@
 
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
 
+
+
+U14 第四批水合修复候选（2026-12-04）：cb7eb4c [Gameplay full原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47248390484/job/144757586772) 276项/272 passed/1 failed/3 skipped（20.3m），重试仍失败，唯一失败是与Desktop相同的默认月纱召唤选择器。CJK安装及Noto Sans/Serif CJK SC实际匹配成功，未阅本次[玩法截图](https://github.com/kunlong-luo/monster-apartment/actions/runs/47248390484/artifacts/15802665461)与[Pixel归档](https://github.com/kunlong-luo/monster-apartment/actions/runs/47248390486/artifacts/15796950443)。日志另有3次React hydration mismatch（02:07:04、02:12:17、02:12:28 UTC），均在ApartmentPage月纱直链：GothicModal section opacity/transform及RoomSceneBackdrop still类/属性在SSR与客户端reduced设置不一致。复用第三批a3780b8的召唤选择器及截图归档修复，在现有gothic-motion.ts集中原图鉴已采用的useSyncExternalStore系统媒体订阅，统一SSR false快照、客户端真实matchMedia及change，图鉴、GothicModal、RoomSceneBackdrop复用；原游戏内设置/页面可见性/弹窗焦点、退出及故事逻辑保留，不使用suppressHydrationWarning，不隐藏错误。新增1440/390两条月纱直链初始reduce、切换no-preference/reduce、真实房间光效still/playing、可见/焦点/关闭、hydration日志检查。预计278 browser/324 Vitest，未本地运行，不声称新候选通过；不穷尽其他Motion调用或全部水合问题。累计阅图仍74张；下一步独立四项CI及实际双端截图复验。仅既有文件，无新增依赖/目录/分支，不改变经济/存档/路由/原画状态。U14未关闭，U15/U16待办，main不变、不发布、不重评。
 
 U14 第三轮验收及测试修复准备（2026-12-04）：两批已正式快进至 [cb7eb4c](https://github.com/kunlong-luo/monster-apartment/commit/cb7eb4c2672cff268484ae2cf9caad609f7c75ca)，同SHA [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/47248390572/job/144757433850) 63/63、324/324 Vitest、设计/类型/Lint/Pixi/静态导出成功、退役执行路径违规0；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/47248390504) 失败，研究 job [8 passed](https://github.com/kunlong-luo/monster-apartment/actions/runs/47248390504/job/144757432996)，普通 job [原始失败日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47248390504/job/144757433381) 指向 cinematic-summon.spec.ts:279，320/390 HUD测试在390找不到 dedicated-heroine img。真实组件 SummonHeroineSpotlight 默认月纱用 yuesha-bust-v3.webp 且无该属性，属性仅用于三工匠；此为已证实选择器不匹配，不能据此断言生产图片加载故障或已正常绘制。修复测试保留默认月纱身份、唯一img、真实src、可见/入视口及解码断言，现有工匠断言与布局/经济断言不变；Desktop归档增加既有summon-mobile.png，不改运行组件/依赖/门禁/重试。实际下载[普通13张](https://github.com/kunlong-luo/monster-apartment/actions/runs/47248390504/artifacts/15797275077)和[研究14张](https://github.com/kunlong-luo/monster-apartment/actions/runs/47248390504/artifacts/15792634507) PNG，逐项查看缩略预览，累计74张（含不同模式及重复构图，不是74个独立缺陷）。手机第四房门已显示于剧情卡之上；普通欢迎、大厅、公寓双端可见，部分Next徽标仍入镜；六门研究图四视口仍是未批准素材，不能当正式公寓。未取得本轮召唤成功截图、房间及图鉴完整修复后证据；其余首屏/滚动/tooltip/水合与DPR2欠账仍待验。Pixel与Gameplay最后查询仍运行，旧候选CI不继承给本修复。此次准备提交为cb7eb4c直接子提交，未本地执行，U14不关闭，不进入U15/U16、不合并main、不发布、不重评、不新增分支或文件。
 

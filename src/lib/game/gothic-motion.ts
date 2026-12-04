@@ -31,3 +31,18 @@ export function useGothicMotion(){
   };
   return {reduced,toggle};
 }
+
+const systemMotionQuery='(prefers-reduced-motion: reduce)';
+function subscribeSystemMotion(onChange:()=>void){
+  const media=window.matchMedia(systemMotionQuery);
+  media.addEventListener('change',onChange);
+  return ()=>media.removeEventListener('change',onChange);
+}
+function readSystemMotion(){return window.matchMedia(systemMotionQuery).matches;}
+function serverSystemMotion(){return false;}
+
+/** Use the same initial snapshot during SSR and hydration, then subscribe
+ * to the actual system preference, including changes during gameplay. */
+export function useSystemReducedMotion(){
+  return useSyncExternalStore(subscribeSystemMotion,readSystemMotion,serverSystemMotion);
+}

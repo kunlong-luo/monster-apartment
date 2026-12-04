@@ -1,8 +1,7 @@
 'use client';
 
 import {ReliableImage as Image} from '@/components/game/reliable-image';
-import {useReducedMotion} from 'motion/react';
-import {useGothicMotion} from '@/lib/game/gothic-motion';
+import {useGothicMotion,useSystemReducedMotion} from '@/lib/game/gothic-motion';
 import {ROOM_ART_MANIFEST,roomPublicAssetPath} from '@/core/room-art-manifest';
 import {roomStoryLightTone} from '@/core/room-performance';
 import type {RoomPose} from '@/core/room-performance';
@@ -47,7 +46,7 @@ export function RoomSceneBackdrop({id,previewUrl=null,scenicUrl=null,cinematicPo
   const showHD=backgroundProduction||Boolean(previewUrl||scenicUrl);
   const source=previewUrl??scenicUrl??roomPublicAssetPath(backgroundProduction
     ?art.productionAssets.background:art.conceptPreview);
-  const systemReduced=useReducedMotion();
+  const systemReduced=useSystemReducedMotion();
   const {reduced:gameReduced}=useGothicMotion();
   const pageVisible=usePageVisibility();
   const still=Boolean(systemReduced||gameReduced||!pageVisible);

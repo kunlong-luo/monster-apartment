@@ -3,7 +3,8 @@
 import './character-gallery-scene.css';
 import Link from 'next/link';
 import {useRouter,useSearchParams} from 'next/navigation';
-import {useEffect,useState,useSyncExternalStore} from 'react';
+import {useEffect,useState} from 'react';
+import {useSystemReducedMotion} from '@/lib/game/gothic-motion';
 import type {CSSProperties} from 'react';
 import {motion} from 'motion/react';
 import {Archive,BookOpen,Brain,Crown,DoorOpen,Dumbbell,Eye,Flame,Focus,Gem,HandHeart,Heart,HeartPulse,Hourglass,Image as ImageIcon,Leaf,Mail,MessageCircle,MoonStar,Palette,Shield,Swords,Waves} from 'lucide-react';
@@ -68,15 +69,6 @@ const STRENGTH_ICON:Partial<Record<AbilityKey,LucideIcon>>={
 };
 
 
-const systemMotionQuery='(prefers-reduced-motion: reduce)';
-function subscribeSystemMotion(onChange:()=>void){
-  const media=window.matchMedia(systemMotionQuery);
-  media.addEventListener('change',onChange);
-  return ()=>media.removeEventListener('change',onChange);
-}
-function readSystemMotion(){return window.matchMedia(systemMotionQuery).matches;}
-function serverSystemMotion(){return false;}
-
 export function CharacterGalleryScene({routeVisitor}:{routeVisitor?:WorkerCharacterId}){
   const router=useRouter();
   const searchParams=useSearchParams();
@@ -92,7 +84,7 @@ export function CharacterGalleryScene({routeVisitor}:{routeVisitor?:WorkerCharac
   const [archiveOpen,setArchiveOpen]=useState(false);
   // Match the static server markup during hydration, then honor the
   // browser's real preference (including changes while the game is open).
-  const prefersReducedMotion=useSyncExternalStore(subscribeSystemMotion,readSystemMotion,serverSystemMotion);
+  const prefersReducedMotion=useSystemReducedMotion();
 
   useEffect(()=>{void ensureWorkshopWorld();},[]);
   // A room is a deep-linkable subscene of /characters/, not a separate

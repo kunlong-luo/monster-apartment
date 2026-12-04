@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import {useEffect,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
-import {motion,useReducedMotion} from 'motion/react';
-import {useGothicMotion} from '@/lib/game/gothic-motion';
+import {motion} from 'motion/react';
+import {useGothicMotion,useSystemReducedMotion} from '@/lib/game/gothic-motion';
 
 /**
  * Shared Tailwind CSS v4 primitives for the Gothic game HUD.
@@ -258,7 +258,7 @@ export function GothicModal({
   closeLabel?:string;
 }){
   const dialog=useRef<HTMLElement>(null);
-  const systemReduced=useReducedMotion();
+  const systemReduced=useSystemReducedMotion();
   const {reduced:gameReduced}=useGothicMotion();
   const reduced=Boolean(systemReduced||gameReduced);
   const fade={duration:reduced ? 0.01 : 0.2};

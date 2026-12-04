@@ -386,3 +386,32 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     }
   });
 }
+
+// Direct room entry renders the modal and lighting during initial hydration.
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`YueSha deep link honors initial and live reduced motion without hydration mismatch at ${viewport.width}px`,async({page})=>{
+    const hydration:string[]=[];
+    const mismatch=/hydration|hydrated but some attributes|server rendered HTML/i;
+    page.on('console',message=>{if(mismatch.test(message.text()))hydration.push(message.text());});
+    page.on('pageerror',error=>{if(mismatch.test(error.message))hydration.push(error.message);});
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.goto('/apartment/?visit=yuesha');
+    const dialogue=page.getByRole('dialog',{name:'与月纱交谈'});
+    const room=page.getByTestId('yuesha-private-room');
+    const light=room.getByTestId('room-story-light');
+    await expect(dialogue).toBeFocused();
+    await expect(room).toBeVisible();
+    await expect(page.getByTestId('ga-coins')).toHaveText(String(newWorkshop().coins));
+    await expect(light).toHaveAttribute('data-motion','still');
+    await expect(dialogue).toHaveCSS('opacity','1');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await expect(light).toHaveAttribute('data-motion','playing');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await expect(light).toHaveAttribute('data-motion','still');
+    await dialogue.getByRole('button',{name:'关闭月纱对话'}).click();
+    await expect(dialogue).toHaveCount(0);
+    await expect(page).toHaveURL(/\\/apartment\\/?$/);
+    expect(hydration).toEqual([]);
+  });
+}
