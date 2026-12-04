@@ -275,8 +275,14 @@ test('320px and 390px summon HUD keeps resource row and core actions in first sc
       await expect(element).toBeVisible();
     await expect(page.getByRole('navigation',{name:'月影契约世界导航'})).toHaveCount(0);
     if(width===390){
-      const hero=page.getByTestId('summon-featured-portrait').locator('img[data-portrait-source="dedicated-heroine"]');
+      // The default mythic pool uses YueSha's bust, not a worker face crop.
+      const featured=page.getByTestId('summon-featured-portrait');
+      await expect(featured).toHaveAttribute('data-featured-character','yuesha');
+      const hero=featured.locator('img');
+      await expect(hero).toHaveCount(1);
+      await expect(hero).toHaveAttribute('src',/yuesha-bust-v3/);
       await expect(hero).toBeVisible();
+      await expect(hero).toBeInViewport();
       await expect.poll(()=>hero.evaluate(img=>img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0)).toBe(true);
       await page.screenshot({path:'test-results/summon-mobile.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
     }

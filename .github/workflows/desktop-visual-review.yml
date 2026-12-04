@@ -191,6 +191,7 @@ jobs:
             visual-evidence/**/*.png
             visual-evidence/lobby-dpr/*.json
             test-results/desktop-*.png
+            test-results/summon-mobile.png
             test-results/**/test-failed-*.png
             test-results/**/error-context.md
           if-no-files-found: warn
