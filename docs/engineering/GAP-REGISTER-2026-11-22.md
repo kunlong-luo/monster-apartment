@@ -23,7 +23,7 @@
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 专项通过（93c2166 四项CI，324 Vitest、265 browser/262 passed/3 skipped/0 flaky/0 failed） |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 专项通过（c26ef8c 同SHA四项CI，324 Vitest、275 browser/272 passed/3 skipped/0 flaky/0 failed；双端显式恢复/重置缺锁与写失败专项） |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
-| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计74张；cb7eb4c Quality/Pixel通过，Desktop/Gameplay同一召唤选择器失败；新增月纱直链水合修复候选，双端独立复验待完成 |
+| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计74张；69e69fb 新增测试URL语法错误阻塞Quality/Desktop/Gameplay，已准备最小修复，召唤及双端水合尚待独立复验 |
 | U15 | 完整回归 | U14 | 同 SHA Quality、Desktop、Pixel、Gameplay full 全通过，0 flaky | 待办（U14 前置待验） |
 | U16 | 合并发布 | U15 | PR 合并，main 同 SHA Quality/Pages 与线上核验 | 待办 |
 
@@ -88,6 +88,9 @@
 ## R14.1-U · 单一经营体系切换（候选，最高优先）
 
 
+
+
+U14 第五批编译阻塞修复（2026-12-04）：[69e69fb](https://github.com/kunlong-luo/monster-apartment/commit/69e69fb07b30b8077c8f7895c7508fbc55117b6c) [Quality checks](https://github.com/kunlong-luo/monster-apartment/actions/runs/47254160450/job/144777111269) 与 [static-export](https://github.com/kunlong-luo/monster-apartment/actions/runs/47254160450/job/144777111646) 均因 e2e/gothic-apartment.spec.ts:414 TS1127 非法字符失败；[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/47254160560/job/144777111514) 与 [Desktop普通job](https://github.com/kunlong-luo/monster-apartment/actions/runs/47254160472/job/144777111572) 同一处 Invalid regular expression flag，未完成测试收集或后续专项，不得计为278项已执行、也不能判断第四批水合修复成败。Pixi独立job通过，设计/资源/路径审计成功，Lint/Vitest/静态导出后续被跳过；Desktop此前导航3、欢迎8及大厅/公寓各1项定向通过，研究/Pixel仍在途（查询时）。原因是上一轮新增URL断言重复转义；本次从同文件既有正确URL断言逐字复用，保留关闭后回公寓根路径且无visit参数的要求，不删断言、不改时限/重试/门禁。用JS RegExp实际验证5组URL（本地有/无斜线、Pages子路径、拒绝visit参数及错误路由）均符合预期；非本地TypeScript/Playwright全量执行。仅1测试行+既有2份文档修订，运行代码不变，无新增文件/依赖/分支；新SHA须独立CI，预计278 browser/324 Vitest。旧SHA已明确阻塞，选择接入最小修复而不等无关在途检查，旧run若取消不算通过；累计人工阅图仍74张，无新增。U14未关闭，继续核查实际召唤、月纱双端水合/图鉴、四房及剩余首屏/滚动/tooltip/研究隔离，不合并main、不发布、不重评。
 
 U14 第四批水合修复候选（2026-12-04）：cb7eb4c [Gameplay full原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47248390484/job/144757586772) 276项/272 passed/1 failed/3 skipped（20.3m），重试仍失败，唯一失败是与Desktop相同的默认月纱召唤选择器。CJK安装及Noto Sans/Serif CJK SC实际匹配成功，未阅本次[玩法截图](https://github.com/kunlong-luo/monster-apartment/actions/runs/47248390484/artifacts/15802665461)与[Pixel归档](https://github.com/kunlong-luo/monster-apartment/actions/runs/47248390486/artifacts/15796950443)。日志另有3次React hydration mismatch（02:07:04、02:12:17、02:12:28 UTC），均在ApartmentPage月纱直链：GothicModal section opacity/transform及RoomSceneBackdrop still类/属性在SSR与客户端reduced设置不一致。复用第三批a3780b8的召唤选择器及截图归档修复，在现有gothic-motion.ts集中原图鉴已采用的useSyncExternalStore系统媒体订阅，统一SSR false快照、客户端真实matchMedia及change，图鉴、GothicModal、RoomSceneBackdrop复用；原游戏内设置/页面可见性/弹窗焦点、退出及故事逻辑保留，不使用suppressHydrationWarning，不隐藏错误。新增1440/390两条月纱直链初始reduce、切换no-preference/reduce、真实房间光效still/playing、可见/焦点/关闭、hydration日志检查。预计278 browser/324 Vitest，未本地运行，不声称新候选通过；不穷尽其他Motion调用或全部水合问题。累计阅图仍74张；下一步独立四项CI及实际双端截图复验。仅既有文件，无新增依赖/目录/分支，不改变经济/存档/路由/原画状态。U14未关闭，U15/U16待办，main不变、不发布、不重评。
 

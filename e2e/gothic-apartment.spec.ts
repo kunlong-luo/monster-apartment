@@ -411,7 +411,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     await expect(light).toHaveAttribute('data-motion','still');
     await dialogue.getByRole('button',{name:'关闭月纱对话'}).click();
     await expect(dialogue).toHaveCount(0);
-    await expect(page).toHaveURL(/\\/apartment\\/?$/);
+    await expect(page).toHaveURL(/\/apartment\/?$/);
     expect(hydration).toEqual([]);
   });
 }
