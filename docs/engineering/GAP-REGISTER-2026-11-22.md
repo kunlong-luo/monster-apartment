@@ -23,7 +23,7 @@
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 专项通过（93c2166 四项CI，324 Vitest、265 browser/262 passed/3 skipped/0 flaky/0 failed） |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 专项通过（c26ef8c 同SHA四项CI，324 Vitest、275 browser/272 passed/3 skipped/0 flaky/0 failed；双端显式恢复/重置缺锁与写失败专项） |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
-| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计152张；c970ab5 Quality/Pixel通过，Desktop及full失败（2 failed/1 flaky）；用户反馈大厅上置，居中/采购44px/手机设备入口修复待复验 |
+| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计156张；d066f79 Quality/Pixel及桌面居中/采购定向通过；Desktop/full在途；移动活动卡遮脸及短屏风险保留 |
 | U15 | 完整回归 | U14 | 同 SHA Quality、Desktop、Pixel、Gameplay full 全通过，0 flaky | 待办（U14 前置待验） |
 | U16 | 合并发布 | U15 | PR 合并，main 同 SHA Quality/Pages 与线上核验 | 待办 |
 
@@ -95,6 +95,9 @@
 
 
 
+
+
+U14 第十二轮大厅居中实机复验（2026-12-04）：正式候选d066f79 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119846) 全部success，checks原日志63/63文件、324/324 Vitest、review-unreachable 0；静态导出/Pixi通过；[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119854) success。实际下载同SHA [Pixel ZIP](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119854/artifacts/15809739709) 20张PNG及report.json，实际打开其中四张大厅图（1440×900 DPR1原图、1648×928 DPR2缩览、390×844 DPR2缩览、390×550 DPR2缩览），累计CI阅图156张（含重复构图，非独立场景数）；其余16未阅。本轮桌面1440、1648真实画面左住客+主线、右活动+入口明显围绕视口中线，横向外边距均衡，品牌/资源/地图仍在顶部，中央人物保留；1440图可见左组约y249–640、右组239–668（人工读图估算，非DOM精确测量），中心约444.5/453.5对450；对应截图仍有Next开发徽标，不作正式生产图。390×844活动卡遮住部分月纱面部，390×550短屏脸部可见但活动卡遮身体、上部控件密集；旧r12-lobby-mobile-art-clearance只保护卡高/固定底边<=328与命中，未明确脸部保护区，记录独立移动端构图欠账，后续以真实独立竖幅原画与面部区域验收，不盲删主线/召唤功能。Desktop [run](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119853) 前置手机召唤、四场景desktop smoke（含三桌面居中、采购44px）、场景研究job均已success；Desktop整体及Gameplay [run](https://github.com/kunlong-luo/monster-apartment/actions/runs/47268119848) 仍in_progress，工坊普通AVIF和1440选工匠flaky终态待核实。此轮不改运行代码/测试，不中断长回归；仅两既有文档准备提交及PR现行证据同步，待原CI终态统一接入。独立试玩仍未部署，不能把旧Pages当候选。U14未关闭，不合并main、不发布、不重评、不新增分支。
 
 U14 第十一轮用户反馈与确定性失败修复（2026-12-04）：用户上传线上大厅截图，指出左右功能集中顶部、下部留白不均；其页面为既有Pages，不是候选c970ab5。实际源码gothic-reference-layout.css --reference-top clamp(160px,18vh,186px)、--reference-event-top clamp(124px,14.1vh,148px)和旧R13.1-H E2E右栏bottom<80%将上置布局固化。按用户要求在现有桌面断点用共享组高预算计算左右各完整主体组围绕视口中线定位，保持等外边距、原卡高、中央月纱、顶栏品牌/资源/地图、手机模式，矮桌面紧凑变量收敛；不重复新增CSS入口。替换过时80%约束为中心偏差、边距、资料不遮挡、底部安全、全部9真实入口trial命中及三尺寸截图，原卡高/tooltip/溢出不降级。c970ab5 Quality/Pixel成功，Desktop [144795542717](https://github.com/kunlong-luo/monster-apartment/actions/runs/47259612883/job/144795542717) 普通四场景29 passed/1 failed（390采购36px<44px），前置手机召唤专项成功（未阅新归档）；研究job成功。Gameplay [144795542690](https://github.com/kunlong-luo/monster-apartment/actions/runs/47259613002/job/144795542690) 278项/272 passed/2 failed/1 flaky/3 skipped、23.4m：采购同36px确定性失败；新增390设备测试误点手机隐藏桌面布局按钮、90s超时；1440 queued assignment moved machine首次worker aria-pressed false、retry成功，根因待核实，不删断言。修复真实采购按钮min-height:44px于既有gothic-world.css；设备测试按viewport选择可见的真实console-tab-equipment或PC布局切换，原解码及操作不变。不将失败归因于环境、不放宽零flaky门禁；剩余1440选工匠不稳定待诊断，未本地执行。用户验收入口不足另记迭代手册：先同SHA自动化与独立预览可行性审查，隔离存档/权限，不自动发布未通过候选、不虚构网址；当前可看线上旧版/CI截图，不能当最新候选试玩。累计阅图152（用户截图独立反馈不计CI数量）；新增改动须同SHA独立CI及实际居中截图，U14未关闭，不合并main、不发布、不重评。
 
