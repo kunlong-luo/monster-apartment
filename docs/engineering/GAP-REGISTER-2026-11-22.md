@@ -6,7 +6,9 @@
 
 状态：待办 / 候选（已提交但未验）/ 通过（有同 SHA 证据）/ 阻塞。一个任务或一个不可分割的缺陷簇完成后更新此表；先验收前置再继续，未通过不扩展。无需另建任务文档；涉及后续产品设计的具体数值在实施前验证，不提前伪造。
 
-**2026-12-05 当前权威状态（覆盖下方历史候选记录）：** U01–U16 原定范围通过。PR #65 按固定正式候选 `5146909bc1eebcb4c3b3ba7db5ddb30412d40527` 解除 Draft，以 merge commit 合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)（2026-12-05 04:09:25 UTC）。合并 SHA 主线 Quality/Pages 成功，线上七路由可访问且有真实页面内容；实际分支已仅剩 main，I01 人物身份/角色卡/工匠/私室映射清点已按冻结条件通过并关闭；下一唯一任务 **I02 收敛重复角色定义**（尚未启动）。不再重开 U14/U15、不扩范围、不重评商业发行。I01 测试 SHA 8b481fd 的 Quality/Pages 已成功；此次纯文档 SHA 另核。
+**2026-12-05 当前权威状态（覆盖下方历史候选记录）：** U01–U16 原定范围通过。PR #65 按固定正式候选 `5146909bc1eebcb4c3b3ba7db5ddb30412d40527` 解除 Draft，以 merge commit 合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)（2026-12-05 04:09:25 UTC）。合并 SHA 主线 Quality/Pages 成功，线上七路由可访问且有真实页面内容；实际分支已仅剩 main，I01 人物身份/角色卡/工匠/私室映射清点已按冻结条件通过并关闭；当前唯一任务 **I02 收敛重复角色定义**（已制作候选并完成限定验证，运行代码未提交，完整验收阻塞）。不再重开 U14/U15、不扩范围、不重评商业发行。I01 测试 SHA 8b481fd 的 Quality/Pages 已成功；此次纯文档 SHA 另核。
+
+**I02 当前进展（2026-12-05）：** 以 [11d3547](https://github.com/kunlong-luo/monster-apartment/commit/11d3547b0feb14ef55c3926d42a2534a39077190) 为候选基线，Quality/Pages 均 success；现有 20 文件候选补丁（+124/-114），56 个旧区块校验值匹配，提取代码的独立 TypeScript/Node 验证 40/40 通过。补丁、边界与证据详见[当前架构 I02](../CURRENT_ARCHITECTURE.md)。git 远程 DNS 失败，完整仓库未检出，正式 Vitest/构建/真实浏览器尚未执行；本次仅两份既有 Markdown 记录状态，不提交候选运行代码，不声称上线或关闭。恢复研发环境后直接应用并验收候选，不重复 I01；I02 仍为唯一当前任务，I03 等待 I02 通过，不新建分支或平行台账。
 
 **U16 发布证据：** 固定正式候选 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/47474338154)、[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/47474338158)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/47474338162)、[Gameplay full 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47474338180/job/145530107795) 均成功，278项/275 passed/3 skipped/0 failed/0 flaky，27.1m。主线 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/47477115531)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/47477192274)（build 与 deploy 两 job success）、[工坊性能](https://github.com/kunlong-luo/monster-apartment/actions/runs/47477115553)、[WebGL](https://github.com/kunlong-luo/monster-apartment/actions/runs/47477115535) 均 success；额外 [Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/47477115542) 已 success；[Gameplay full](https://github.com/kunlong-luo/monster-apartment/actions/runs/47477115580/job/145539103856) 已 success，275 passed/3 skipped/0 failed/0 flaky，30.5m。对 [正式线上](https://kunlong-luo.github.io/monster-apartment/) 及 apartment/workshop/town/orders/characters/warehouse 六条子路由实时 HTTP 请求均 200，读取到欢迎页 V3.109.0、新版公寓引导、工坊设备、统一交易/委托/仓库账簿及五张图鉴卡内容；不是人工逐项交互试玩、截图人审或逐资源解码，也不以版本号证明唯一 SHA，发布 SHA 由 Pages 工作流绑定。合并后逐一比较 11 个非 main 分支，均 ahead_by=0；现已分页复核仅 main（用户自行删除），详见 [PR 最终记录](https://github.com/kunlong-luo/monster-apartment/pull/65#issuecomment-7431639473)。
 
@@ -42,7 +44,7 @@
 | ID | 任务 | 前置 | 验收 |
 | --- | --- | --- | --- |
 | I01 | 清点人物身份和角色卡、工匠、私室映射（通过，已关闭） | U16 | 四人唯一 ID、卡牌变体与人物身份分离；175份运行源码清点、326测试、U16遗留CI全绿 |
-| I02 | 收敛重复角色定义（下一唯一任务，待执行） | I01 | 公寓/大厅/图鉴/派工同源名称、身份与肖像 |
+| I02 | 收敛重复角色定义（当前唯一任务，候选待验） | I01 | 公寓/大厅/图鉴/派工同源名称、身份与肖像；20 文件候选与 40 项限定验证，正式源码/浏览器验收待完成 |
 | I03 | 明确剧情访问与契约拥有规则 | I02 | 不混淆故事人物与随机获得的卡片 |
 | I04 | 明确星币、晶核、召唤券、碎片来源及用途 | I03 | 每种资源唯一权威账本、无无主币 |
 | I05 | 设计共同事务与旧专项存档迁移 | I04 | 并发、失败回滚、重试、幂等、原档保留方案 |
