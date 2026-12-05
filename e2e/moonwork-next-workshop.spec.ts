@@ -981,6 +981,8 @@ async function u10NativeButton(tab:Page,button:Locator,label:string){
   // Allow only subpixel geometry jitter, not a different hit target.
   let previous:{x:number;y:number;width:number;height:number}|null=null;
   let point={x:0,y:0};
+  let lastHit:unknown=null;
+  try{
   await expect.poll(async()=>{
     if(await tab.evaluate(()=>document.visibilityState)!=='visible'){
       await tab.bringToFront();
@@ -1012,9 +1014,26 @@ async function u10NativeButton(tab:Page,button:Locator,label:string){
     if(stable)point={x:hit.x,y:hit.y};
     // On failure retain the actual obstruction/visibility/geometry instead
     // of a bare false; never dispatch a synthetic or forced action.
-    return {...hit,stable};
+    lastHit={...hit,stable};
+    return lastHit;
   },{timeout:15_000,message:`U10 ${label} real button must be stable and unobscured`}).toMatchObject({stable:true});
+  }catch(error){
+    await test.info().attach('u10NativeButton-last-native-hit',{body:JSON.stringify(lastHit,null,2),contentType:'application/json'});
+    console.error('u10NativeButton last native hit:',JSON.stringify(lastHit));
+    throw error;
+  }
   await tab.mouse.click(point.x,point.y);
+}
+
+// Native confirmation must be observed and accepted before waiting for the
+// queued transaction. A navigation auto-wait cannot establish reset success.
+async function u10ConfirmReset(tab:Page){
+  const accepted=tab.waitForEvent('dialog',{timeout:15_000}).then(async dialog=>{
+    const type=dialog.type();
+    await dialog.accept();
+    expect(type).toBe('confirm');
+  });
+  await Promise.all([accepted,u10NativeButton(tab,tab.getByTestId('v2-reset'),'confirmed reset')]);
 }
 
 
@@ -1221,8 +1240,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       await expect(buy).toBeEnabled();
       await u10DeviceCompete(context,[
         {tab:page,click:async()=>{
-          page.once('dialog',dialog=>void dialog.accept());
-          await page.getByTestId('v2-reset').click({timeout:15_000});
+          await u10ConfirmReset(page);
         }},
         {tab:peer,click:()=>u10NativeButton(peer,peer.getByTestId('v2-shift'),'old day shift')},
         {tab:town,click:()=>u10NativeButton(town,buy,'old day purchase')},
@@ -1279,8 +1297,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         await u10DeviceCompete(context,[
           {tab:peer,click:()=>u10NativeButton(peer,peer.getByTestId('v2-shift'),'shift before reset')},
           {tab:page,click:async()=>{
-            page.once('dialog',dialog=>void dialog.accept());
-            await page.getByTestId('v2-reset').click({timeout:15_000});
+            await u10ConfirmReset(page);
           }},
         ],before);
         await day(3);
@@ -1347,6 +1364,8 @@ async function u10DevicePlot(tab:Page,index:number,mobile:boolean){
   // mobile camera needs native scrolling. Never retry a plot command.
   let previous:{x:number;y:number;width:number;height:number}|null=null;
   let point={x:0,y:0};
+  let lastHit:unknown=null;
+  try{
   await expect.poll(async()=>{
     if(await tab.evaluate(()=>document.visibilityState)!=='visible'){
       await tab.bringToFront();
@@ -1380,8 +1399,14 @@ async function u10DevicePlot(tab:Page,index:number,mobile:boolean){
     if(hit.ready&&!stable)await tab.mouse.move(hit.x,hit.y);
     previous=hit.ready?hit:null;
     if(stable)point={x:hit.x,y:hit.y};
-    return {...hit,stable};
+    lastHit={...hit,stable};
+    return lastHit;
   },{timeout:15_000,message:`U10 plot ${index} must be visible and stable`}).toMatchObject({stable:true});
+  }catch(error){
+    await test.info().attach('u10DevicePlot-last-native-hit',{body:JSON.stringify(lastHit,null,2),contentType:'application/json'});
+    console.error('u10DevicePlot last native hit:',JSON.stringify(lastHit));
+    throw error;
+  }
   await tab.mouse.click(point.x,point.y);
 }
 async function u10DeviceCompete(context:BrowserContext,commands:ReadonlyArray<{tab:Page;click:()=>Promise<void>}>,initial:WorkshopState){

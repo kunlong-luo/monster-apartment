@@ -722,6 +722,8 @@ test('R06 625px console matches reserved stage clearance',async({page})=>{
 test('R09 Pixi samples running grid frames and freezes diagnostics in cinematic mode',async({page})=>{
   test.setTimeout(150_000);
   await page.setViewportSize({width:1440,height:900});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.bringToFront();
   await page.goto('/workshop/');
   await expect(page.locator('#root')).toHaveAttribute(
     'data-runtime-ready','true',{timeout:30_000});
@@ -733,9 +735,23 @@ test('R09 Pixi samples running grid frames and freezes diagnostics in cinematic 
   // Reports publish every 32 samples, one in four Pixi frames (128 frames).
   // Software WebGL on shared CI can exceed 20s for those frames; this is a
   // cadence wait, not an FPS performance gate.
-  await expect.poll(async()=>Number(
-    await stage.getAttribute('data-frame-samples')),{timeout:60000})
-    .toBeGreaterThanOrEqual(32);
+  let lastFrameState:unknown=null;
+  try{
+    await expect.poll(async()=>{
+      if(await page.evaluate(()=>document.visibilityState)!=='visible')await page.bringToFront();
+      const state=await stage.evaluate(el=>({
+        visibility:document.visibilityState,ticker:el.dataset.pixiTicker,
+        mode:el.dataset.presentationMode,frameCap:el.dataset.pixiFrameCap,
+        samples:Number(el.dataset.frameSamples??0),
+      }));
+      lastFrameState=state;
+      return state.visibility==='visible'&&state.ticker==='running'&&state.mode==='grid'?state.samples:0;
+    },{timeout:60000}).toBeGreaterThanOrEqual(32);
+  }catch(error){
+    await test.info().attach('pixi-last-frame-state',{body:JSON.stringify(lastFrameState,null,2),contentType:'application/json'});
+    console.error('Pixi last frame state:',JSON.stringify(lastFrameState));
+    throw error;
+  }
   const readings=await stage.evaluate(element=>{
     const keys=['frameSamples','frameWindow','frameIntervalP50Ms',
       'frameIntervalP95Ms','frameUpdateP95Ms','frameUpdateMaxMs'] as const;

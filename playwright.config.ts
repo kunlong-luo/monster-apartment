@@ -21,6 +21,7 @@ export default defineConfig({
       origins: [{origin:baseURL,localStorage:[{name:'monster-apartment:welcome-entered:v1',value:'1'}]}],
     },
     trace: 'on-first-retry',
+    screenshot: 'only-on-failure',
   },
   projects: [{ name: 'chromium', use: {
     ...devices['Desktop Chrome'],

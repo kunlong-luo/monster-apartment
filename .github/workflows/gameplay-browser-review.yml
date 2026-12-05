@@ -98,7 +98,9 @@ jobs:
         run: pnpm exec playwright test e2e/route-health.spec.ts e2e/gothic-desktop-hud.spec.ts e2e/gothic-desktop-scenes.spec.ts --workers=1 --retries=0
       - name: Full gameplay/visual regression (milestone)
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.suite == 'full' }}
-        run: pnpm e2e
+        # The milestone includes real foreground tabs and software WebGL.
+        # Isolate unrelated cases; each multi-tab test still competes for real locks.
+        run: pnpm e2e --workers=1
       - name: Upload milestone screenshots
         if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'full') }}
         uses: actions/upload-artifact@v4
@@ -120,6 +122,9 @@ jobs:
             visual-evidence/workshop/mobile-workshop-reduced-motion-r107-390.png
             test-results/**/test-failed-*.png
             test-results/**/error-context.md
+            test-results/**/trace.zip
+            test-results/**/attachments/*.json
+            visual-evidence/lobby/mobile-art-clearance-*.png
           if-no-files-found: warn
           retention-days: 14
 

@@ -23,7 +23,7 @@
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 专项通过（93c2166 四项CI，324 Vitest、265 browser/262 passed/3 skipped/0 flaky/0 failed） |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 专项通过（c26ef8c 同SHA四项CI，324 Vitest、275 browser/272 passed/3 skipped/0 flaky/0 failed；双端显式恢复/重置缺锁与写失败专项） |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
-| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计186张；3e954bb Quality/Pixel通过，手机面部实机改善；Desktop热区命中失败，tooltip定位冲突修复待接入，full在途 |
+| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计186张；3e954bb Quality/Pixel通过、Desktop失败/full 268 passed/3 failed/4 flaky/3 skipped；热区修复及里程碑隔离/真实确认/诊断待复验 |
 | U15 | 完整回归 | U14 | 同 SHA Quality、Desktop、Pixel、Gameplay full 全通过，0 flaky | 待办（U14 前置待验） |
 | U16 | 合并发布 | U15 | PR 合并，main 同 SHA Quality/Pages 与线上核验 | 待办 |
 
@@ -100,6 +100,9 @@
 
 
 
+
+
+U14 第十七轮完整回归终态与执行隔离（2026-12-05）：正式3e954bb Quality/Pixel success，Desktop手机热区失败，完整 [Gameplay原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47295830278/job/144915048880) 278项/268 passed/3 failed/4 flaky/3 skipped（37.2m），hydration相关词0匹配；原1440 moved machine assignment不在失败/跳过清单。3最终失败为手机人物热区（已有1bce0d3修复）、390旧日期/采购跨重置（首次v2-reset locator.click已实际click后等待scheduled navigation 15s，重试等待visible/enabled/stable超时）、R09帧采样（两次60s内0，需32）；4 flaky为390 disable-delivery/pause/same-day shift、1440旧salvage与upgrade，均首次native按钮稳定命中等待失败后重试通过。无证据证明事务不变量失败或唯一CI根因；此前toMatchObject只显示stable差异，trace仅生成但未上传。候选：复用u10NativeButton并显式等待真实confirm/accept处理两处跨标签重置，仍真实单击、原锁队列/完整存档断言；native按钮/地块失败附最后实际hit JSON并console输出；R09明确正常动效、前台恢复及记录实际visibility/ticker/mode/cap/samples，保留32样本、60s、有限数值和停止后冻结断言。完整Gameplay里程碑从2 worker调整为1（跨独立测试隔离资源/前台；每个测试内真实多个页面、锁持有与排队/并发未变），不改变其他工作流、重试、failOnFlakyTests、测试数、跳过条件；这是隔离实验并非已证实根因，不保证耗时缩短。既有Playwright失败截图开启、Gameplay补归档retry trace/JSON与手机保护图，便于复盘。基于1bce0d3连续提交，原full均已终态后可非强制接入；未本地执行或新SHA CI。累计阅图186不变；保留手机热区/完整回归、短屏、AVIF、DPR2/正式原画与独立预览，U14未关闭，不合并main、不发布、不重评、不增分支/依赖。
 
 U14 第十六轮手机布局实机与人物热区定位冲突（2026-12-04）：正式3e954bb [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/47295830336) success，checks原始日志63/63、324/324 Vitest、review-unreachable 0，静态导出/Pixi成功；[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/47295830099) success。实际下载[Pixel ZIP](https://github.com/kunlong-luo/monster-apartment/actions/runs/47295830099/artifacts/15822009952) 20张PNG并打开4张大厅缩览（1440×900、1648×928、390×844、390×550；后两者DPR2）：桌面居中保持，正常与短屏手机任务/人物交互下置、面部可见，短屏底部卡仍盖腿部、资源胶囊距脸较近，保留高清/构图欠账；截图含Next开发徽标，不是正式生产图。累计CI阅图186张（含重复构图；本归档另16未阅）。[Desktop普通日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47295830201/job/144915049609) 失败于r12-lobby-mobile-art-clearance:65 center faceHit=false，此前该次几何/解码/七地地图断言已执行，后续四入口trial/短屏循环及召唤、四场景、A05等未完成，研究job通过。实际下载[Desktop失败归档](https://github.com/kunlong-luo/monster-apartment/actions/runs/47295830201/artifacts/15820434899) 11PNG+1 error-context，读取失败上下文（没有失败PNG），未重复阅图。源码查得gothic-lobby.tsx人物热区absolute工具类同时有data-tooltip；app/globals.css非layer [data-tooltip]{position:relative}在CSS cascade优先于Tailwind utilities，gothic-polish.css已提供独立hover/focus交谈提示，因此去除热区冗余data-tooltip（保留aria-label/onClick、原百分比inset、专用提示），不改全局tooltip、不增加覆盖层，不放宽布局断言。扩展原专项先验position:absolute，保留中心真实elementFromPoint、诊断实际hit/rect/position，再按原坐标一次鼠标点击并断言打开真实月纱对话和关闭后恢复，保留四入口trial及七地点/召唤/PC断言。失败快照本身未含计算样式，源码cascade冲突是明确修复依据，最终命中仍须新CI验证。完整Gameplay [47295830278](https://github.com/kunlong-luo/monster-apartment/actions/runs/47295830278) 查询仍in_progress，保留原run，不取消；此准备提交未执行本地或独立CI，待原full终态再接入。U14未关闭，保留多标签地块复验、短屏、AVIF构建警告、原画及独立预览欠账，不合并main、不发布、不重评、不增分支。
 
