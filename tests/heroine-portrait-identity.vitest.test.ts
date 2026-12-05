@@ -5,8 +5,45 @@ import {resolve} from 'node:path';
 import {HEROINE_FACE_ART,getCardFace,getApprovedCardCg,getCardPortraitFallback,getCardPortraitKind,getCardArtTier,artworkPixelBudget,getSelectedCardPreview,getCollectibleCardArt,CARD_PREVIEW_PATHS,YUESHA_ECLIPSE_PREVIEW_PATH} from '../src/components/summon/heroine-portrait-assets';
 import cgManifest from '../public/art/characters/cg-manifest.json';
 import {GACHA_CHARACTERS,GACHA_POOLS} from '../src/lib/summon/gacha-engine';
+import {CHARACTER_CARDS} from '../src/core/character-collection';
+import {CHARACTER_PROFILES,CHARACTER_ROOM_OBJECTS,WORKER_DIALOGUES} from '../src/core/character-life';
+import {ROOM_ART_MANIFEST} from '../src/core/room-art-manifest';
+import {ROOM_CONVERSATION_TOPICS} from '../src/core/room-conversations';
+import {COVENANT_BEASTS} from '../src/lib/summon/covenant-beasts';
+import {PATRON_NAME,WORKERS} from '../engine/src/workshop-model';
+import roomManifest from '../public/art/rooms/manifest.json';
 
 describe('character portrait visual identity',()=>{
+  it('keeps person, contract card, worker, room and portrait namespaces aligned',()=>{
+    const people=['brook','cinder','fern','yuesha'];
+    const workerIds=['brook','cinder','fern'] as const;
+    const ownership={
+      'brook-tide':'brook','cinder-ember':'cinder','fern-spring':'fern',
+      'yuesha-eclipse':'yuesha','yuesha-vow':'yuesha',
+    } as const;
+    expect(Object.keys(CHARACTER_PROFILES).sort()).toEqual(people);
+    for(const [id,profile] of Object.entries(CHARACTER_PROFILES))expect(profile.id).toBe(id);
+    for(const index of [HEROINE_FACE_ART,ROOM_ART_MANIFEST,roomManifest.rooms,
+      CHARACTER_ROOM_OBJECTS,ROOM_CONVERSATION_TOPICS,COVENANT_BEASTS]){
+      expect(Object.keys(index).sort()).toEqual(people);
+    }
+    expect(Object.keys(WORKERS).sort()).toEqual(workerIds);
+    expect(Object.keys(WORKER_DIALOGUES).sort()).toEqual(workerIds);
+    expect(PATRON_NAME).toBe(CHARACTER_PROFILES.yuesha.name);
+    for(const id of workerIds)expect(WORKERS[id].zh).toBe(CHARACTER_PROFILES[id].name);
+    const cardIds=Object.keys(ownership).sort();
+    expect(CHARACTER_CARDS.map(c=>c.key).sort()).toEqual(cardIds);
+    expect(GACHA_CHARACTERS.map(c=>c.id).sort()).toEqual(cardIds);
+    expect(Object.keys(cgManifest.cards).sort()).toEqual(cardIds);
+    for(const card of CHARACTER_CARDS){
+      expect(card.character).toBe(ownership[card.key]);
+      const person=CHARACTER_PROFILES[card.character];
+      const entry=GACHA_CHARACTERS.find(c=>c.id===card.key);
+      expect(entry).toMatchObject({baseCardKey:card.key,name:person.name,title:card.title,rate:card.weight});
+      expect(getCardPortraitFallback(card.key)).toEqual(HEROINE_FACE_ART[card.character]);
+    }
+    expect(CHARACTER_CARDS.reduce((sum,card)=>sum+card.weight,0)).toBe(100);
+  });
   it('keeps exactly five full-body CG slots gated until reviewed production art exists',()=>{
     const cardIds=['yuesha-eclipse','yuesha-vow','brook-tide','fern-spring','cinder-ember'];
     expect(Object.keys(cgManifest.cards).sort()).toEqual([...cardIds].sort());

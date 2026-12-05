@@ -2,6 +2,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {GACHA_STATE_KEY,INITIAL_GACHA_STATE,claimProgressTickets,executeSummon,
   readGachaState,rollSingleGacha,claimTrialTicket,validGachaState,gachaSaveStatus} from '../src/lib/summon/gacha-engine';
 import {COLLECTION_KEY,commitCollection} from '../src/lib/game/character-collection-store';
+import {characterPotentialTier,validCharacterCollection} from '../src/core/character-collection';
 import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
 import {newWorkshop} from '../engine/src/workshop-engine';
 import {newCharacterLife,visitCharacter} from '../src/core/character-life';
@@ -69,6 +70,33 @@ describe('a faithful functional summoning screen',()=>{
     expect(collection.draws).toEqual([result.characters[0].baseCardKey]);
     expect(collection.shards).toBe(1);
     expect(state.history[0].characterId).toBe(result.characters[0].id);
+  });
+  it('keeps both Yuesha card variants in settlement and history but one person in life and potential',async()=>{
+    setProgress(0,1);
+    const previousLife=saved.get(CHARACTER_LIFE_KEY);
+    vi.mocked(Math.random).mockReturnValue(.03);
+    const vow=await executeSummon(1);
+    expect(vow.success).toBe(true);
+    expect(vow.characters[0]).toMatchObject({id:'yuesha-vow',baseCardKey:'yuesha-vow',firstAcquired:true});
+    const first=JSON.parse(saved.get(COLLECTION_KEY)!);
+    expect(characterPotentialTier('yuesha',first)).toBe(4);
+    vi.mocked(Math.random).mockReturnValue(.005);
+    const eclipse=await executeSummon(1);
+    expect(eclipse.success).toBe(true);
+    expect(eclipse.characters[0]).toMatchObject({id:'yuesha-eclipse',baseCardKey:'yuesha-eclipse',firstAcquired:true});
+    const collection=JSON.parse(saved.get(COLLECTION_KEY)!);
+    const state=readGachaState();
+    expect(collection.draws).toEqual(['yuesha-vow','yuesha-eclipse']);
+    expect(collection.shards).toBe(2);
+    expect(state.ownedIds).toEqual(['yuesha-vow','yuesha-eclipse']);
+    expect(state.history.map(record=>record.characterId)).toEqual(['yuesha-eclipse','yuesha-vow']);
+    expect(state.tickets).toBe(1);
+    expect(characterPotentialTier('yuesha',collection)).toBe(5);
+    expect(characterPotentialTier('brook',collection)).toBe(0);
+    expect(validCharacterCollection(collection)).toBe(true);
+    expect(saved.get(CHARACTER_LIFE_KEY)).toBe(previousLife);
+    expect(JSON.parse(previousLife!).visited).toEqual(['yuesha']);
+    expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
   });
   it('a failed ten-pull never grants cards, currency or pity changes',async()=>{
     const failed=await executeSummon(10);
