@@ -6,6 +6,10 @@
 
 状态：待办 / 候选（已提交但未验）/ 通过（有同 SHA 证据）/ 阻塞。一个任务或一个不可分割的缺陷簇完成后更新此表；先验收前置再继续，未通过不扩展。无需另建任务文档；涉及后续产品设计的具体数值在实施前验证，不提前伪造。
 
+**2026-12-05 当前权威状态（覆盖下方各历史候选记录）：** PR #65 head `33287e6f055aec3475bdd18f7515f6a358a20d4b`，base/main `9e683cf`，查询时 Draft、可合并。U14 冻结范围人工复验通过，U15 同代码 SHA 完整回归通过；下一唯一项 U16：确认本次纯文档收口提交的独立四项 CI 后解除 Draft 并按预期 head 合并，核对 main 同 SHA Quality/Pages 与真实线上；未合并/未发布，不开始 I01、不删分支、不重评商业发行。
+
+证据：[Quality 63文件/324 Vitest](https://github.com/kunlong-luo/monster-apartment/actions/runs/47463036203/job/145492950890)；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/47463036138) 双作业成功；[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/47463036201)；[Gameplay full 275 passed/3 skipped/0 failed/0 flaky，23.4m](https://github.com/kunlong-luo/monster-apartment/actions/runs/47463036181/job/145492950969)。本轮真实下载 [Pixel ZIP](https://github.com/kunlong-luo/monster-apartment/actions/runs/47463036201/artifacts/15907677883) 和 [Gameplay ZIP](https://github.com/kunlong-luo/monster-apartment/actions/runs/47463036181/artifacts/15909596031)，人工查看20张四视口五场景、8张双端召唤与8张双端房间缩览，共36张（累计222张含重复构图）；1440/1648大厅居中保持、390×844/550面部可见，召唤无此前明显双人物重影；仓库/委托主内容可见。研究隔离、真实热区操作和共享经营由同 SHA CI 证据支撑；未逐像素检查全部归档、未本地运行、未正式线上试玩。短屏工坊场景空间不足、房间过渡示意图、召唤肖像矩形边缘/亮色地面、DPR2/原画、AVIF构建警告和独立预览为既有非本轮扩展项，保留风险，不代表正式原画批准。当前只关闭 U14/U15 原定范围，不宣称整款游戏可商发。旧17轮细节仍可在[冻结前历史](https://github.com/kunlong-luo/monster-apartment/blob/33287e6f055aec3475bdd18f7515f6a358a20d4b/docs/engineering/GAP-REGISTER-2026-11-22.md)追溯。
+
 ### U · 单一经营架构（P0，当前）
 
 | ID | 最小任务 | 前置 | 可检查的完成条件 | 状态 |
@@ -23,9 +27,9 @@
 | U11 | 旧记录保护 | U04 | 正常/损坏原始字节不改、可下载、新玩家不创建旧键 | 专项通过（93c2166 四项CI，324 Vitest、265 browser/262 passed/3 skipped/0 flaky/0 failed） |
 | U12 | 现行恢复 | U04 | 损坏工坊不自动覆盖、备份恢复与锁仍有效 | 专项通过（c26ef8c 同SHA四项CI，324 Vitest、275 browser/272 passed/3 skipped/0 flaky/0 failed；双端显式恢复/重置缺锁与写失败专项） |
 | U13 | 四间人物房间 | U04 | 四人真实入口、剧情、历史返回及直链有效 | 通过（dbf7d52 专项复验、bf806e0 回归及 U04 前置） |
-| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 累计186张；3e954bb Quality/Pixel通过、Desktop失败/full 268 passed/3 failed/4 flaky/3 skipped；热区修复及里程碑隔离/真实确认/诊断待复验 |
-| U15 | 完整回归 | U14 | 同 SHA Quality、Desktop、Pixel、Gameplay full 全通过，0 flaky | 待办（U14 前置待验） |
-| U16 | 合并发布 | U15 | PR 合并，main 同 SHA Quality/Pages 与线上核验 | 待办 |
+| U14 | 桌面与手机 | U05–13 | 1440×900、390×844 实际截图、无溢出/遮挡、研究工具隔离 | 通过（33287e6 四项 CI + 最新36张缩览实机复验；既有非阻塞欠账保留） |
+| U15 | 完整回归 | U14 | 同 SHA Quality、Desktop、Pixel、Gameplay full 全通过，0 flaky | 通过（33287e6 同 SHA 四项 CI，324/324 Vitest；275/278 browser，3 skipped、0 failed、0 flaky） |
+| U16 | 合并发布 | U15 | PR 合并，main 同 SHA Quality/Pages 与线上核验 | 待执行：本次收口文档 SHA 四项门禁后合并；不再扩展 U14 |
 
 ### I · 人物与成长统一（U16 后）
 

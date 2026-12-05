@@ -1,5 +1,7 @@
 # 当前架构（R12.91 复审）
 
+> 2026-12-05 当前 R14.1-U 候选代码 `33287e6` 已完成 U14 冻结范围双端实机复验及 U15 同 SHA 四项 CI；U01–U15 专项收口，U16 主线合并/部署未完成。统一经营和原存档保护仍为现行架构；历史段落中的候选待验状态仅为当时记录。当前验收、保留风险与下一唯一任务统一见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。不新增运行代码、依赖或正式原画，不改变发布条件。
+
 现行架构以 V3.109.0、R12.90 主线 `ef5aa5bc01c2d54d52ab7a666ebe3dcafaff7132` 为证据基线。实际 Quality 92/92 组件及样式可达、19 份 CSS、321/321 Vitest；历史实现记录不用于推断当前资产或数量。评分及后续重构优先级见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。
 
 - Next.js App Router + React + TypeScript strict + Tailwind CSS v4 + Motion；PixiJS 8 独立工坊运行时。根 `package.json` 声明 Zustand 与 Dexie；依赖声明不等同全站实际用法，未完成逐模块使用审计，不再断言不存在。
