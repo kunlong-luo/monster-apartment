@@ -12,6 +12,24 @@
 - 正式欢迎图/大厅 V4、四间房间观景、PC 工坊与街区新绘景的实际路径见[资源目录](ART-RESOURCE-CATALOG.md)。生产、过渡、审稿、回退分开。房间故事热点与观景层分离；Pixi 精密建造、手机与旧档保持。
 - 工程验证按 [迭代手册](engineering/ITERATION-PLAYBOOK.md)，以实际 CI SHA 与浏览器结果为准。
 
+## I01 · 人物身份与角色映射清点（2026-12-05，部分完成，未关闭）
+
+审计基线 [8b04d5a](https://github.com/kunlong-luo/monster-apartment/commit/8b04d5a16082345ff82a77ccb2ea27322bfaf039)，仅清点，不改变运行代码、概率、原画、保存格式、剧情访问或派工规则。以下为实际源代码与清单的映射，不是 I02 统一实现。
+
+| 人物 ID / 姓名 | 卡牌 ID（基础概率 / 潜力阶） | 生产身份 | 私室直链 / 主要剧情观察 | 肖像身份 |
+| --- | --- | --- | --- | --- |
+| `yuesha` 月纱 | `yuesha-eclipse`（1% / 5）、`yuesha-vow`（5% / 4） | 女主人、契约商人/特别委托；非 WorkerId | `/apartment/?visit=yuesha`；seal/tea/ledger；yuesha-first-visit | yuesha-avatar-v3.webp，同人两卡不同画面 |
+| `brook` 泉泡 | `brook-tide`（46% / 1） | water | `/characters/?visit=brook`；toolbox/gauge/nightbell | brook/face.webp |
+| `fern` 青枝 | `fern-spring`（31% / 2） | plant | `/characters/?visit=fern`；herbarium/moonflower/watermap | fern/face.webp |
+| `cinder` 炽角 | `cinder-ember`（17% / 3） | fire | `/characters/?visit=cinder`；hammer/blueprint/keepsake | cinder/face.webp |
+
+- 人物权威候选：`src/core/character-life.ts` 的 CharacterId/CHARACTER_PROFILES；`src/core/character-collection.ts` 的 CHARACTER_CARDS 定义 CardKey→CharacterId，装备以人物为键，潜力取同一人物已拥有卡的最高阶，抽取与重复卡按 CardKey。两张月纱卡不是两个档案或两间房。
+- `src/lib/summon/gacha-engine.ts` 的 GACHA_CHARACTERS 仍按卡定义 id/baseCardKey、名称、标题、概率；`engine/src/workshop-model.ts` 独立定义 WorkerId/WORKERS/PATRON_NAME；大厅 `gothic-lobby-residents.tsx`、公寓 `gothic-room-doors.tsx`、图鉴 `character-gallery-scene.tsx` 与 `characters-scene-router.tsx` 有独立名单/路由/呈现映射。图鉴实际按 selected.character 查询人物属性、装备及派工，月纱返回公寓专属房间。重复声明当前核心映射一致，但存在漂移风险，留 I02 收敛。
+- `heroine-portrait-assets.ts` 的 HEROINE_FACE_ART 按四人、卡面按五卡；两个月纱卡的缩略身份归同一头像；`public/art/characters/cg-manifest.json` 五卡均 portrait（0/5 production CG），`public/art/rooms/manifest.json` 四人物键。不同画稿或路径不等于不同人物，也不代表原画批准。`room-art-manifest.ts`、`room-conversations.ts`、`room-investigation.ts` 与 WORKER_DIALOGUES 按人物映射；工坊 `moonveilFirstChapter` 的历史命名实际链接 yuesha，不应仅凭名称删除或迁移。
+- 存档边界：`monster-apartment:character-life:v1` 的 visited/observations 按 CharacterId，workerDecisions/workerChapters 按三工匠，保留 yuesha-first-visit 及可选历史扩展字段；`monster-apartment:character-collection:v1` 的 draws 按 CardKey、equipped 按 CharacterId；`monster-apartment:gacha-v2` 的 ownedIds 与 SummonRecord.characterId 实际是卡牌 ID（历史字段名容易误用，不能改写为人物 ID 或去重合并月纱卡），当前校验仅检查 ownedIds 字符串及 history 数组/长度，未逐条校验卡牌归属/历史记录结构；不在 I01 收紧旧档。两抽卡键由 `monster-apartment:summon-settlement:v1` 日志协调；`monster-apartment:workshop-v2-lab` 的 tiles[].worker 只允许三工匠且不重复派工。旧 Cozy V1 原记录仍只读。访问剧情与契约拥有规则留 I03，事务/迁移留 I05–I06。
+- 定向静态核对：读取固定 SHA 七份核心源码/JSON，程序化提取四个 profile（键/id一致、无重复）、五卡（键唯一、人物存在）、五条召唤（id/baseCardKey、标题、姓名、权重均与收藏/人物一致）、三工匠（姓名/身份一致且排除月纱）；权重 100；五卡预览映射字面均存在，CG/房间 JSON 键分别五/四。回读相关大厅/公寓/图鉴/私室、剧情、存档和既有 identity/collection/gacha 测试定义。仅此定向静态核对已通过，不等于新增 Vitest 或全仓动态验证。
+- 尚未完成：完整 Git 树未截断，app/src/engine/src 下 175 份 TS/TSX/JSON/CSS 已枚举；GitHub 代码搜索返回 incomplete_results=true/0，批量逐文件读取受调用上限，容器无法解析 GitHub 域名，未完成全仓内容扫描或本地测试。最新 main [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/47477713439)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/47477797554) 成功；U16 合并 SHA Desktop/Performance/WebGL 成功，独立 [Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/47477115580) 最后查仍运行。无已知阻塞性失败，不冒称终态成功。I01 保持进行中，先补全字面/动态消费者与测试证据、核实遗留 CI；I02 未开始。详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。
+
 ## R12.68 · 组件引用关系
 
 当前已为 app/src、测试、脚本及 Pixi 代码建立只读 [组件引用审计](../scripts/audit-component-usage.mjs)，使用现有 TypeScript AST、tsconfig 路径解析与 CSS 导入关系。结果区分 app 可达、辅助可达、待审不可达；不据文件名删除。R12.68 [实际 CI 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/45374117852/job/138375617179) 扫描 330 文件、11 app 根、94 模块：93 可达、1 不可达、0 辅助独占，未解析本地引用及未知动态导入均为 0。CSS 选择器级覆盖与非字面量动态引用需后续独立审查。操作规范见[迭代手册](engineering/ITERATION-PLAYBOOK.md)。
