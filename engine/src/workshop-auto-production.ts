@@ -22,7 +22,8 @@ const MAX_EVENTS=4000;
 
 export function workshopAutoLayout(world:WorkshopState):string{
   return world.tiles.map(machine=>machine
-    ?[machine.craft,machine.worker??'-',machineLevel(machine)].join(':'):'-').join('|');
+    ?[machine.craft,machine.worker??'-',machineLevel(machine),
+      ...(machine.instanceId===undefined?[]:[machine.instanceId])].join(':'):'-').join('|');
 }
 
 function dueAfter(world:WorkshopState,now:number):number[]{
@@ -32,10 +33,10 @@ function safeTime(now:number):boolean{
   return Number.isSafeInteger(now)&&now>=0;
 }
 export function startWorkshopAuto(world:WorkshopState,now:number):WorkshopState{
-  if(!safeTime(now))return world;
+  // A duplicate start is a no-op, even after the player reassigns staff.
+  if(!safeTime(now)||world.auto?.enabled)return world;
   const prepared=autoAssignWorkers(world);
   if(!prepared.tiles.some(tile=>tile?.worker))return world;
-  if(prepared.auto?.enabled)return prepared;
   const next:WorkshopAutoClock={
     version:1,enabled:true,lastSimulatedAt:now,
     layout:workshopAutoLayout(prepared),nextDue:dueAfter(prepared,now),
@@ -50,14 +51,15 @@ export function pauseWorkshopAuto(world:WorkshopState):WorkshopState{
     ...world.auto,enabled:false,nextContractAt:0
   }}:world;
 }
-/** Contract automation is separately opt-in, with no hidden day progression
- * for legacy V2 saves. Toggling it neither delivers an order nor awards
- * currency immediately; a real future timestamp must elapse first. */
-export function toggleWorkshopAutoDelivery(world:WorkshopState,now:number):WorkshopState{
-  if(!world.auto?.enabled||!safeTime(now))return world;
-  const on=world.auto.autoDeliver!==true;
-  return {...world,auto:{...world.auto,autoDeliver:on,
-    nextContractAt:on?now+AUTO_CONTRACT_DAY_MS:0}};
+/** Contract automation is separately opt-in. Explicit targets are idempotent:
+ * a second enable cannot reset the deadline or invert the first request.
+ * Pausing production keeps the saved preference, but an explicit opt-out
+ * may still clear it if a queued disable arrives after production paused. */
+export function setWorkshopAutoDelivery(world:WorkshopState,now:number,enabled:boolean):WorkshopState{
+  if(!world.auto||!safeTime(now)||(enabled&&!world.auto.enabled))return world;
+  if((world.auto.autoDeliver===true)===enabled)return world;
+  return {...world,auto:{...world.auto,autoDeliver:enabled,
+    nextContractAt:enabled?now+AUTO_CONTRACT_DAY_MS:0}};
 }
 
 /** Simulate each individual staffed machine at its own finish time.

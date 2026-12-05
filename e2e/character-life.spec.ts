@@ -1,11 +1,41 @@
 import {test,expect} from '@playwright/test';
+import type {Page} from '@playwright/test';
+import {WORKSHOP_SAVE_LOCK,parseWorkshopSnapshot} from '../engine/src/workshop-save-transaction';
 import {assignWorker,moveMachine,placeMachine,runShift,newWorkshop} from '../engine/src/workshop-engine';
 import {decideWorker,inspectCharacterRoom,newCharacterLife,visitCharacter} from '../src/core/character-life';
+
+/** Acquire an actual browser lock before issuing UI actions in both tabs. */
+async function holdLifeTestLock(page:Page){
+  await page.evaluate(lock=>new Promise<void>((ready,reject)=>{
+    void navigator.locks.request(lock,()=>new Promise<void>(release=>{
+      window.addEventListener('u10-release-life-test-lock',()=>release(),{once:true});
+      ready();
+    })).catch(reject);
+  }),WORKSHOP_SAVE_LOCK);
+}
+async function waitForLifeContenders(page:Page){
+  await expect.poll(()=>page.evaluate(async lock=>
+    (await navigator.locks.query()).pending?.filter(entry=>entry.name===lock).length??0,
+    WORKSHOP_SAVE_LOCK),{timeout:15_000}).toBeGreaterThanOrEqual(2);
+}
+async function releaseLifeTestLock(page:Page){
+  await page.evaluate(()=>window.dispatchEvent(new Event('u10-release-life-test-lock')));
+}
+
+// A rendered room or animation is not proof that the asynchronous save has
+// initialized. Capture the real validated primary, never a null baseline.
+async function initializedWorkshopRaw(page:Page){
+  const read=()=>page.evaluate(()=>localStorage.getItem('monster-apartment:workshop-v2-lab'));
+  await expect.poll(async()=>parseWorkshopSnapshot(await read())).not.toBeNull();
+  const raw=await read();
+  if(!raw||!parseWorkshopSnapshot(raw))throw Error('Workshop primary is not valid');
+  return raw;
+}
 
 test('Moonsha private room preserves a meaningful first choice without changing apartment money',async({page})=>{
   await page.goto('/apartment/');
   await page.getByRole('button',{name:'与女主人月纱交流'}).click();
-  await expect(page.getByRole('dialog',{name:'与月纱交谈'})).toContainText('幸福度');
+  await expect(page.getByRole('dialog',{name:'与月纱交谈'})).toContainText('累计交付');
   await page.getByTestId('visit-yuesha-room').click();
   await expect(page.getByTestId('yuesha-private-room')).toBeVisible();
   const chamber=page.getByRole('dialog',{name:'与月纱交谈'});
@@ -19,10 +49,10 @@ test('Moonsha private room preserves a meaningful first choice without changing 
   await expect(page.getByTestId('room-resident-present-yuesha')).toHaveCount(1);
   await page.screenshot({path:'test-results/room-yuesha-desktop.png'});
   await expect(page.getByTestId('life-profile-yuesha')).toContainText('谨慎而机敏');
-  const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('monster-apartment:cozy:v1')||'{}').coins);
+  const before=await initializedWorkshopRaw(page);
   await page.getByTestId('yuesha-choice-transparent').click();
   await expect(page.getByTestId('yuesha-dialogue')).toContainText('账本摊开');
-  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('monster-apartment:cozy:v1')||'{}').coins)).toBe(before);
+  expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:workshop-v2-lab'))).toBe(before);
   await expect(page.getByTestId('room-topic-yuesha-contract')).toBeDisabled();
   await expect(page.getByTestId('yuesha-memory-progress')).toContainText('0 / 4');
   await expect(page.getByTestId('yuesha-memory-card-contract')).toBeDisabled();
@@ -162,7 +192,14 @@ test('cinematic conversation auto-advances, can skip, and never rewrites lore de
   await expect(page.getByTestId('room-resident-layer')).toHaveAttribute('data-pose','idle');
   await page.getByTestId('scene-object-tea').click();
   await expect(page.getByTestId('room-resident-layer')).toHaveAttribute('data-pose','warm');
-  const before=await page.evaluate(()=>localStorage.getItem('monster-apartment:character-life:v1'));
+  // Pose changes immediately; the inspection is queued behind the shared lock.
+  // Wait for the actual persisted visit AND observation before replaying it.
+  const readLore=()=>page.evaluate(()=>localStorage.getItem('monster-apartment:character-life:v1'));
+  await expect.poll(async()=>JSON.parse(await readLore()||'{}')).toMatchObject({
+    visited:['yuesha'],observations:{yuesha:['tea']},decisions:{},
+  });
+  const before=await readLore();
+  expect(before).not.toBeNull();
   await page.getByTestId('room-topic-yuesha-tea').click();
   await expect(page.getByTestId('room-dialogue-theater')).toBeVisible();
   await expect(page.getByTestId('room-theater-line')).toContainText('桂皮');
@@ -189,14 +226,90 @@ test('reduced-motion setting presents complete conversation immediately',async({
   await page.getByTestId('room-theater-close').click();
 });
 
-test('real delivered order unlocks a persistent worker story in the private room without altering workshop resources',async({page})=>{
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+
+  test(`competing first choices preserve lore and report failed writes at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(90_000);
+    const loreKey='monster-apartment:character-life:v1';
+    const worldKey='monster-apartment:workshop-v2-lab';
+    await page.setViewportSize(viewport);
+    await page.goto('/apartment/?visit=yuesha');
+    await expect(page.getByTestId('yuesha-private-room')).toBeVisible();
+    await expect.poll(()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)||'{}').visited,loreKey))
+      .toEqual(['yuesha']);
+    const before=await page.evaluate(key=>localStorage.getItem(key),loreKey);
+    const worldBefore=await initializedWorkshopRaw(page);
+    const initialized=parseWorkshopSnapshot(worldBefore);
+    expect(initialized?.deviceEpoch).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(initialized).toEqual({...newWorkshop(),deviceEpoch:initialized?.deviceEpoch});
+    await page.evaluate(key=>{
+      const set=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(name,value){
+        if(name===key)throw new DOMException('Test write failure','QuotaExceededError');
+        set.call(this,name,value);
+      };
+    },loreKey);
+    await page.getByTestId('yuesha-choice-transparent').click();
+    await expect(page.getByText('人物档案无法写入，原存档未被覆盖。')).toBeVisible();
+    expect(await page.evaluate(key=>localStorage.getItem(key),loreKey)).toBe(before);
+    await page.reload();
+    const peer=await context.newPage();
+    try{
+      await peer.setViewportSize(viewport);
+      await peer.goto('/apartment/?visit=yuesha');
+      for(const tab of [page,peer]){
+        await expect(tab.getByTestId('yuesha-choice-transparent')).toBeEnabled();
+        await expect(tab.getByTestId('yuesha-choice-careful')).toBeEnabled();
+      }
+      await holdLifeTestLock(page);
+      try{
+        await Promise.all([page.getByTestId('yuesha-choice-transparent').click(),
+          peer.getByTestId('yuesha-choice-careful').click()]);
+        await waitForLifeContenders(page);
+        expect(await page.evaluate(key=>localStorage.getItem(key),loreKey)).toBe(before);
+      }finally{await releaseLifeTestLock(page);}
+      for(const tab of [page,peer]){
+        await expect(tab.getByTestId('yuesha-choice-transparent')).toHaveCount(0);
+        await expect(tab.getByTestId('yuesha-choice-careful')).toHaveCount(0);
+      }
+      const stored=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),loreKey);
+      expect(stored.visited).toEqual(['yuesha']);
+      expect(Object.keys(stored.decisions)).toEqual(['yuesha-first-visit']);
+      expect(['transparent','careful']).toContain(stored.decisions['yuesha-first-visit']);
+      const winner=stored.decisions['yuesha-first-visit']==='transparent'?'透明公开优先':'稳健交付优先';
+      for(const tab of [page,peer])await expect(tab.getByText('已记录的观点：'+winner,{exact:false})).toBeVisible();
+      // Distinct investigations must both survive, including in the other tab.
+      await holdLifeTestLock(page);
+      try{
+        await Promise.all([page.getByTestId('scene-object-seal').click(),(async()=>{
+          const tea=peer.getByTestId('scene-object-tea');
+          if(!await tea.isVisible())await peer.getByTestId('room-offscreen-toggle').click();
+          await tea.click();
+        })()]);
+        await waitForLifeContenders(page);
+      }finally{await releaseLifeTestLock(page);}
+      await expect.poll(()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).observations?.yuesha?.slice().sort(),loreKey))
+        .toEqual(['seal','tea']);
+      for(const tab of [page,peer])await expect(tab.getByTestId('yuesha-memory-progress')).toContainText('2 / 4');
+      expect(await page.evaluate(key=>localStorage.getItem(key),worldKey)).toBe(worldBefore);
+      await peer.close();
+      await page.reload();
+      await expect(page.getByTestId('yuesha-memory-progress')).toContainText('2 / 4');
+      await expect(page.getByText('已记录的观点：'+winner,{exact:false})).toBeVisible();
+    }finally{if(!peer.isClosed())await peer.close();}
+  });
+
+test(`real UI delivery unlocks worker story and summon reward once at ${viewport.width}px`,async({page,context})=>{
+  test.setTimeout(120_000);
+  await page.setViewportSize(viewport);
   let world=moveMachine(newWorkshop(),7,6);
   world=placeMachine(world,7,'kiln');
   world=assignWorker(world,'brook',5);
   world=assignWorker(world,'fern',6);
   world=assignWorker(world,'cinder',7);
-  for(let i=0;i<12&&world.completed<1;i++)world=runShift(world);
-  expect(world.completed).toBe(1);
+  for(let i=0;i<4;i++)world=runShift(world);
+  expect(world.day).toBe(5);
+  expect(world.completed).toBe(0);
 
   let lore=decideWorker(visitCharacter(newCharacterLife(),'brook'),'brook','practice');
   lore=inspectCharacterRoom(lore,'brook','toolbox');
@@ -207,19 +320,83 @@ test('real delivered order unlocks a persistent worker story in the private room
     if(!localStorage.getItem('monster-apartment:character-life:v1'))
       localStorage.setItem('monster-apartment:character-life:v1',character);
   },{workshop:JSON.stringify(world),character:JSON.stringify(lore)});
-  await page.goto('/characters/');
-  await page.getByTestId('visit-worker-room-brook').click();
+  const key='monster-apartment:workshop-v2-lab';
+  const raw=()=>page.evaluate(key=>localStorage.getItem(key),key);
+  await page.goto('/characters/?visit=brook');
+  await expect(page.getByTestId('worker-story-progress-brook')).toContainText('0 / 2');
+  await expect(page.getByTestId('worker-story-hint-brook')).toContainText('真实完成 1 单');
+  await expect(page.getByTestId('worker-story-collect-brook')).toHaveCount(0);
+  await page.goto('/characters/#summon-screen');
+  await expect(page.getByTestId('collection-tickets')).toHaveText('4');
+  const initialReward=await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'));
+  expect(initialReward).not.toBeNull();
+  await page.goto('/workshop/');
+  await expect(page.getByTestId('v2-stage').locator('canvas')).toBeVisible({timeout:25_000});
+  await expect(page.getByTestId('v2-day')).toHaveText('5');
+  const before=await raw();
+  await page.evaluate(key=>{
+    const set=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(name,value){
+      if(name===key){
+        document.documentElement.dataset.u09WriteRejected='true';
+        throw new DOMException('Test storage failure','QuotaExceededError');
+      }
+      set.call(this,name,value);
+    };
+  },key);
+  await page.getByTestId('v2-shift').click();
+  await expect(page.locator('html')).toHaveAttribute('data-u09-write-rejected','true');
+  expect(await raw()).toBe(before);
+  await expect(page.getByTestId('v2-day')).toHaveText('5');
+  await page.goto('/characters/#summon-screen');
+  await expect(page.getByTestId('collection-tickets')).toHaveText('4');
+  expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe(initialReward);
+  await page.goto('/characters/?visit=brook');
+  await expect(page.getByTestId('worker-story-hint-brook')).toContainText('真实完成 1 单');
+  await expect(page.getByTestId('worker-story-collect-brook')).toHaveCount(0);
+  await page.goto('/workshop/');
+  await expect(page.getByTestId('v2-stage').locator('canvas')).toBeVisible({timeout:25_000});
+  await page.getByTestId('v2-shift').click();
+  await expect(page.getByTestId('v2-day')).toHaveText('6');
+  await expect(page.getByTestId('v2-completed')).toHaveText('1');
+  const delivered=await raw();
+  expect(JSON.parse(delivered!)).toEqual(runShift(world));
+  await page.goto('/characters/#summon-screen');
+  await expect(page.getByTestId('collection-tickets')).toHaveText('5');
+  const rewarded=await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'));
+  expect(JSON.parse(rewarded!).claimedProgressRewards).toEqual([2]);
+  await page.reload();
+  await expect(page.getByTestId('collection-tickets')).toHaveText('5');
+  expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe(rewarded);
+  await page.goto('/characters/?visit=brook');
   await expect(page.getByTestId('room-resident-away-brook')).toBeVisible();
   await expect(page.getByTestId('worker-story-progress-brook')).toContainText('0 / 2');
   await expect(page.getByTestId('worker-story-collect-brook')).toBeVisible();
-  await page.getByTestId('worker-story-collect-brook').click();
-  await expect(page.getByTestId('worker-story-progress-brook')).toContainText('1 / 2');
+  const storyPeer=await context.newPage();
+  try{
+    await storyPeer.setViewportSize(viewport);
+    await storyPeer.goto('/characters/?visit=brook');
+    await expect(storyPeer.getByTestId('worker-story-collect-brook')).toBeVisible();
+    await holdLifeTestLock(page);
+    try{
+      await Promise.all([page,storyPeer].map(tab=>tab.getByTestId('worker-story-collect-brook').click()));
+      await waitForLifeContenders(page);
+      expect(await raw()).toBe(delivered);
+    }finally{await releaseLifeTestLock(page);}
+    await expect(storyPeer.getByTestId('worker-story-progress-brook')).toContainText('1 / 2');
+    await expect(page.getByTestId('worker-story-progress-brook')).toContainText('1 / 2');
+  }finally{await storyPeer.close();}
+  // The winning tab opens its memory; explicitly expand in the other tab.
+  const memory=page.getByTestId('worker-story-memory-brook');
+  await expect(memory).toBeVisible();
+  if(!(await memory.evaluate(el=>(el as HTMLDetailsElement).open)))
+    await memory.locator('summary').click();
   await expect(page.getByTestId('worker-story-memory-brook')).toContainText('夜铃后的回声');
   const stored=await page.evaluate(()=>({
     workshop:localStorage.getItem('monster-apartment:workshop-v2-lab'),
     lore:JSON.parse(localStorage.getItem('monster-apartment:character-life:v1')||'{}'),
   }));
-  expect(stored.workshop).toBe(JSON.stringify(world));
+  expect(stored.workshop).toBe(delivered);
   expect(stored.lore.workerChapters).toEqual({brook:1});
   await page.reload();
   // Since R12.26 the private suite is a canonical deep link. Reloading
@@ -231,3 +408,4 @@ test('real delivered order unlocks a persistent worker story in the private room
   await expect(page.getByTestId('worker-story-memory-brook')).toBeVisible();
   await expect(page.getByTestId('worker-story-collect-brook')).toHaveCount(0);
 });
+}

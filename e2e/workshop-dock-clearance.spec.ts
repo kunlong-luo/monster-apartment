@@ -3,7 +3,7 @@ import {mkdir} from 'node:fs/promises';
 import {assignWorker,moveMachine,newWorkshop,placeMachine,runShift} from '../engine/src/workshop-engine';
 import {
   startWorkshopAuto,simulateWorkshopAutoUntil,pauseWorkshopAuto,
-  toggleWorkshopAutoDelivery,workshopAutoLayout
+  setWorkshopAutoDelivery,workshopAutoLayout
 } from '../engine/src/workshop-auto-production';
 
 // The smaller persistent scene launcher must not steal the real factory shift
@@ -164,6 +164,32 @@ for (const viewport of [{width:1440,height:900},{width:390,height:844}]) {
     }
     await shift.click();
     await expect(page.getByTestId('v2-day')).toHaveText('2');
+    // Verify the ordinary catalog's actual AVIFs, not only its Pixi tier
+    // or the separately opted-in WebP research thumbnails.
+    const layout=page.getByTestId('next-workshop-shell');
+    if(viewport.width===1440){
+      if(await layout.getAttribute('data-console-layout')==='scene')
+        await page.getByTestId('workshop-stage-layout-toggle').click();
+    }else{
+      const equipmentTab=page.getByTestId('console-tab-equipment');
+      await expect(equipmentTab).toBeVisible();
+      await equipmentTab.click();
+    }
+    await expect(page.getByTestId('console-equipment')).toBeVisible();
+    for(const craft of ['well','garden','kiln'] as const){
+      const frame=page.getByTestId('workshop-machine-thumbnail-frame-'+craft);
+      const image=page.getByTestId('workshop-machine-thumbnail-'+craft);
+      await expect(frame).toHaveAttribute('data-art-tier','legacy');
+      await expect(image).toBeVisible();
+      await image.scrollIntoViewIfNeeded();
+      await expect.poll(()=>image.evaluate(async el=>{
+        const img=el as HTMLImageElement;
+        try{await img.decode();}catch{return false;}
+        return img.complete&&img.naturalWidth>0&&img.naturalHeight>0;
+      })).toBe(true);
+    }
+    await mkdir('visual-evidence/workshop',{recursive:true});
+    await page.screenshot({path:'visual-evidence/workshop/desktop-workshop-ordinary-equipment-'+viewport.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
   });
 }
 
@@ -696,6 +722,8 @@ test('R06 625px console matches reserved stage clearance',async({page})=>{
 test('R09 Pixi samples running grid frames and freezes diagnostics in cinematic mode',async({page})=>{
   test.setTimeout(150_000);
   await page.setViewportSize({width:1440,height:900});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.bringToFront();
   await page.goto('/workshop/');
   await expect(page.locator('#root')).toHaveAttribute(
     'data-runtime-ready','true',{timeout:30_000});
@@ -707,9 +735,23 @@ test('R09 Pixi samples running grid frames and freezes diagnostics in cinematic 
   // Reports publish every 32 samples, one in four Pixi frames (128 frames).
   // Software WebGL on shared CI can exceed 20s for those frames; this is a
   // cadence wait, not an FPS performance gate.
-  await expect.poll(async()=>Number(
-    await stage.getAttribute('data-frame-samples')),{timeout:60000})
-    .toBeGreaterThanOrEqual(32);
+  let lastFrameState:unknown=null;
+  try{
+    await expect.poll(async()=>{
+      if(await page.evaluate(()=>document.visibilityState)!=='visible')await page.bringToFront();
+      const state=await stage.evaluate(el=>({
+        visibility:document.visibilityState,ticker:el.dataset.pixiTicker,
+        mode:el.dataset.presentationMode,frameCap:el.dataset.pixiFrameCap,
+        samples:Number(el.dataset.frameSamples??0),
+      }));
+      lastFrameState=state;
+      return state.visibility==='visible'&&state.ticker==='running'&&state.mode==='grid'?state.samples:0;
+    },{timeout:60000}).toBeGreaterThanOrEqual(32);
+  }catch(error){
+    await test.info().attach('pixi-last-frame-state',{body:JSON.stringify(lastFrameState,null,2),contentType:'application/json'});
+    console.error('Pixi last frame state:',JSON.stringify(lastFrameState));
+    throw error;
+  }
   const readings=await stage.evaluate(element=>{
     const keys=['frameSamples','frameWindow','frameIntervalP50Ms',
       'frameIntervalP95Ms','frameUpdateP95Ms','frameUpdateMaxMs'] as const;
@@ -1093,10 +1135,23 @@ test('R10.6 displays independently approved full-body worker art on PC with opt-
 
   await page.route('**/assets/workers/brook.webp',route=>
     route.fulfill({status:404,body:'not approved',contentType:'text/plain'}));
-  await page.goto('/workshop/');
+  // The initial portrait may render before the art index arrives. Require the
+  // full-body request to really fail, then wait for the replacement image
+  // to finish decoding rather than sampling naturalWidth during its mount.
+  const [failedArt]=await Promise.all([
+    page.waitForResponse(response=>
+      response.url().endsWith('/assets/workers/brook.webp')&&response.status()===404,
+      {timeout:45_000}),
+    page.goto('/workshop/')
+  ]);
+  expect(failedArt.status()).toBe(404);
   await expect(page.locator('#root')).toHaveAttribute('data-runtime-ready','true',{timeout:45_000});
   await expect(worker).toHaveAttribute('data-art-tier','portrait',{timeout:15_000});
-  expect(await image.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(image).not.toHaveAttribute('src',/\/assets\/workers\/brook\.webp/);
+  await expect.poll(()=>image.evaluate(el=>{
+    const portrait=el as HTMLImageElement;
+    return portrait.complete?portrait.naturalWidth:0;
+  }),{timeout:15_000}).toBeGreaterThan(0);
   // The review simulation does not edit inventories, art approval or saves.
   expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:workshop-v2-lab')))
     .toBe(saved);
@@ -1512,8 +1567,8 @@ test('R11 real browser auto contract dispatch survives reload without duplicate 
   world=assignWorker(world,'fern',6);
   world=assignWorker(world,'cinder',7);
   const now=Date.now();
-  const withClock=toggleWorkshopAutoDelivery(
-    startWorkshopAuto({...world,day:5,warehouse:{core:6}},now-1000),now-1000);
+  const withClock=setWorkshopAutoDelivery(
+    startWorkshopAuto({...world,day:5,warehouse:{core:6}},now-1000),now-1000,true);
   const seeded={
     ...withClock,auto:{
       ...withClock.auto!,layout:workshopAutoLayout(withClock),
@@ -1570,7 +1625,7 @@ test('R11.3 browser regression: moving a running machine persists layout without
   state=assignWorker(state,'fern',6);
   state=assignWorker(state,'cinder',7);
   const t0=Date.now()-45_000;
-  const running=toggleWorkshopAutoDelivery(startWorkshopAuto(state,t0),t0);
+  const running=setWorkshopAutoDelivery(startWorkshopAuto(state,t0),t0,true);
   const deadline=running.auto!.nextContractAt;
   const moved=moveMachine(running,7,8);
   // The persisted fingerprint was written before the player moved the machine.
@@ -1673,4 +1728,49 @@ test('R11.1 automatic contract toggle is reachable in the 390px mobile productio
   await expect(action).toHaveAttribute('aria-pressed','true');
   expect((await page.evaluate(()=>JSON.parse(localStorage.getItem(
     'monster-apartment:workshop-v2-lab')!))).completed).toBe(0);
+});
+
+test('late storage payload cannot rewind the Pixi board or clear a current selection',async({page,context})=>{
+  test.setTimeout(90_000);
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/workshop/');
+  await expect(page.locator('#root')).toHaveAttribute('data-runtime-ready','true',{timeout:30_000});
+  const key='monster-apartment:workshop-v2-lab';
+  const old=await page.evaluate(key=>localStorage.getItem(key),key);
+  const peer=await context.newPage();
+  try{
+    await peer.goto('/town/');
+    await expect(peer.getByTestId('world-coins')).toHaveText('100');
+    await peer.getByTestId('town-offer-water').getByRole('button',{name:'购买本日货箱'}).click();
+    await expect(peer.getByTestId('world-coins')).toHaveText('88');
+    await expect(page.getByTestId('v2-coins')).toHaveText('88');
+    const stage=page.getByTestId('v2-stage');
+    await expect(stage).toHaveAttribute('data-last-stock-plots','5');
+    await page.bringToFront();
+    await page.getByTestId('workshop-view-grid').click();
+    const canvas=stage.locator('canvas');
+    const box=await canvas.boundingBox();
+    expect(box).not.toBeNull();
+    await canvas.click({position:{x:(131+73)/1050*box!.width,y:(104+160+73)/645*box!.height}});
+    await expect(page.getByTestId('v2-salvage')).toBeVisible();
+    const current=await page.evaluate(key=>localStorage.getItem(key),key);
+    const revisions=await stage.getAttribute('data-plot-revisions');
+    const stock=await stage.getAttribute('data-last-stock-plots');
+    // Inject only stale notifications, not a fake saved economic result.
+    await page.evaluate(({key,old})=>{
+      window.dispatchEvent(new StorageEvent('storage',{key,newValue:old}));
+      window.dispatchEvent(new StorageEvent('storage',{key,newValue:null}));
+      window.dispatchEvent(new Event('moonwork:v2-update'));
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('pageshow'));
+    },{key,old});
+    await expect(page.getByTestId('v2-salvage')).toBeVisible();
+    await expect(page.getByTestId('v2-coins')).toHaveText('88');
+    expect(await stage.getAttribute('data-plot-revisions')).toBe(revisions);
+    expect(await stage.getAttribute('data-last-stock-plots')).toBe(stock);
+    expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(current);
+    await page.reload();
+    await expect(page.getByTestId('v2-coins')).toHaveText('88');
+    expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(current);
+  }finally{await peer.close();}
 });

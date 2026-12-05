@@ -51,13 +51,26 @@ export function workshopRank(completed:number):{level:1|2|3;zh:string;nextGoal:n
 export function machineSalvageRefund(machine:Machine|null):number {
   return machine?Math.floor(MACHINES[machine.craft].cost*3/5):0;
 }
+/** Occupancy history is authoritative metadata inside the same save. A
+ * different plot's construction, staffing or stock must not age this quote.
+ * Never wrap a counter or mutate a prior reducer snapshot. */
+function nextPlotOccupancy(s:WorkshopState,indices:readonly number[]):number[]|null{
+  const revisions=s.plotOccupancy?.slice()??Array<number>(BOARD_SIZE).fill(0);
+  for(const index of new Set(indices)){
+    const next=revisions[index]+1;
+    if(!Number.isSafeInteger(next)||next<1)return null;
+    revisions[index]=next;
+  }
+  return revisions;
+}
 export function salvageMachine(s:WorkshopState,index:number):WorkshopState {
   if(!validIndex(index)||!s.tiles[index])return s;
   const refund=machineSalvageRefund(s.tiles[index]);
-  if(!Number.isSafeInteger(s.coins+refund))return s;
+  const plotOccupancy=nextPlotOccupancy(s,[index]);
+  if(!Number.isSafeInteger(s.coins+refund)||!plotOccupancy)return s;
   const tiles=s.tiles.slice();
   tiles[index]=null;
-  return {...s,tiles,coins:s.coins+refund};
+  return {...s,tiles,coins:s.coins+refund,plotOccupancy};
 }
 /** Quick-start only for the untouched, exact Day 1 starter board. We never
  * move a player's custom equipment, consume stored materials or silently
@@ -95,18 +108,35 @@ export function newWorkshop():WorkshopState {
   return {version:2,day:1,coins:100,tiles,warehouse:{core:0},
     order:{due:5,cores:2,reward:70},last:null,completed:0,failed:0,patron:null};
 }
+/** A deliberate reset of a valid save starts a new board without recycling
+ * the identities that another tab may still have quoted. */
+export function resetWorkshop(s:WorkshopState):WorkshopState {
+  let serial=s.deviceSerial??0;
+  const plotOccupancy=nextPlotOccupancy(s,Array.from({length:BOARD_SIZE},(_,i)=>i));
+  if(!Number.isSafeInteger(serial+2)||!plotOccupancy)return s;
+  const next=newWorkshop();
+  const tiles=next.tiles.map(tile=>tile?{...tile,instanceId:++serial}:null);
+  return {...next,tiles,deviceSerial:serial,plotOccupancy,
+    ...(s.deviceEpoch===undefined?{}:{deviceEpoch:s.deviceEpoch})};
+}
 export function placeMachine(s:WorkshopState,index:number,craft:Craft):WorkshopState {
   const item=MACHINES[craft];
-  if(!validIndex(index)||s.tiles[index]||!item||s.coins<item.cost)return s;
+  const serial=(s.deviceSerial??0)+1;
+  if(!validIndex(index)||s.tiles[index]||!item||s.coins<item.cost||
+     !Number.isSafeInteger(serial)||serial<1)return s;
+  const plotOccupancy=nextPlotOccupancy(s,[index]);
+  if(!plotOccupancy)return s;
   const tiles=s.tiles.slice();
-  tiles[index]={craft,worker:null,stored:0};
-  return {...s,tiles,coins:s.coins-item.cost};
+  tiles[index]={craft,worker:null,stored:0,instanceId:serial};
+  return {...s,tiles,coins:s.coins-item.cost,deviceSerial:serial,plotOccupancy};
 }
 export function moveMachine(s:WorkshopState,from:number,to:number):WorkshopState {
   if(!validIndex(from)||!validIndex(to)||!s.tiles[from]||s.tiles[to])return s;
+  const plotOccupancy=nextPlotOccupancy(s,[from,to]);
+  if(!plotOccupancy)return s;
   const tiles=s.tiles.map(t=>t?{...t}:null);
   tiles[to]=tiles[from];tiles[from]=null;
-  return {...s,tiles};
+  return {...s,tiles,plotOccupancy};
 }
 export function assignWorker(s:WorkshopState,id:WorkerId,index:number):WorkshopState {
   if(!WORKERS[id]||!validIndex(index)||!s.tiles[index])return s;
@@ -249,9 +279,25 @@ export function validWorkshop(value:unknown):value is WorkshopState {
       ||!Number.isSafeInteger(s.warehouse?.core)||s.warehouse!.core<0
       ||!Number.isSafeInteger(s.order?.due)||!Number.isSafeInteger(s.order?.cores)
       ||!Number.isSafeInteger(s.order?.reward)||s.order!.cores<1
+      ||s.order!.due<1||s.order!.reward<1
       ||(s.order?.premium!==undefined&&s.order.premium!==true)
       ||!Number.isSafeInteger(s.completed)||s.completed! < 0
       ||!Number.isSafeInteger(s.failed)||s.failed! < 0)return false;
+  // A retained manual report is historical, but must not claim a delivery
+  // or milestone contradicted by the authoritative cumulative ledger.
+  // Preserve the existing tolerance for older saves with no report.
+  if(s.last!=null){
+    const report=s.last;
+    if(typeof report!=='object'
+      ||![report.water,report.fiber,report.cores].every(n=>Number.isSafeInteger(n)&&n>=0)
+      ||!Array.isArray(report.blocked)||!report.blocked.every(reason=>typeof reason==='string')
+      ||typeof report.fulfilled!=='boolean'||typeof report.lost!=='boolean'
+      ||(report.fulfilled&&report.lost)
+      ||(report.fulfilled&&s.completed===0)||(report.lost&&s.failed===0)
+      ||(report.premium!==undefined&&typeof report.premium!=='boolean')
+      ||(report.milestone!==undefined&&
+        ((report.milestone!==3&&report.milestone!==5)||!report.fulfilled||s.completed!<report.milestone)))return false;
+  }
   if(s.market!==undefined){
     if(!s.market||!Number.isSafeInteger(s.market.day)
       ||s.market.day<1||s.market.day>s.day!
@@ -282,12 +328,24 @@ export function validWorkshop(value:unknown):value is WorkshopState {
       ||!Number.isSafeInteger(p.cores)||p.cores<5
       ||!Number.isSafeInteger(p.reward)||p.reward<=0)return false;
   }
+  if(s.deviceEpoch!==undefined&&(typeof s.deviceEpoch!=='string'||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(s.deviceEpoch)))return false;
+  if(s.deviceSerial!==undefined&&(!Number.isSafeInteger(s.deviceSerial)||s.deviceSerial<1))return false;
+  if(s.plotOccupancy!==undefined&&(!Array.isArray(s.plotOccupancy)||
+    s.plotOccupancy.length!==BOARD_SIZE||
+    !Array.from(s.plotOccupancy).every(n=>Number.isSafeInteger(n)&&n>=0)))return false;
+  const instances=new Set<number>();
   const staffed=new Set<string>();
   for(const t of s.tiles){
     if(t===null)continue;
     if(!t||!Object.hasOwn(MACHINES,t.craft)||!Number.isSafeInteger(t.stored)
         ||t.stored<0||t.worker!==null&&!Object.hasOwn(WORKERS,t.worker)
         ||t.level!==undefined&&t.level!==2&&t.level!==3)return false;
+    if(t.instanceId!==undefined){
+      if(!Number.isSafeInteger(t.instanceId)||t.instanceId<1||s.deviceSerial===undefined||
+         t.instanceId>s.deviceSerial||instances.has(t.instanceId))return false;
+      instances.add(t.instanceId);
+    }
     if(t.worker){if(staffed.has(t.worker))return false;staffed.add(t.worker);}
   }
   return true;

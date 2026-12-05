@@ -8,16 +8,16 @@ import {workshopAssetRoot} from '@/lib/moonwork/asset-root';
 import {GothicResourcePill} from '@/components/game/gothic-hud';
 import {useWorkshopWorld} from './world-save-react';
 import {SAVE_KEY, CHANGE_EVENT, parseSavedWorld} from '@/lib/moonwork/world-store';
-import {readWorkshopBackup} from '@/lib/moonwork/world-database';
-import {withWorkshopSaveLock} from '../../../engine/src/workshop-save-transaction';
-import {toggleWorkshopAuto,toggleWorkshopAutoContract} from '@/lib/moonwork/workshop-auto-runtime';
+import {readWorkshopBackup,type WorkshopBackupRead} from '@/lib/moonwork/world-database';
+import {withWorkshopSaveLock,beginWorkshopDeviceEpoch} from '../../../engine/src/workshop-save-transaction';
+import {setWorkshopAutoEnabled,setWorkshopAutoContractEnabled} from '@/lib/moonwork/workshop-auto-runtime';
 import {WorkshopContractPanel} from './workshop-contract-panel';
 import {WorkshopShiftPanel} from './workshop-shift-panel';
 import {WorkshopStageContainer} from './workshop-stage-container';
 import {WorkshopMachineArtReview} from './workshop-machine-art-review';
 import {WorkshopControls} from './workshop-controls';
 import {workshopDialogue} from '@/lib/moonwork/workshop-dialogue';
-import {newWorkshop,workshopRank,type WorkshopState} from '../../../engine/src/workshop-engine';
+import {newWorkshop,workshopRank} from '../../../engine/src/workshop-engine';
 import workshopHall from '../../../public/art/world-scenes/workshop-gothic-hall.webp';
 import moonveilPortrait from '../../../public/art/characters/yuesha/yuesha-portrait-v3.webp';
 import yueshaBust from '../../../public/art/characters/yuesha/yuesha-bust-v3.webp';
@@ -94,19 +94,21 @@ export function WorkshopClient() {
     presentationModeRef.current=mode;
     gameController.current?.setPresentationMode(mode);
   },[]);
-  const onAction = (action:WorkshopAction) => gameController.current?.dispatch(action);
+  const onAction = (action:WorkshopAction) => gameController.current?.dispatch(action,world.deviceEpoch);
   const [autoError,setAutoError]=useState('');
   const [autoContractError,setAutoContractError]=useState('');
-  const onAutoContractToggle=()=>{
-    void toggleWorkshopAutoContract().then(result=>{
+  const onAutoContractSet=(enabled:boolean)=>{
+    void setWorkshopAutoContractEnabled(enabled,world.deviceEpoch).then(result=>{
       setAutoContractError(result==='unavailable'?'自动履约要求先开启自动生产和安全多标签协调。':
+        result==='stale'?'存档世代已更新，请重新确认自动履约。':
         result==='missing'?'工坊存档尚未就绪。':
         result==='error'?'自动委托操作未能写入存档，请重试。':'');
     });
   };
-  const onAutoToggle=()=>{
-    void toggleWorkshopAuto().then(outcome=>{
+  const onAutoSet=(enabled:boolean)=>{
+    void setWorkshopAutoEnabled(enabled,world.deviceEpoch).then(outcome=>{
       setAutoError(outcome==='unavailable'?'请先派工，或使用支持安全多标签协调的浏览器。':
+        outcome==='stale'?'存档世代已更新，请重新确认自动生产。':
         outcome==='missing'?'工坊尚未初始化，或旧存档不可用。':
         outcome==='error'?'存档写入失败，自动生产状态未改变。':'');
     });
@@ -117,8 +119,8 @@ export function WorkshopClient() {
   const [runtimeReady,setRuntimeReady] = useState(false);
   const [blockedSave, setBlockedSave] = useState(false);
   const invalidSaveRawRef=useRef<string|null>(null);
-  const [recoveryBackup,setRecoveryBackup]=useState<WorkshopState|null>(null);
-  const [backupChecked,setBackupChecked]=useState(false);
+  const [backupRead,setBackupRead]=useState<WorkshopBackupRead|null>(null);
+  const recoveryBackup=backupRead?.status==='valid'?backupRead.world:null;
   const [recoveryVersion, setRecoveryVersion] = useState(0);
   const [speechIndex, setSpeechIndex] = useState(0);
   // Presentation-only: switching scene/console priority never writes a save.
@@ -127,6 +129,7 @@ export function WorkshopClient() {
   // No localStorage or save schema changes for visual mode switching.
   const [sceneMode,setSceneMode]=useState<'cinematic'|'grid'>('cinematic');
   const savedWorld = useWorkshopWorld();
+  const displayedRaw=useMoonworkState(state=>state.raw);
   const world = savedWorld ?? newWorkshop();
   // Each line reacts to the actual saved machines, shift projection and
   // deadlines. No fabricated production claims or new story save field.
@@ -152,11 +155,17 @@ export function WorkshopClient() {
       const latest=window.localStorage.getItem(SAVE_KEY);
       // Another tab may already have recovered or replaced this save.
       if(latest!==expectedRaw||parseSavedWorld(latest))return false;
-      window.localStorage.setItem(SAVE_KEY,JSON.stringify(backup));
+      window.localStorage.setItem(SAVE_KEY,JSON.stringify(beginWorkshopDeviceEpoch(backup)));
       return true;
     }).then(result=>{
-      if(result.status!=='ok'||!result.value){
-        setError('存档恢复未完成：请确认当前页面未在其它标签页修改，或检查浏览器存储权限。');
+      if(result.status!=='ok'){
+        setError(result.status==='unavailable'
+          ?'存档恢复未完成：浏览器不支持安全存档锁，请检查浏览器支持。'
+          :'存档恢复未完成：安全存档事务失败，请检查本地存储权限或可用空间。');
+        return;
+      }
+      if(!result.value){
+        setError('存档恢复未完成：存档已在其它标签页更新，请刷新后检查。');
         return;
       }
       invalidSaveRawRef.current=null;
@@ -174,10 +183,16 @@ export function WorkshopClient() {
     // recovered since this modal first detected the broken save.
     void withWorkshopSaveLock(navigator.locks,()=>{
       if(window.localStorage.getItem(SAVE_KEY)!==expectedRaw)return false;
-      window.localStorage.setItem(SAVE_KEY,JSON.stringify(newWorkshop()));
+      window.localStorage.setItem(SAVE_KEY,JSON.stringify(beginWorkshopDeviceEpoch(newWorkshop())));
       return true;
     }).then(result=>{
-      if(result.status!=='ok'||!result.value){
+      if(result.status!=='ok'){
+        setError(result.status==='unavailable'
+          ?'重新开始未执行：浏览器不支持安全存档锁，请检查浏览器支持。'
+          :'重新开始未执行：安全存档事务失败，请检查本地存储权限或可用空间。');
+        return;
+      }
+      if(!result.value){
         setError('重新开始未执行：存档可能已在其它标签页更新。请刷新后检查。');
         return;
       }
@@ -214,14 +229,11 @@ export function WorkshopClient() {
     if (raw !== null && !parseSavedWorld(raw)) {
       invalidSaveRawRef.current=raw;
       setBlockedSave(true);
-      setBackupChecked(false);
-      setRecoveryBackup(null);
+      setBackupRead(null);
       let active=true;
       void readWorkshopBackup().then(backup=>{
-        if(!active)return;
-        setRecoveryBackup(backup);
-        setBackupChecked(true);
-      }).catch(()=>{if(active)setBackupChecked(true);});
+        if(active)setBackupRead(backup);
+      }).catch(()=>{if(active)setBackupRead({status:'unavailable'});});
       return ()=>{active=false;};
     }
     invalidSaveRawRef.current=null;
@@ -247,7 +259,11 @@ export function WorkshopClient() {
     };
 
     void ensureWorkshopWorld()
-      .then(()=>cancelled?Promise.resolve():loadRuntimeResilient(base))
+      .then(world=>{
+        if(cancelled)return;
+        if(!world)throw Error('无法安全读取或初始化工坊存档，原记录尚未覆盖');
+        return loadRuntimeResilient(base);
+      })
       .then(async () => {
         if (cancelled) return;
         const runtime = window.MoonworkRuntime;
@@ -339,7 +355,7 @@ export function WorkshopClient() {
               <span className="hidden sm:inline-flex">
                 <GothicResourcePill
                   symbol="☾"
-                  amount={world.day}
+                  amount={savedWorld?.day??'—'}
                   label="工坊天数"
                   testId="v2-day"
                 />
@@ -347,7 +363,7 @@ export function WorkshopClient() {
               <span>
                 <GothicResourcePill
                   symbol="✦"
-                  amount={world.coins}
+                  amount={savedWorld?.coins??'—'}
                   label="星币"
                   testId="v2-coins"
                 />
@@ -355,8 +371,9 @@ export function WorkshopClient() {
               <span>
                 <GothicResourcePill
                   symbol="◆"
-                  amount={world.warehouse.core}
+                  amount={savedWorld?.warehouse.core??'—'}
                   label="晶核"
+                  testId="v2-cores"
                 />
               </span>
             </div>
@@ -366,8 +383,9 @@ export function WorkshopClient() {
               id="reset"
               data-testid="v2-reset"
               onClick={()=>{
-                if(window.confirm('将重新开始月光工坊并覆盖当前工坊存档，无法撤销。确定继续吗？'))
-                  onAction({type:'reset'});
+                // Capture the displayed raw save before the blocking confirmation.
+                if(displayedRaw!==null&&window.confirm('将重新开始月光工坊并覆盖当前工坊存档，无法撤销。确定继续吗？'))
+                  onAction({type:'reset',expectedRaw:displayedRaw});
               }}
               aria-label="重新开始"
               data-tooltip="重新开始工坊"
@@ -413,7 +431,7 @@ export function WorkshopClient() {
               <p className="bubble-content"
                 data-testid="workshop-yuesha-dialogue"
                 data-beat-id={dialogue[speechIndex%dialogue.length]?.id??'welcome'}>
-                {dialogue[speechIndex%dialogue.length]?.text}
+                {savedWorld?dialogue[speechIndex%dialogue.length]?.text:'经营记录暂不可用。'}
               </p>
             </button>
           </aside>
@@ -434,25 +452,28 @@ export function WorkshopClient() {
           />
 
           <aside className="sidebar">
-            <WorkshopContractPanel world={world} portraitSrc={portraitUrl}
-              onAction={onAction} />
-            <WorkshopShiftPanel world={world} />
+            {savedWorld&&<>
+              <WorkshopContractPanel world={savedWorld} portraitSrc={portraitUrl}
+                onAction={onAction} />
+              <WorkshopShiftPanel world={savedWorld} />
+            </>}
           </aside>
         </section>
 
         {/* Factory input controls are one React-owned component. */}
-        <WorkshopControls
+        {savedWorld&&<WorkshopControls
           onAction={onAction}
-          onAutoToggle={onAutoToggle}
-          onAutoContractToggle={onAutoContractToggle}
+          onAutoSet={onAutoSet}
+          onAutoContractSet={onAutoContractSet}
           autoError={autoError}
           autoContractError={autoContractError}
-          world={world}
+          world={savedWorld}
           chosenWorker={selection.worker}
           chosenMachine={selection.machine}
           selectedTile={selectedTile}
+          selectedPlot={selection.selectedPlot}
           isMoving={isMoving}
-        />
+        />}
 
         {/* Only the explicit machine-art=review route can inspect source sprites. */}
         <WorkshopMachineArtReview />
@@ -474,8 +495,10 @@ export function WorkshopClient() {
             <h2 id="workshop-save-error" className="text-xl font-semibold text-gothic-glow">工坊存档需要处理</h2>
             <p className="mt-3 text-sm leading-7 text-gothic-muted">检测到已有但无法读取的工坊存档，原数据尚未覆盖。可以先导出副本；如果检测到有效的本地备份，可由你决定是否恢复。重新开始会覆盖损坏存档。</p>
             <p className="mt-2 text-xs text-gothic-muted" data-testid="workshop-backup-status" role="status">
-              {!backupChecked?'正在检查本地备份…':recoveryBackup
+              {!backupRead?'正在检查本地备份…':recoveryBackup
                 ?'检测到第 '+recoveryBackup.day+' 天的有效备份；可能早于最后一次游玩。'
+                :backupRead.status==='unavailable'?'暂时无法读取本地备份，请检查存储权限后刷新。'
+                :backupRead.status==='invalid'?'本地备份结构异常，无法安全恢复。'
                 :'未找到可用的本地备份。'}
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
@@ -494,7 +517,7 @@ export function WorkshopClient() {
       )}
       {error && !blockedSave && (
         <p role="alert" className="mw-runtime-error">
-          工坊画面未能启动：{error}。请检查浏览器 WebGL 支持并刷新。
+          工坊画面未能启动：{error}。请检查浏览器本地存储权限或 WebGL 支持并刷新。
         </p>
       )}
     </div>

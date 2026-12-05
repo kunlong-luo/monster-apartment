@@ -46,8 +46,8 @@ export function SummonForgePanel({
                       <div className="ml-2 flex shrink-0 flex-col gap-1.5">
                         <button type="button" data-testid={'collection-gear-' + recipe.id}
                           disabled={collectionStatus!=='ok'||collection.inventory.includes(recipe.id)||collection.shards<recipe.cost}
-                          onClick={()=>{
-                            const result=commitCollection({type:'forge',id:recipe.id});
+                          onClick={async()=>{
+                            const result=await commitCollection({type:'forge',id:recipe.id});
                             onForgeNotice(result.status==='applied'?recipe.name+'已打造，可以选择人物穿戴。':'打造未完成，请检查碎片或存档。');
                           }}
                           className="min-h-9 rounded border border-[#c49a62] bg-[#3f1f33] px-2 py-1 text-[11px] text-[#ffe2be] hover:bg-[#522542] disabled:cursor-not-allowed disabled:opacity-50">
@@ -56,9 +56,9 @@ export function SummonForgePanel({
                         {collection.inventory.includes(recipe.id)&&<button
                           type="button" data-testid={'collection-equip-'+recipe.id}
                           disabled={!selectedEquipTarget||collectionStatus!=='ok'}
-                          onClick={()=>{
+                          onClick={async()=>{
                             if(!selectedEquipTarget)return;
-                            const result=commitCollection({type:'equip',character:selectedEquipTarget,id:recipe.id});
+                            const result=await commitCollection({type:'equip',character:selectedEquipTarget,id:recipe.id});
                             onForgeNotice(result.status==='applied'?'装备已穿戴，人物属性已更新。':'穿戴未完成，请检查人物是否已收录。');
                           }}
                           className="min-h-9 rounded border border-[#d8ab78] bg-[#722844] px-2 py-1 text-[11px] text-[#ffe4c1] hover:brightness-110 disabled:opacity-50">

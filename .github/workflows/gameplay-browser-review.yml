@@ -87,14 +87,20 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: npm --prefix engine install --no-audit --no-fund
       - run: google-chrome --version
-      - name: Check system font fallback
-        run: fc-match "sans-serif"
+      - name: Install and verify real CJK rendering fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 install -y fonts-noto-cjk
+          fc-match -f '%{family}\n' 'Noto Sans CJK SC:lang=zh-cn' | grep -F 'Noto Sans CJK SC'
+          fc-match -f '%{family}\n' 'Noto Serif CJK SC:lang=zh-cn' | grep -F 'Noto Serif CJK SC'
       - name: Fast route/browser smoke
         if: ${{ inputs.suite == 'smoke' }}
         run: pnpm exec playwright test e2e/route-health.spec.ts e2e/gothic-desktop-hud.spec.ts e2e/gothic-desktop-scenes.spec.ts --workers=1 --retries=0
       - name: Full gameplay/visual regression (milestone)
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.suite == 'full' }}
-        run: pnpm e2e
+        # The milestone includes real foreground tabs and software WebGL.
+        # Isolate unrelated cases; each multi-tab test still competes for real locks.
+        run: pnpm e2e --workers=1
       - name: Upload milestone screenshots
         if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'full') }}
         uses: actions/upload-artifact@v4
@@ -103,8 +109,7 @@ jobs:
           path: |
             test-results/welcome-desktop.png
             test-results/welcome-mobile.png
-            test-results/summon-desktop.png
-            test-results/summon-mobile.png
+            test-results/summon-*.png
             test-results/gothic-lobby-desktop.png
             test-results/gothic-lobby-mobile.png
             test-results/gothic-apartment-desktop.png
@@ -117,6 +122,9 @@ jobs:
             visual-evidence/workshop/mobile-workshop-reduced-motion-r107-390.png
             test-results/**/test-failed-*.png
             test-results/**/error-context.md
+            test-results/**/trace.zip
+            test-results/**/attachments/*.json
+            visual-evidence/lobby/mobile-art-clearance-*.png
           if-no-files-found: warn
           retention-days: 14
 

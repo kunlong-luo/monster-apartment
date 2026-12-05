@@ -1,12 +1,36 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {GACHA_STATE_KEY,INITIAL_GACHA_STATE,claimProgressTickets,executeSummon,
   readGachaState,rollSingleGacha,claimTrialTicket,validGachaState,gachaSaveStatus} from '../src/lib/summon/gacha-engine';
-import {COLLECTION_KEY} from '../src/lib/game/character-collection-store';
+import {COLLECTION_KEY,commitCollection} from '../src/lib/game/character-collection-store';
+import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
+import {newWorkshop} from '../engine/src/workshop-engine';
+import {newCharacterLife,visitCharacter} from '../src/core/character-life';
+import type {CharacterId} from '../src/core/character-life';
+import {CHARACTER_LIFE_KEY} from '../src/lib/game/character-life-store';
 import {PENDING_SUMMON_KEY,recoverPendingSummon} from '../src/lib/game/summon-transaction';
 
 const saved=new Map<string,string>();
+const lockNames:string[]=[];
+function setProgress(completed:number,visited:number){
+  saved.set(WORKSHOP_SAVE_KEY,JSON.stringify({...newWorkshop(),completed}));
+  const ids:CharacterId[]=['yuesha','brook','fern','cinder'];
+  const life=ids.slice(0,visited).reduce(visitCharacter,newCharacterLife());
+  saved.set(CHARACTER_LIFE_KEY,JSON.stringify(life));
+}
+async function claimProgress(completed:number,visited:number){
+  setProgress(completed,visited);
+  return claimProgressTickets();
+}
 beforeEach(()=>{
   saved.clear();
+  lockNames.length=0;
+  let tail:Promise<unknown>=Promise.resolve();
+  vi.stubGlobal('navigator',{locks:{request:(name:string,_opts:unknown,callback:(lock:object)=>unknown)=>{
+    lockNames.push(name);
+    const next=tail.then(()=>callback({name}));
+    tail=next.then(()=>undefined,()=>undefined);
+    return next;
+  }}});
   vi.stubGlobal('window',{localStorage:{
     getItem:(key:string)=>saved.get(key)??null,
     setItem:(key:string,val:string)=>{saved.set(key,val);},
@@ -16,25 +40,25 @@ beforeEach(()=>{
 });
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 describe('a faithful functional summoning screen',()=>{
-  it('starts with real three tickets, zero crystals, zero history',()=>{
+  it('starts with real three tickets, zero crystals, zero history',async()=>{
     expect(INITIAL_GACHA_STATE.tickets).toBe(3);
     expect(INITIAL_GACHA_STATE.crystals).toBe(0);
     expect(INITIAL_GACHA_STATE.moonstones).toBe(0);
     expect(INITIAL_GACHA_STATE.history).toHaveLength(0);
     expect(INITIAL_GACHA_STATE.totalSummons).toBe(0);
   });
-  it('preserves an incomplete gacha save and refuses to treat numeric tickets as valid',()=>{
+  it('preserves an incomplete gacha save and refuses to treat numeric tickets as valid',async()=>{
     const partial='{"version":2,"tickets":999,"history":[],"ownedIds":[]}';
     saved.set(GACHA_STATE_KEY,partial);
     expect(validGachaState(JSON.parse(partial))).toBe(false);
     expect(gachaSaveStatus()).toBe('corrupt');
     expect(readGachaState()).toEqual(INITIAL_GACHA_STATE);
-    expect(executeSummon(1).success).toBe(false);
+    expect((await executeSummon(1)).success).toBe(false);
     expect(saved.get(GACHA_STATE_KEY)).toBe(partial);
     expect(saved.has(COLLECTION_KEY)).toBe(false);
   });
-  it('one result costs one ticket and awards the EXACT same card to collection',()=>{
-    const result=executeSummon(1);
+  it('one result costs one ticket and awards the EXACT same card to collection',async()=>{
+    const result=await executeSummon(1);
     expect(result.success).toBe(true);
     expect(result.characters).toHaveLength(1);
     const state=readGachaState();
@@ -46,33 +70,33 @@ describe('a faithful functional summoning screen',()=>{
     expect(collection.shards).toBe(1);
     expect(state.history[0].characterId).toBe(result.characters[0].id);
   });
-  it('a failed ten-pull never grants cards, currency or pity changes',()=>{
-    const failed=executeSummon(10);
+  it('a failed ten-pull never grants cards, currency or pity changes',async()=>{
+    const failed=await executeSummon(10);
     expect(failed.success).toBe(false);
     expect(saved.has(GACHA_STATE_KEY)).toBe(false);
     expect(saved.has(COLLECTION_KEY)).toBe(false);
   });
-  it('corrupted collections block pulls without destroying either save',()=>{
+  it('corrupted collections block pulls without destroying either save',async()=>{
     saved.set(COLLECTION_KEY,'{original:broken');
-    const result=executeSummon(1);
+    const result=await executeSummon(1);
     expect(result.success).toBe(false);
     expect(saved.get(COLLECTION_KEY)).toBe('{original:broken');
     expect(saved.has(GACHA_STATE_KEY)).toBe(false);
   });
-  it('rolls back both stores if the second write fails, preserving absent collection key',()=>{
+  it('rolls back both stores if the second write fails, preserving absent collection key',async()=>{
     const initial=JSON.stringify({...INITIAL_GACHA_STATE,tickets:2});
     saved.set(GACHA_STATE_KEY,initial);
     vi.spyOn(window.localStorage,'setItem').mockImplementation((key:string,val:string)=>{
       if(key===GACHA_STATE_KEY)throw Error('quota exceeded at second write');
       saved.set(key,val);
     });
-    const result=executeSummon(1);
+    const result=await executeSummon(1);
     expect(result.success).toBe(false);
     expect(saved.get(GACHA_STATE_KEY)).toBe(initial);
     expect(saved.has(COLLECTION_KEY)).toBe(false);
     expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
   });
-  it('blocks further draws when rollback fails, then safely recovers after storage works',()=>{
+  it('blocks further draws when rollback fails, then safely recovers after storage works',async()=>{
     const original=JSON.stringify({...INITIAL_GACHA_STATE,tickets:2});
     saved.set(GACHA_STATE_KEY,original);
     let failSecond=true;
@@ -85,22 +109,22 @@ describe('a faithful functional summoning screen',()=>{
       if(key===COLLECTION_KEY&&val===pristine&&failRollback)throw Error('rollback failed');
       saved.set(key,val);
     });
-    expect(executeSummon(1).success).toBe(false);
+    expect((await executeSummon(1)).success).toBe(false);
     expect(saved.has(PENDING_SUMMON_KEY)).toBe(true);
     expect(gachaSaveStatus()).toBe('unavailable');
-    expect(executeSummon(1).success).toBe(false);
+    expect((await executeSummon(1)).success).toBe(false);
     failSecond=false;failRollback=false;
-    expect(recoverPendingSummon()).toBe(true);
+    expect(await recoverPendingSummon()).toBe(true);
     expect(saved.get(GACHA_STATE_KEY)).toBe(original);
     expect(saved.get(COLLECTION_KEY)).toBe(pristine);
     expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
-    const success=executeSummon(1);
+    const success=await executeSummon(1);
     expect(success.success).toBe(true);
     expect(readGachaState().totalSummons).toBe(1);
     expect(JSON.parse(saved.get(COLLECTION_KEY)!).draws).toEqual(['brook-tide']);
     write.mockRestore();
   });
-  it('finalizes fully committed journal without undoing a previously drawn card',()=>{
+  it('finalizes fully committed journal without undoing a previously drawn card',async()=>{
     const initial=JSON.stringify({...INITIAL_GACHA_STATE,tickets:2});
     saved.set(GACHA_STATE_KEY,initial);
     let refuseCleanup=true;
@@ -108,79 +132,114 @@ describe('a faithful functional summoning screen',()=>{
       if(key===PENDING_SUMMON_KEY&&refuseCleanup)throw Error('journal cleanup blocked');
       saved.delete(key);
     });
-    expect(executeSummon(1).success).toBe(false);
+    expect((await executeSummon(1)).success).toBe(false);
     expect(saved.has(PENDING_SUMMON_KEY)).toBe(true);
     const committedGacha=saved.get(GACHA_STATE_KEY);
     const committedCollection=saved.get(COLLECTION_KEY);
     expect(JSON.parse(committedGacha!).totalSummons).toBe(1);
     expect(gachaSaveStatus()).toBe('unavailable');
     refuseCleanup=false;
-    expect(recoverPendingSummon()).toBe(true);
+    expect(await recoverPendingSummon()).toBe(true);
     expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
     expect(saved.get(GACHA_STATE_KEY)).toBe(committedGacha);
     expect(saved.get(COLLECTION_KEY)).toBe(committedCollection);
     expect(JSON.parse(saved.get(COLLECTION_KEY)!).draws).toEqual(['brook-tide']);
     remove.mockRestore();
   });
-  it('does not overwrite unknown changes made while a settlement is pending',()=>{
+  it('does not overwrite unknown changes made while a settlement is pending',async()=>{
     const before={gacha:JSON.stringify(INITIAL_GACHA_STATE),collection:null};
     const after={gacha:JSON.stringify({...INITIAL_GACHA_STATE,tickets:2}),
       collection:'{"version":1,"draws":["brook-tide"],"shards":1,"inventory":[],"equipped":{}}'};
     saved.set(PENDING_SUMMON_KEY,JSON.stringify({version:1,before,after}));
     saved.set(GACHA_STATE_KEY,JSON.stringify({...INITIAL_GACHA_STATE,tickets:25}));
-    expect(recoverPendingSummon()).toBe(false);
+    expect(await recoverPendingSummon()).toBe(false);
     expect(gachaSaveStatus()).toBe('unavailable');
     expect(saved.get(GACHA_STATE_KEY)).toBe(JSON.stringify({...INITIAL_GACHA_STATE,tickets:25}));
     expect(saved.has(PENDING_SUMMON_KEY)).toBe(true);
   });
-  it('never awards first-time visit and workshop rewards twice',()=>{
-    expect(claimProgressTickets(2,3)).toBe(5);
+  it('never awards first-time visit and workshop rewards twice',async()=>{
+    expect(await claimProgress(2,3)).toBe(5);
     expect(readGachaState().tickets).toBe(8);
-    expect(claimProgressTickets(2,3)).toBe(0);
+    expect(await claimProgress(2,3)).toBe(0);
     expect(readGachaState().tickets).toBe(8);
-    expect(claimProgressTickets(3,4)).toBe(2);
+    expect(await claimProgress(3,4)).toBe(2);
     expect(readGachaState().tickets).toBe(10);
   });
-  it('does not claim a reward if local storage rejects the write',()=>{
+  it('does not claim a reward if local storage rejects the write',async()=>{
     vi.spyOn(window.localStorage,'setItem').mockImplementation(()=>{throw Error('quota exceeded');});
-    expect(claimTrialTicket()).toBe(false);
-    expect(claimProgressTickets(2,1)).toBe(0);
+    expect(await claimTrialTicket()).toBe(false);
+    expect(await claimProgress(2,1)).toBe(0);
     expect(readGachaState().tickets).toBe(3);
     expect(saved.has(GACHA_STATE_KEY)).toBe(false);
   });
-  it('only grants the first skill showcase reward once',()=>{
-    expect(claimTrialTicket()).toBe(true);
-    expect(claimTrialTicket()).toBe(false);
+  it('only grants the first skill showcase reward once',async()=>{
+    expect(await claimTrialTicket()).toBe(true);
+    expect(await claimTrialTicket()).toBe(false);
     expect(readGachaState().tickets).toBe(4);
   });
-  it('retains the single-use trial marker after workshop and visit rewards',()=>{
-    expect(claimTrialTicket()).toBe(true);
-    expect(claimProgressTickets(2,1)).toBe(3);
-    expect(claimTrialTicket()).toBe(false);
-    expect(claimProgressTickets(4,2)).toBe(3);
+  it('retains the single-use trial marker after workshop and visit rewards',async()=>{
+    expect(await claimTrialTicket()).toBe(true);
+    expect(await claimProgress(2,1)).toBe(3);
+    expect(await claimTrialTicket()).toBe(false);
+    expect(await claimProgress(4,2)).toBe(3);
     expect(readGachaState().tickets).toBe(10);
     expect(readGachaState().claimedProgressRewards).toEqual([-1,6]);
-    expect(claimTrialTicket()).toBe(false);
+    expect(await claimTrialTicket()).toBe(false);
   });
-  it('retains trial redemption when it happens between progression rewards',()=>{
-    expect(claimProgressTickets(1,2)).toBe(3);
-    expect(claimTrialTicket()).toBe(true);
-    expect(claimProgressTickets(3,2)).toBe(2);
-    expect(claimTrialTicket()).toBe(false);
+  it('retains trial redemption when it happens between progression rewards',async()=>{
+    expect(await claimProgress(1,2)).toBe(3);
+    expect(await claimTrialTicket()).toBe(true);
+    expect(await claimProgress(3,2)).toBe(2);
+    expect(await claimTrialTicket()).toBe(false);
     expect(readGachaState().claimedProgressRewards).toEqual([-1,5]);
   });
-  it('reports distinct first-owned and duplicate card shard rewards',()=>{
+  it('reports distinct first-owned and duplicate card shard rewards',async()=>{
     saved.set(GACHA_STATE_KEY,JSON.stringify({...INITIAL_GACHA_STATE,tickets:2}));
-    const first=executeSummon(1);
+    const first=await executeSummon(1);
     expect(first.success).toBe(true);
     expect(first.characters[0]).toMatchObject({firstAcquired:true,awardedShards:1});
-    const second=executeSummon(1);
+    const second=await executeSummon(1);
     expect(second.success).toBe(true);
     expect(second.characters[0]).toMatchObject({firstAcquired:false,awardedShards:2});
     expect(JSON.parse(saved.get(COLLECTION_KEY)!).draws).toEqual(['brook-tide','brook-tide']);
     expect(JSON.parse(saved.get(COLLECTION_KEY)!).shards).toBe(3);
   });
-  it('keeps the stated base rarity thresholds, with an explicit 90-pull pity',()=>{
+  it('serializes competing draws, claims and equipment writes through the original world lock',async()=>{
+    saved.set(GACHA_STATE_KEY,JSON.stringify({...INITIAL_GACHA_STATE,tickets:1}));
+    const results=await Promise.all([executeSummon(1),executeSummon(1)]);
+    expect(results.filter(r=>r.success)).toHaveLength(1);
+    expect(readGachaState()).toMatchObject({tickets:0,totalSummons:1});
+    expect(JSON.parse(saved.get(COLLECTION_KEY)!).draws).toEqual(['brook-tide']);
+    setProgress(2,3);
+    expect(await Promise.all([claimProgressTickets(),claimProgressTickets()])).toEqual([5,0]);
+    expect(await Promise.all([claimTrialTicket(),claimTrialTicket()])).toEqual([true,false]);
+    expect(readGachaState()).toMatchObject({tickets:6,claimedProgressRewards:[5,-1]});
+    expect((await executeSummon(1)).success).toBe(true);
+    expect(JSON.parse(saved.get(COLLECTION_KEY)!).shards).toBe(3);
+    expect(await Promise.all([commitCollection({type:'forge',id:'moon-pendant'}),commitCollection({type:'forge',id:'moon-pendant'})]))
+      .toEqual([{status:'applied'},{status:'duplicate'}]);
+    expect(JSON.parse(saved.get(COLLECTION_KEY)!)).toMatchObject({shards:1,inventory:['moon-pendant']});
+    expect(new Set(lockNames)).toEqual(new Set([WORKSHOP_SAVE_LOCK]));
+  });
+  it('read-only observers never roll back an in-flight journal, and missing locks fail closed',async()=>{
+    const before={gacha:JSON.stringify(INITIAL_GACHA_STATE),collection:null};
+    const after={gacha:JSON.stringify({...INITIAL_GACHA_STATE,tickets:2}),collection:'{"version":1,"draws":["brook-tide"],"shards":1,"inventory":[],"equipped":{}}'};
+    const journal=JSON.stringify({version:1,before,after});
+    saved.set(PENDING_SUMMON_KEY,journal);
+    saved.set(GACHA_STATE_KEY,before.gacha);
+    saved.set(COLLECTION_KEY,after.collection);
+    expect(gachaSaveStatus()).toBe('unavailable');
+    expect(readGachaState()).toEqual(INITIAL_GACHA_STATE);
+    expect(saved.get(PENDING_SUMMON_KEY)).toBe(journal);
+    expect(saved.get(COLLECTION_KEY)).toBe(after.collection);
+    vi.stubGlobal('navigator',{});
+    expect((await executeSummon(1)).success).toBe(false);
+    expect(await claimTrialTicket()).toBe(false);
+    expect(await recoverPendingSummon()).toBe(false);
+    expect(saved.get(PENDING_SUMMON_KEY)).toBe(journal);
+    expect(saved.get(COLLECTION_KEY)).toBe(after.collection);
+  });
+  it('keeps the stated base rarity thresholds, with an explicit 90-pull pity',async()=>{
     expect(rollSingleGacha(INITIAL_GACHA_STATE,'mythic-eclipse').character.rarity).toBe('N');
     vi.spyOn(Math,'random').mockReturnValue(0);
     expect(rollSingleGacha(INITIAL_GACHA_STATE,'mythic-eclipse').character.rarity).toBe('SSR-Mythic');

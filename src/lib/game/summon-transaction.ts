@@ -5,9 +5,11 @@
  * write-ahead journal lets the next game read resolve interrupted writes.
  * Never silently overwrite a third state that does not match the journal.
  *
- * This is not a cross-tab mutex. Conflicting writes are detected and blocked
- * conservatively rather than promising impossible multi-key atomicity.
+ * All recovery and writes use the existing workshop Web Lock. Readers never
+ * recover or expose a partial settlement during render. The journal still
+ * protects crashes between individual localStorage writes.
  */
+import {withWorkshopSaveLock,subscribeSaveNotifications} from '../../../engine/src/workshop-save-transaction';
 export const SUMMON_GACHA_KEY='monster-apartment:gacha-v2';
 export const SUMMON_COLLECTION_KEY='monster-apartment:character-collection:v1';
 export const PENDING_SUMMON_KEY='monster-apartment:summon-settlement:v1';
@@ -50,7 +52,7 @@ function restore(key:string,raw:string|null){
  * When restoration or journal cleanup fails, return false so all writers
  * refuse to modify existing player saves.
  */
-export function recoverPendingSummon():boolean{
+function recoverPendingSummonLocked():boolean{
   if(typeof window==='undefined')return false;
   try{
     const raw=window.localStorage.getItem(PENDING_SUMMON_KEY);
@@ -74,6 +76,7 @@ export function recoverPendingSummon():boolean{
 }
 
 /**
+ * Called only inside withSummonSave, holding the shared lock.
  * A failed write is safe to retry only after journal recovery succeeds.
  * The 'pending' state means we cannot prove rollback/commit completion:
  * callers MUST NOT award another card or start another transaction.
@@ -81,7 +84,7 @@ export function recoverPendingSummon():boolean{
 export function commitSummonTransaction(
   before:SummonStoragePair,after:{gacha:string;collection:string},
 ):SettlementOutcome{
-  if(typeof window==='undefined'||!recoverPendingSummon())return 'pending';
+  if(typeof window==='undefined'||window.localStorage.getItem(PENDING_SUMMON_KEY)!==null)return 'pending';
   try{
     if(!equals(readPair(),before))return 'failed'; // stale state, retry with fresh state
     const pending:StoredSettlement={version:1,before,after};
@@ -95,7 +98,69 @@ export function commitSummonTransaction(
     // result rather than reporting a false failure and risking a duplicate draw.
     let committed=false;
     try{committed=equals(readPair(),after);}catch{/* recovery will block */}
-    if(!recoverPendingSummon())return 'pending';
+    if(!recoverPendingSummonLocked())return 'pending';
     return committed?'applied':'failed';
   }
+}
+
+/** Render-safe read: a journal is not permission to recover. */
+export function readSettledSummonKey(key:string):string|null{
+  if(typeof window==='undefined')return null;
+  const storage=window.localStorage;
+  if(storage.getItem(PENDING_SUMMON_KEY)!==null)throw Error('Summon settlement pending');
+  const raw=storage.getItem(key);
+  if(storage.getItem(PENDING_SUMMON_KEY)!==null)throw Error('Summon settlement pending');
+  return raw;
+}
+
+export const SUMMON_GACHA_EVENT='monster-apartment:gacha-updated';
+export const SUMMON_COLLECTION_EVENT='monster-apartment:collection-updated';
+function notifySummonStores(){
+  for(const name of [SUMMON_GACHA_EVENT,SUMMON_COLLECTION_EVENT]){
+    try{window.dispatchEvent(new Event(name));}catch{/* Observer failure is not a write failure. */}
+  }
+}
+
+/** No independent mutex or unlocked fallback. All reducers are synchronous
+ * inside the same existing cross-tab lock as workshop and character lore. */
+export async function withSummonSave<T>(action:()=>T,fallback:T):Promise<T>{
+  if(typeof window==='undefined')return fallback;
+  const result=await withWorkshopSaveLock(navigator.locks,()=>{
+    const hadJournal=window.localStorage.getItem(PENDING_SUMMON_KEY)!==null;
+    if(!recoverPendingSummonLocked())return fallback;
+    try{return action();}
+    finally{
+      // A failed notification or subsequent read cannot undo a committed write.
+      try{if(hadJournal||window.localStorage.getItem(PENDING_SUMMON_KEY)!==null)notifySummonStores();}
+      catch{/* Storage may have become inaccessible after the write. */}
+    }
+  });
+  return result.status==='ok'?result.value:fallback;
+}
+export function recoverPendingSummon():Promise<boolean>{
+  return withSummonSave(()=>true,false);
+}
+
+let recovery:Promise<boolean>|null=null;
+function requestRecovery(){
+  try{
+    if(recovery||window.localStorage.getItem(PENDING_SUMMON_KEY)===null)return;
+    recovery=recoverPendingSummon().finally(()=>{recovery=null;});
+  }catch{/* Storage is unavailable; reads and writes remain guarded. */}
+}
+/** The external-store subscription is installed after render. Only this
+ * lifecycle/event path may schedule recovery; snapshot reads stay pure. */
+export function subscribeSummonStorage(callback:()=>void):()=>void{
+  const unsubscribe=subscribeSaveNotifications(
+    [SUMMON_GACHA_KEY,SUMMON_COLLECTION_KEY,PENDING_SUMMON_KEY],
+    [SUMMON_GACHA_EVENT,SUMMON_COLLECTION_EVENT],
+    source=>{
+      callback();
+      // Recheck the journal after storage or resume notifications. Same-tab
+      // notifications may occur inside a held lock; do not recursively recover.
+      if(source!=='local')requestRecovery();
+    }
+  );
+  requestRecovery();
+  return unsubscribe;
 }

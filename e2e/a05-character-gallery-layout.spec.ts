@@ -370,3 +370,25 @@ test('R12.72 open artwork recalculates the native pixel budget when display DPR 
     await session.detach();
   }
 });
+
+test('A05 honors initial reduced motion and later preference changes without hydration mismatches',async({page})=>{
+  const hydration:string[]=[];
+  page.on('console',message=>{
+    if(/hydration|hydrated but some attributes|server rendered HTML/i.test(message.text()))hydration.push(message.text());
+  });
+  page.on('pageerror',error=>{
+    if(/hydration|hydrated but some attributes|server rendered HTML/i.test(error.message))hydration.push(error.message);
+  });
+  await page.setViewportSize({width:1440,height:900});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('/characters/');
+  const petals=page.getByTestId('a05-petal-layer');
+  await expect(petals).toHaveAttribute('data-motion','reduced');
+  await expect(petals).toBeHidden();
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expect(petals).toHaveAttribute('data-motion','ambient');
+  await expect(petals).toBeVisible();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(petals).toHaveAttribute('data-motion','reduced');
+  expect(hydration).toEqual([]);
+});

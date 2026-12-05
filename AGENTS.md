@@ -8,9 +8,9 @@
 ## 技术分工
 - Next.js 16、React 19、TypeScript（strict）及 Tailwind CSS v4 负责 UI。
 - Motion for React 管临时交互动效；PixiJS 8 管 2D 场景和环境粒子。
-- `src/core/cozy-engine.ts` 管公寓；`engine/src/workshop-engine.ts` 管工坊/市集/委托。
+- R14 统一经营：`engine/src/workshop-engine.ts` 及其领域模块是公寓、工坊、市集、委托的唯一经济与时间来源；退役 Cozy V1 住房小游戏，禁止恢复独立租金、星币和时钟。
 - `engine/src/runtime.ts`、`engine/src/workshop-lab-stage.ts` 是当前工坊 Pixi 资源，不是旧页面。
-- 公寓存档键及工坊存档键不得擅自清除或更换。
+- 工坊原存档键不得擅自清除或更换；旧 Cozy V1 原始记录保留只读导出，未经批准不换算余额、不删除玩家数据。人物剧情与收藏的专项存档保持兼容。
 - 保持满屏绘景与小型 HUD；不增加重复菜单、无意义按钮或整页长滚动后台。
 - 只为七个当前路由维护 Vitest 与 Playwright 测试。
 - 只有质量检查与 Pages 部署均成功后才声称已上线。
@@ -44,7 +44,15 @@
 - **先读 [文档索引](docs/README.md)**，按 [快速迭代执行手册](docs/engineering/ITERATION-PLAYBOOK.md) 做最小可见切片、风险分层检查、证据化交付。
 - 现行缺口与风险登记在 [2026-11-22 台账](docs/engineering/GAP-REGISTER-2026-11-22.md)；任何 `DONE` 都需用对应页面、源码/资源清单、CI SHA 与必要人审验证。
 - V0.x 原型计划、旧 Phaser/Vite 技术记录已退役至[固定 Git 历史](https://github.com/kunlong-luo/monster-apartment/tree/f3a3b708f4ae8cda2ef1d4ee9088c71c9eef36ac/docs)；以当前 PRODUCT、DESIGN、架构及最新 ADR 为准，不恢复旧原型路由或数值。
-- 用户偏好小步快速主线迭代；但对高风险改动和已启用的 GitHub 分支规则不得绕过。当前 `main` 保护未启用，见 Issue #9；不把直接提交当作保护机制的替代。
+- 2026-12-03 用户明确要求完成全部现存分支收敛后，仅在 `main` 长期研发。当前 PR #65 是既有整合候选，验收及主线整合前保留；不再新建长期候选分支。后续默认小步 main 开发，不得绕过高风险改动的验收、发布门槛或实际分支规则；不能在提交前获得必要验证时停止推进，需新临时候选时先获用户授权。当前 `main` 保护未启用，见 Issue #9；直接提交不是保护机制的替代。
+
+## 任务停止与收口规则（长期有效）
+
+- 开始任务时冻结范围、完成条件与证据；仅修复破坏当前验收条件的阻塞缺陷。非阻塞美术/体验/性能欠账登记原台账或 Issue，不滚入当前任务。
+- 同一问题连续三次验收失败，停止试探性修补，单独定位根因、复现与证据，再决定最小修复；不降低安全/存档/零 flaky 门禁。
+- 原定条件全部满足即关闭任务，不主动扩展优化；代码未变且 SHA 相同的有效 CI 不重复执行。新 SHA 按风险与当前里程碑的实际门禁独立核验，不把旧 SHA 写成新 SHA 已通过。
+- 一个原子任务一个会话；在现行台账写明证据、残余缺陷、下一唯一任务与玩家验收入口。规则只维护主规范，历史细节使用固定 Git SHA，不新建重复报告、不用文档数量代替交付。
+- 正式合并/上线仍受同 SHA CI、实际人工验收及主线 Quality/Pages 约束；见[执行手册](docs/engineering/ITERATION-PLAYBOOK.md)。
 
 ## 美术资源统一管理（R12.52）
 

@@ -150,6 +150,14 @@ jobs:
         run: pnpm exec playwright test e2e/r12-lobby-mobile-art-clearance.spec.ts --workers=1 --retries=0
       - name: Verify compact summon HUD after cascade cleanup
         run: pnpm exec playwright test e2e/cinematic-summon.spec.ts --grep "320px and 390px summon HUD" --workers=1 --retries=0
+      - name: Preserve actual mobile summon portrait screenshot before later suites
+        run: |
+          mkdir -p visual-evidence/general
+          test -s test-results/summon-mobile.png
+          for image in summon-mobile summon-mobile-cinder summon-mobile-fern summon-mobile-brook; do
+            test -s "test-results/$image.png"
+            cp "test-results/$image.png" visual-evidence/general/
+          done
       - name: Run four-scene desktop browser smoke
         run: pnpm exec playwright test e2e/gothic-desktop-hud.spec.ts e2e/gothic-desktop-scenes.spec.ts e2e/summon-result-desktop.spec.ts --workers=1 --retries=0
       # Each Playwright invocation clears test-results. Preserve these captures

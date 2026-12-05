@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import {useEffect,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
-import {motion,useReducedMotion} from 'motion/react';
-import {useGothicMotion} from '@/lib/game/gothic-motion';
+import {motion} from 'motion/react';
+import {useGothicMotion,useSystemReducedMotion} from '@/lib/game/gothic-motion';
 
 /**
  * Shared Tailwind CSS v4 primitives for the Gothic game HUD.
@@ -20,8 +20,6 @@ import {
   Coins,
   Gem,
   Moon,
-  Heart,
-  UsersRound,
   ChevronUp,
   X,
 } from 'lucide-react';
@@ -110,13 +108,10 @@ export function GothicResourcePill({
 }:{
   symbol:string;amount:string|number;label?:string;testId?:string;
 }){
-  // A single semantic mapping for all seven HUDs; avoid fallback font glyphs
-  // on desktop when labels legitimately differ between apartment and workshop.
+  // Shared operating HUD: one balance, inventory and date across all scenes.
   const ResourceIcon=label==='星币'?Coins
     :label==='晶核'?Gem
-    :label?.includes('天')||label==='生产日'?Moon
-    :label==='幸福度'?Heart
-    :label==='入住'?UsersRound:null;
+    :label?.includes('天')||label==='生产日'?Moon:null;
   return (
     <span
       data-tooltip={label}
@@ -263,7 +258,7 @@ export function GothicModal({
   closeLabel?:string;
 }){
   const dialog=useRef<HTMLElement>(null);
-  const systemReduced=useReducedMotion();
+  const systemReduced=useSystemReducedMotion();
   const {reduced:gameReduced}=useGothicMotion();
   const reduced=Boolean(systemReduced||gameReduced);
   const fade={duration:reduced ? 0.01 : 0.2};

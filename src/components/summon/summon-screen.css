@@ -41,7 +41,7 @@
   box-shadow:inset 0 1px #e8c8a13a,0 10px 20px #0009;
 }
 .summon-cinematic-center{isolation:isolate;min-height:0}
-.summon-cinematic-character{opacity:.83;filter:drop-shadow(0 9px 30px #000a);z-index:-1}
+.summon-cinematic-character{opacity:1;filter:drop-shadow(0 9px 30px #000a);z-index:-1}
 .summon-cinematic-center::before{
   content:"";z-index:-1;pointer-events:none;position:absolute;inset:0;
   background:radial-gradient(ellipse 68% 70% at 50% 46%,#8d536035,transparent 72%);
@@ -143,7 +143,6 @@
  .summon-cinematic-header h1{font-size:14px!important;letter-spacing:.08em!important}
  .summon-cinematic-header>div:last-child{display:flex;overflow-x:auto;flex:1;scrollbar-width:none;gap:4px}
  .summon-cinematic-header>div:last-child>div{flex-shrink:0}
- .summon-cinematic-character{opacity:.87}
  .summon-cinematic-quote{margin-right:0!important;margin-top:4px!important;font-size:10px!important}
  .summon-cinematic-center>div:last-child{width:100%}
  .summon-cinematic-center>div:last-child button{min-width:0}
@@ -211,7 +210,7 @@
 /* A character's own HD face illustration wins over the tiny Canvas actor
    when the summon stage needs a cinematic portrait. It is NOT a full-body CG. */
 .summon-cinematic-character--worker{
-  position:absolute;display:block;overflow:hidden;opacity:.9;
+  position:absolute;display:block;overflow:hidden;
   -webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 12%,#000 75%,transparent 100%);
   mask-image:linear-gradient(180deg,transparent 0%,#000 12%,#000 75%,transparent 100%);
 }

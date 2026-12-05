@@ -36,7 +36,7 @@ button):focus-visible{outline:2px solid #ffdda2;outline-offset:2px}.mw.mw-gothic
   text-align:center;line-height:1.35
 }
 .mw.mw-gothic .mw-market-detail{min-width:0}
-.mw.mw-gothic .mw-market-offer button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.mw.mw-gothic .mw-market-offer button{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:410px){
   .mw.mw-gothic .mw-town-portals{gap:3px!important;left:6px;right:6px}
   .mw.mw-gothic .mw-town-portal{gap:2px;padding:5px 2px!important}

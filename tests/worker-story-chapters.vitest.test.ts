@@ -21,41 +21,44 @@ describe('workshop-to-room character story chapters',()=>{
     expect(workerStoryProgress(life,'brook',newWorkshop().completed)).toMatchObject({
       current:0,next:1,ready:false,
     });
-    expect(recordWorkerStoryChapter(life,'brook',0)).toBe(life);
+    expect(recordWorkerStoryChapter(life,'brook',0,1)).toBe(life);
     expect(life.workerChapters).toBeUndefined();
   });
   it('requires first conversation and two correct room clues, not just any visit',()=>{
     let life=visitCharacter(newCharacterLife(),'fern');
-    expect(recordWorkerStoryChapter(life,'fern',99)).toBe(life);
+    expect(recordWorkerStoryChapter(life,'fern',99,1)).toBe(life);
     life=decideWorker(life,'fern','care');
-    expect(recordWorkerStoryChapter(life,'fern',99)).toBe(life);
+    expect(recordWorkerStoryChapter(life,'fern',99,1)).toBe(life);
     life=inspectCharacterRoom(life,'fern','watermap');
     life=inspectCharacterRoom(life,'fern','herbarium');
-    expect(recordWorkerStoryChapter(life,'fern',99)).toBe(life);
+    expect(recordWorkerStoryChapter(life,'fern',99,1)).toBe(life);
     life=inspectCharacterRoom(life,'fern','moonflower');
     expect(workerStoryProgress(life,'fern',1).ready).toBe(true);
   });
   it('stores two earned chapters once, and unlocks the second only after three orders and all clues',()=>{
     const original=readyForFirst();
     const raw=JSON.stringify(original);
-    const first=recordWorkerStoryChapter(original,'brook',1);
+    const first=recordWorkerStoryChapter(original,'brook',1,1);
     expect(original.workerChapters).toBeUndefined();
     expect(JSON.stringify(original)).toBe(raw);
     expect(first.workerChapters).toEqual({brook:1});
-    expect(recordWorkerStoryChapter(first,'brook',1)).toBe(first);
-    expect(recordWorkerStoryChapter(first,'brook',99)).toBe(first);
+    expect(recordWorkerStoryChapter(first,'brook',1,2)).toBe(first);
+    expect(recordWorkerStoryChapter(first,'brook',99,2)).toBe(first);
     const allClues=inspectCharacterRoom(first,'brook','nightbell');
-    expect(recordWorkerStoryChapter(allClues,'brook',2)).toBe(allClues);
-    const finished=recordWorkerStoryChapter(allClues,'brook',3);
+    expect(recordWorkerStoryChapter(allClues,'brook',2,2)).toBe(allClues);
+    expect(workerStoryProgress(allClues,'brook',3)).toMatchObject({next:2,ready:true});
+    expect(recordWorkerStoryChapter(allClues,'brook',3,1)).toBe(allClues);
+    expect(recordWorkerStoryChapter(original,'brook',3,2)).toBe(original);
+    const finished=recordWorkerStoryChapter(allClues,'brook',3,2);
     expect(finished.workerChapters).toEqual({brook:2});
-    expect(recordWorkerStoryChapter(finished,'brook',100)).toBe(finished);
+    expect(recordWorkerStoryChapter(finished,'brook',100,2)).toBe(finished);
     expect(workerStoryProgress(finished,'brook',5).next).toBeNull();
     expect(validCharacterLife(finished)).toBe(true);
     expect(decodeCharacterLife(JSON.stringify(finished)).status).toBe('ok');
     expect(Object.keys(finished)).toEqual(['version','visited','decisions','workerDecisions','observations','workerChapters']);
   });
   it('separates character histories and preserves the original one-time choice',()=>{
-    const life=recordWorkerStoryChapter(readyForFirst(),'brook',1);
+    const life=recordWorkerStoryChapter(readyForFirst(),'brook',1,1);
     expect(workerStoryProgress(life,'cinder',5).current).toBe(0);
     expect(workerStoryChapterText(life,'brook',1)).toContain('压力表');
     const care=decideWorker(visitCharacter(newCharacterLife(),'brook'),'brook','care');

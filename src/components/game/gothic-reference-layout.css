@@ -14,10 +14,19 @@
     --reference-margin:clamp(17px,1.45vw,28px);
     --reference-left:clamp(210px,16.7vw,248px);
     --reference-right:clamp(290px,23vw,348px);
-    --reference-top:clamp(160px,18vh,186px);
-    --reference-event-top:clamp(124px,14.1vh,148px);
+    /* Center each complete functional stack on the viewport midline.
+       Reserve the existing brand/profile skyline and a safe bottom margin. */
+    --reference-roster-span:290px;
+    --reference-quest-span:112px;
     --reference-event-height:176px;
     --reference-rail-gap:16px;
+    --reference-postcard-height:76px;
+    --reference-memories-height:50px;
+    --reference-postcard-gap:14px;
+    --reference-left-span:calc(var(--reference-roster-span) + var(--reference-quest-span));
+    --reference-right-span:calc(var(--reference-event-height) + var(--reference-rail-gap) + 2 * var(--reference-postcard-height) + var(--reference-memories-height) + 2 * var(--reference-postcard-gap));
+    --reference-top:max(170px,calc((100dvh - var(--reference-left-span)) / 2));
+    --reference-event-top:max(112px,calc((100dvh - var(--reference-right-span)) / 2));
   }
   /* The original approved painting remains full screen and never receives a
      dark colour filter or fake body enlargement. */
@@ -129,7 +138,7 @@
   /* Keep the actual active quest accessible but compress it beneath the cast.
      The main event promotion moves to the RIGHT, never competes with the cast. */
   body .gothic-lobby .gothic-lobby__mission-rail{
-    position:absolute;top:calc(var(--reference-top) + 290px);
+    position:absolute;top:calc(var(--reference-top) + var(--reference-roster-span));
     left:var(--reference-margin);
     width:var(--reference-left);max-height:none;overflow:visible;
     gap:0;z-index:3;
@@ -196,7 +205,7 @@
 
   /* The approved reference uses painted destination banners, not icon tiles. */
   .gothic-lobby__reference-right{
-    display:grid;position:absolute;z-index:4;gap:14px;
+    display:grid;position:absolute;z-index:4;gap:var(--reference-postcard-gap);
     /* One vertical rail contract: no independently positioned overlap. */
     top:calc(var(--reference-event-top) + var(--reference-event-height) + var(--reference-rail-gap));
     right:var(--reference-margin);width:var(--reference-right);
@@ -204,7 +213,7 @@
   .gothic-lobby__reference-postcard{
     position:relative;display:flex;align-items:flex-end;
     justify-content:space-between;
-    min-height:76px;width:100%;overflow:hidden;
+    min-height:var(--reference-postcard-height);width:100%;overflow:hidden;
     padding:10px 13px;
     border:1px solid var(--craft-hairline);border-radius:7px;
     text-align:left;color:var(--craft-ivory);
@@ -243,7 +252,7 @@
    * Two illustrated location postcards now supply all the scene navigation.
    * Reserve the freed vertical space for the actual environment painting. */
   .gothic-lobby__reference-postcard--memories{
-    min-height:50px;
+    min-height:var(--reference-memories-height);
     padding:8px 13px;
     align-items:center;
     background:linear-gradient(125deg,rgba(38,26,37,.89),rgba(20,14,24,.82));
@@ -301,12 +310,14 @@
   .gothic-lobby__reference-roster{gap:4px;padding-block:6px}
   .gothic-lobby__reference-resident{min-height:48px}
   .gothic-lobby__reference-avatar{width:40px;height:40px}
-  body .gothic-lobby .gothic-lobby__mission-rail{top:calc(var(--reference-top) + 270px)}
-  .gothic-lobby{--reference-event-height:154px;--reference-rail-gap:12px}
+  .gothic-lobby{
+    --reference-roster-span:270px;
+    --reference-event-height:154px;
+    --reference-rail-gap:12px;
+    --reference-postcard-gap:12px;
+    --reference-postcard-height:70px;
+  }
   body .gothic-lobby .gothic-lobby__mission-card--eclipse{padding:12px 14px;gap:6px}
-  .gothic-lobby__reference-right{gap:12px}
-  .gothic-lobby__reference-postcard{min-height:70px}
-  .gothic-lobby__reference-postcard--memories{min-height:50px}
 }
 @media(prefers-reduced-motion:reduce){
   .gothic-lobby__reference-resident,

@@ -39,10 +39,10 @@ test('PC apartment doors and town portals use structured icons without clipping'
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/apartment/');
   await expect(page.getByTestId('gothic-apartment')).toBeVisible();
-  await expect(page.locator('.ga-door')).toHaveCount(6);
-  await expect(page.locator('.ga-door svg')).toHaveCount(6);
+  await expect(page.locator('.ga-door')).toHaveCount(4);
+  await expect(page.locator('.ga-door svg')).toHaveCount(4);
   await page.getByTestId('ga-room-0').click();
-  await expect(page.getByTestId('ga-room-drawer')).toBeVisible();
+  await expect(page.getByTestId('yuesha-private-room')).toBeVisible();
   await page.addStyleTag({content:'nextjs-portal{display:none!important}'});
   await page.screenshot({path:'test-results/desktop-apartment-v368.png',animations:'disabled'});
   await page.goto('/town/');
@@ -86,9 +86,19 @@ test('four PC private suites render independent portrait layers without changing
   await page.goto('/apartment/?visit=yuesha');
   await expect(page.getByTestId('yuesha-private-room')).toBeVisible();
   await expect(page.getByTestId('room-scene-backdrop')).toHaveAttribute('data-art-quality','concept');
-  await expect(page.getByTestId('room-resident-present-yuesha').locator('img')).toBeVisible();
-  await page.addStyleTag({content:'nextjs-portal{display:none!important}'});
-  await page.screenshot({path:'test-results/desktop-room-yuesha-v369.png',animations:'disabled'});
+  const moonRoom=page.getByTestId('yuesha-private-room');
+  const portrait=moonRoom.getByTestId('room-resident-present-yuesha').locator('img');
+  await expect(portrait).toBeVisible();
+  await expect.poll(()=>portrait.evaluate(img=>img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0)).toBe(true);
+  await expect(moonRoom.getByTestId('room-story-rail')).toBeVisible();
+  await moonRoom.getByTestId('room-scenic-toggle').click({trial:true});
+  await expect.poll(()=>moonRoom.evaluate(el=>{
+    for(let node:Element|null=el;node;node=node.parentElement){
+      if(Number(getComputedStyle(node).opacity)<0.99)return false;
+    }
+    return true;
+  })).toBe(true);
+  await page.screenshot({path:'test-results/desktop-room-yuesha-v369.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
 });
 
 test('mobile town keeps the existing artwork and all real destination links',async({page})=>{
@@ -141,6 +151,11 @@ test('R13.1-F operations retain readable facts, bounded panels and reachable act
       expect(metrics.panelOverflow).toBeLessThanOrEqual(2);
       expect(metrics.pageOverflow).toBeLessThanOrEqual(2);
       if(viewport.width===1440)expect(metrics.width).toBeLessThanOrEqual(600);
+      // Capture the initial player viewport before the action scrolls the panel.
+      const shell=world.locator('.mw-main--red-gold');
+      const initialScroll=await shell.evaluate(el=>el.scrollTop);
+      expect(initialScroll).toBeLessThanOrEqual(1);
+      await page.screenshot({path:'test-results/desktop-operations-first-'+area+'-'+viewport.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
       await action.scrollIntoViewIfNeeded();
       expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await expect(action).toBeInViewport();
@@ -187,6 +202,16 @@ test('R13.1-G town keeps the street painting, larger guide and readable actual t
   await page.setViewportSize({width:390,height:844});
   await page.goto('/town/');
   await expect(page.getByTestId('town-resident')).toBeVisible();
+  for(const painting of [art,guide]){
+    await expect.poll(()=>painting.evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth>0)).toBe(true);
+  }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(2);
-  await page.screenshot({path:'test-results/desktop-town-mobile-390.png',animations:'disabled'});
+  await page.screenshot({path:'test-results/desktop-town-mobile-390.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
+  for(const kind of ['water','fiber','core']){
+    const action=market.getByTestId('town-offer-'+kind).getByRole('button');
+    await action.scrollIntoViewIfNeeded();
+    await expect(action).toBeInViewport();
+    expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.screenshot({path:'test-results/desktop-town-market-390.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
 });

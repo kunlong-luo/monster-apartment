@@ -1,5 +1,7 @@
-import {expect,test} from '@playwright/test';
+import {expect,test,type Page} from '@playwright/test';
 import {GAME_UI_RELEASE} from '../src/core/game-release';
+import {WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
+import {INITIAL_GACHA_STATE} from '../src/lib/summon/gacha-engine';
 
 test('the image-guided full-screen summon is a real scene with one persisted pull',async({page})=>{
   test.setTimeout(90_000);
@@ -11,9 +13,16 @@ test('the image-guided full-screen summon is a real scene with one persisted pul
   const paintedBackground=page.getByTestId('summon-background-painting');
   await expect(paintedBackground).toBeVisible();
   await expect.poll(()=>paintedBackground.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThan(0);
-  const backgroundSrc=await paintedBackground.getAttribute('src');
-  expect(backgroundSrc).toContain('lobby-hero');
-  await page.screenshot({path:'test-results/summon-desktop.png',animations:'disabled'});
+  await expect(paintedBackground).toHaveAttribute('src',/workshop-gothic-hall/);
+  await expect(paintedBackground).toHaveJSProperty('naturalWidth',1920);
+  await expect(paintedBackground).toHaveJSProperty('naturalHeight',1080);
+  const defaultPortrait=page.getByTestId('summon-featured-portrait');
+  await expect(defaultPortrait).toHaveCSS('opacity','1');
+  const defaultImage=defaultPortrait.locator('img');
+  await expect(defaultImage).toHaveCount(1);
+  await expect(defaultImage).toHaveCSS('opacity','1');
+  await expect.poll(()=>defaultImage.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+  await page.screenshot({path:'test-results/summon-desktop.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
   const featuredCardImage=page.getByTestId('summon-featured-card').locator('img').first();
   await expect.poll(()=>featuredCardImage.evaluate((img:HTMLImageElement)=>
     img.complete&&img.naturalWidth>0)).toBe(true);
@@ -80,6 +89,10 @@ test('the image-guided full-screen summon is a real scene with one persisted pul
     await expect.poll(()=>image.evaluate(img=>(img as HTMLImageElement).naturalWidth))
       .toBeGreaterThan(0);
     await expect(page.getByTestId('collection-odds')).toContainText('46.00%');
+    await expect(featured).toHaveCSS('opacity','1');
+    await expect(featured.locator('img')).toHaveCount(1);
+    await expect(paintedBackground).toHaveAttribute('src',/workshop-gothic-hall/);
+    await page.screenshot({path:'test-results/summon-desktop-'+hero+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
   }
   await pools.filter({hasText:'红月之邀'}).click();
   await page.reload();
@@ -272,7 +285,23 @@ test('320px and 390px summon HUD keeps resource row and core actions in first sc
     for(const element of [header,wallet,controls,pool,summon,ten,mapToggle])
       await expect(element).toBeVisible();
     await expect(page.getByRole('navigation',{name:'月影契约世界导航'})).toHaveCount(0);
-    if(width===390)await page.screenshot({path:'test-results/summon-mobile.png',animations:'disabled'});
+    if(width===390){
+      // The default mythic pool uses YueSha's bust, not a worker face crop.
+      const featured=page.getByTestId('summon-featured-portrait');
+      await expect(featured).toHaveAttribute('data-featured-character','yuesha');
+      const hero=featured.locator('img');
+      await expect(hero).toHaveCount(1);
+      await expect(hero).toHaveAttribute('src',/yuesha-bust-v3/);
+      await expect(hero).toBeVisible();
+      await expect(hero).toBeInViewport();
+      await expect(featured).toHaveCSS('opacity','1');
+      await expect(hero).toHaveCSS('opacity','1');
+      const background=page.getByTestId('summon-background-painting');
+      await expect(background).toHaveAttribute('src',/workshop-gothic-hall/);
+      await expect.poll(()=>background.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth===1920&&img.naturalHeight===1080)).toBe(true);
+      await expect.poll(()=>hero.evaluate(img=>img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0)).toBe(true);
+      await page.screenshot({path:'test-results/summon-mobile.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
+    }
     const geometry=await page.evaluate(()=>{
       const box=(selector:string)=>{
         const r=document.querySelector(selector)?.getBoundingClientRect();
@@ -301,5 +330,216 @@ test('320px and 390px summon HUD keeps resource row and core actions in first sc
     expect(geometry.ten.bottom).toBeLessThanOrEqual(height+1);
     await expect(summon).toBeEnabled();
     await expect(ten).toBeEnabled();
+    if(width===390){
+      for(const [label,id] of [['赤焰工坊','cinder'],['荆棘回响','fern'],['潮汐来信','brook']] as const){
+        await pool.locator('.summon-pool-item').filter({hasText:label}).click();
+        const featured=page.getByTestId('summon-featured-portrait');
+        await expect(featured).toHaveAttribute('data-featured-character',id);
+        await expect(featured).toHaveCSS('opacity','1');
+        const portrait=featured.locator('img');
+        await expect(portrait).toHaveCount(1);
+        await expect(portrait).toBeInViewport();
+        await expect.poll(()=>portrait.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+        await expect(page.getByTestId('summon-background-painting')).toHaveAttribute('src',/workshop-gothic-hall/);
+        await page.screenshot({path:'test-results/summon-mobile-'+id+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
+      }
+      await pool.locator('.summon-pool-item').filter({hasText:'神话 · 月蚀'}).click();
+    }
   }
 });
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`two actual summon tabs compete for the last ticket and one trial reward at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(120_000);
+    const gachaKey='monster-apartment:gacha-v2';
+    const collectionKey='monster-apartment:character-collection:v1';
+    const journalKey='monster-apartment:summon-settlement:v1';
+    const initial=JSON.stringify({...INITIAL_GACHA_STATE,tickets:1});
+    await page.setViewportSize(viewport);
+    await page.addInitScript(({key,initial})=>{
+      if(localStorage.getItem(key)===null)localStorage.setItem(key,initial);
+    },{key:gachaKey,initial});
+    await page.goto('/characters/#summon-screen');
+    await expect(page.getByTestId('collection-tickets')).toHaveText('1');
+    const peer=await context.newPage();
+    const hold=()=>page.evaluate(lock=>new Promise<void>((ready,reject)=>{
+      void navigator.locks.request(lock,()=>new Promise<void>(release=>{
+        window.addEventListener('u10-release-summon-test-lock',()=>release(),{once:true});
+        ready();
+      })).catch(reject);
+    }),WORKSHOP_SAVE_LOCK);
+    const release=()=>page.evaluate(()=>window.dispatchEvent(new Event('u10-release-summon-test-lock')));
+    const contenders=()=>expect.poll(()=>page.evaluate(async lock=>
+      (await navigator.locks.query()).pending?.filter(entry=>entry.name===lock).length??0,
+      WORKSHOP_SAVE_LOCK),{timeout:15_000}).toBeGreaterThanOrEqual(2);
+    const read=()=>page.evaluate(({gachaKey,collectionKey,journalKey})=>({
+      gacha:JSON.parse(localStorage.getItem(gachaKey)||'null'),
+      collection:JSON.parse(localStorage.getItem(collectionKey)||'null'),
+      journal:localStorage.getItem(journalKey),
+    }),{gachaKey,collectionKey,journalKey});
+    try{
+      await peer.setViewportSize(viewport);
+      await peer.goto('/characters/#summon-screen');
+      for(const tab of [page,peer]){
+        await expect(tab.getByTestId('collection-tickets')).toHaveText('1');
+        await expect(tab.getByTestId('collection-summon')).toBeEnabled();
+      }
+      await hold();
+      try{
+        await Promise.all([page,peer].map(tab=>tab.getByTestId('collection-summon').click()));
+        await contenders();
+        expect((await read()).gacha.tickets).toBe(1);
+        expect((await read()).collection).toBeNull();
+      }finally{await release();}
+      await expect.poll(async()=> (await read()).gacha.totalSummons).toBe(1);
+      await expect.poll(async()=>Number(await page.getByTestId('collection-reveal').isVisible())+
+        Number(await peer.getByTestId('collection-reveal').isVisible()),{timeout:25_000}).toBe(1);
+      const winner=await page.getByTestId('collection-reveal').isVisible()?page:peer;
+      const loser=winner===page?peer:page;
+      await expect(loser.getByText(/契约信物与血晶不足/)).toBeVisible();
+      const settled=await read();
+      expect(settled.gacha).toMatchObject({tickets:0,totalSummons:1});
+      expect(settled.gacha.history).toHaveLength(1);
+      expect(settled.collection.draws).toEqual([settled.gacha.history[0].characterId]);
+      expect(settled.collection.shards).toBe(1);
+      expect(settled.journal).toBeNull();
+      await expect(winner.getByTestId('collection-reveal-close')).toBeVisible();
+      await winner.getByTestId('collection-reveal-close').click();
+      for(const tab of [page,peer]){
+        await expect(tab.getByTestId('collection-tickets')).toHaveText('0');
+        await tab.getByTestId('summon-yuesha-trial').click();
+        await tab.getByRole('button',{name:/施放终极绝技/}).click();
+        await expect(tab.getByRole('button',{name:'领取 1 张契约信物并返回'})).toBeEnabled();
+      }
+      await hold();
+      try{
+        await Promise.all([page,peer].map(tab=>tab.getByRole('button',{name:'领取 1 张契约信物并返回'}).click()));
+        await contenders();
+        expect((await read()).gacha.tickets).toBe(0);
+      }finally{await release();}
+      await expect.poll(async()=>(await read()).gacha.tickets).toBe(1);
+      await expect.poll(async()=>Number(await page.getByText('角色技能展示',{exact:true}).isVisible())+
+        Number(await peer.getByText('角色技能展示',{exact:true}).isVisible())).toBe(1);
+      for(const tab of [page,peer]){
+        const exit=tab.getByRole('button',{name:'退出试玩'});
+        if(await exit.isVisible()){
+          await expect(tab.getByRole('button',{name:'首通奖励已领取'})).toBeDisabled();
+          await exit.click();
+        }
+        await expect(tab.getByTestId('collection-tickets')).toHaveText('1');
+      }
+      const rewarded=await read();
+      expect(rewarded.gacha).toMatchObject({tickets:1,totalSummons:1,claimedProgressRewards:[-1]});
+      expect(rewarded.collection).toEqual(settled.collection);
+      expect(rewarded.journal).toBeNull();
+      await peer.close();
+      await page.reload();
+      await expect(page.getByTestId('collection-tickets')).toHaveText('1');
+      expect(await read()).toEqual(rewarded);
+    }finally{if(!peer.isClosed())await peer.close();}
+  });
+}
+
+// Produce an interrupted journal through the actual summoning action.
+// Only browser storage faults are injected; the card and payment are real.
+const u10SummonKeys={
+  gacha:'monster-apartment:gacha-v2',
+  collection:'monster-apartment:character-collection:v1',
+  journal:'monster-apartment:summon-settlement:v1',
+};
+const u10SummonRaw=(tab:Page)=>tab.evaluate(keys=>({
+  gacha:localStorage.getItem(keys.gacha),
+  collection:localStorage.getItem(keys.collection),
+  journal:localStorage.getItem(keys.journal),
+}),u10SummonKeys);
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  for(const fault of ['partial','committed'] as const){
+    for(const termination of ['close','renderer-crash'] as const){
+    test(`interrupted ${fault} summon recovers after ${termination} at ${viewport.width}px`,async({page,context})=>{
+      test.setTimeout(120_000);
+      const initial=JSON.stringify({...INITIAL_GACHA_STATE,tickets:1});
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await page.addInitScript(({keys,initial})=>{
+        if(localStorage.getItem(keys.gacha)===null)localStorage.setItem(keys.gacha,initial);
+      },{keys:u10SummonKeys,initial});
+      await page.goto('/characters/#summon-screen');
+      await expect(page.getByTestId('collection-tickets')).toHaveText('1');
+      await expect(page.getByTestId('collection-summon')).toBeEnabled();
+      const before=await u10SummonRaw(page);
+      expect(before).toEqual({gacha:initial,collection:null,journal:null});
+      await page.evaluate(({keys,fault})=>{
+        const set=Storage.prototype.setItem,remove=Storage.prototype.removeItem;
+        Storage.prototype.setItem=function(key:string,value:string){
+          if(this===localStorage&&fault==='partial'&&key===keys.gacha&&
+            localStorage.getItem(keys.journal)!==null)throw new DOMException('Interrupted second write','QuotaExceededError');
+          return set.call(this,key,value);
+        };
+        Storage.prototype.removeItem=function(key:string){
+          if(this===localStorage&&localStorage.getItem(keys.journal)!==null&&
+            ((fault==='partial'&&key===keys.collection)||(fault==='committed'&&key===keys.journal)))
+            throw new DOMException('Interrupted settlement cleanup','QuotaExceededError');
+          return remove.call(this,key);
+        };
+      },{keys:u10SummonKeys,fault});
+      await page.getByTestId('collection-summon').click();
+      await expect.poll(async()=> (await u10SummonRaw(page)).journal).not.toBeNull();
+      // Observe the end of the real transaction, not merely the first journal write.
+      await expect.poll(()=>page.evaluate(async name=>{
+        const q=await navigator.locks.query();
+        return [...(q.held??[]),...(q.pending??[])].filter(entry=>entry.name===name).length;
+      },WORKSHOP_SAVE_LOCK),{timeout:15_000}).toBe(0);
+      const interrupted=await u10SummonRaw(page);
+      const journal=JSON.parse(interrupted.journal!);
+      expect(journal.version).toBe(1);
+      expect(journal.before).toEqual({gacha:before.gacha,collection:before.collection});
+      expect(JSON.parse(journal.after.gacha)).toMatchObject({tickets:0,totalSummons:1});
+      expect(JSON.parse(journal.after.collection).draws).toEqual([JSON.parse(journal.after.gacha).history[0].characterId]);
+      expect(interrupted.collection).toBe(journal.after.collection);
+      expect(interrupted.gacha).toBe(fault==='partial'?before.gacha:journal.after.gacha);
+      if(termination==='renderer-crash'){
+        // Fault injection created the journal state; now actually crash the
+        // Chromium renderer (not the entire browser or OS). Do not treat a
+        // rejected CDP command alone as evidence of a crash.
+        const cdp=await context.newCDPSession(page);
+        const crashed=page.waitForEvent('crash',{timeout:15_000});
+        void cdp.send('Page.crash').catch(()=>{/* crash closes the target */});
+        await crashed;
+      }
+      if(!page.isClosed())await page.close();
+      const fresh=await context.newPage(),peer=await context.newPage();
+      try{
+        for(const tab of [fresh,peer]){
+          await tab.setViewportSize(viewport);
+          await tab.emulateMedia({reducedMotion:'reduce'});
+        }
+        await Promise.all([fresh,peer].map(tab=>tab.goto('/characters/#summon-screen')));
+        const expected={...(fault==='partial'?journal.before:journal.after),journal:null};
+        await expect.poll(()=>u10SummonRaw(fresh),{timeout:20_000}).toEqual(expected);
+        for(const tab of [fresh,peer])await expect(tab.getByTestId('collection-tickets')).toHaveText(fault==='partial'?'1':'0');
+        if(fault==='partial'){
+          // A deliberately new click may consume the restored ticket once.
+          await fresh.getByTestId('collection-summon').click();
+          await expect(fresh.getByTestId('collection-reveal')).toBeVisible({timeout:25_000});
+          const settled=await u10SummonRaw(fresh);
+          expect(JSON.parse(settled.gacha!)).toMatchObject({tickets:0,totalSummons:1});
+          expect(JSON.parse(settled.collection!).draws).toEqual([JSON.parse(settled.gacha!).history[0].characterId]);
+          expect(settled.journal).toBeNull();
+          await fresh.getByTestId('collection-reveal-close').click();
+        }else{
+          // Recovery finalizes the exact committed draw, not a fresh roll.
+          expect(await u10SummonRaw(peer)).toEqual(expected);
+        }
+        const final=await u10SummonRaw(fresh);
+        await peer.close();
+        await fresh.reload();
+        await expect(fresh.getByTestId('collection-tickets')).toHaveText('0');
+        expect(await u10SummonRaw(fresh)).toEqual(final);
+      }finally{
+        if(!peer.isClosed())await peer.close();
+        await fresh.close();
+      }
+    });
+    }
+  }
+}

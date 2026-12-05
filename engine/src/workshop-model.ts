@@ -7,6 +7,9 @@ export type Supply='water'|'fiber'|'core';
 export type WorkerId='brook'|'fern'|'cinder';
 export type MachineLevel=1|2|3;
 export type Machine={craft:Craft;worker:WorkerId|null;stored:number;
+  /** Allocated on construction/reset, retained by movement, upgrades and production.
+   * Existing V2 equipment has no instance ID until it is replaced. */
+  instanceId?:number;
   /** Optional so pre-upgrade V2 saves and initial machines keep the same shape. */
   level?:2|3;
 };
@@ -52,6 +55,15 @@ export type WorkshopState={
   version:2;day:number;coins:number;
   auto?:WorkshopAutoClock;
   tiles:(Machine|null)[];
+  /** High-water mark in the authoritative save, never decremented by salvage.
+   * Absent in legacy V2 saves; the first construction allocates 1. */
+  deviceSerial?:number;
+  /** Changes only when a primary is created, restored or deliberately reset.
+   * Legacy V2 bytes remain readable without an epoch. */
+  deviceEpoch?:string;
+  /** Per-plot occupancy generation; increment on build, salvage or either
+   * end of a move. Legacy saves omit it and all plots start at zero. */
+  plotOccupancy?:number[];
   warehouse:{core:number};
   order:WorkshopOrder;
   last:DailyProduction|null;

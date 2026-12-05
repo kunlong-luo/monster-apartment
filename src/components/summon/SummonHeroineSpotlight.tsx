@@ -112,7 +112,7 @@ export function SummonHeroineSpotlight(props: SummonHeroineSpotlightProps) {
             loading="eager"
             unoptimized
             sizes="(max-width:900px) 65vw,700px"
-            className="object-contain object-bottom opacity-95"
+            className="object-contain object-bottom"
           />
         )}
       </div>

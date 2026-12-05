@@ -5,7 +5,7 @@ import {
 } from '../engine/src/workshop-engine';
 import {
   startWorkshopAuto,pauseWorkshopAuto,simulateWorkshopAutoUntil,
-  AUTO_STORAGE_CAPS,toggleWorkshopAutoDelivery
+  AUTO_STORAGE_CAPS,setWorkshopAutoDelivery
 } from '../engine/src/workshop-auto-production';
 import {workshopCalendarStatus} from '../engine/src/workshop-guidance';
 import {workshopDialogue} from '../src/lib/moonwork/workshop-dialogue';
@@ -126,10 +126,10 @@ describe('R13.1-C earned growth and shared contract stock',()=>{
     expect(workshopDialogue(poor).find(x=>x.id==='growth-upgrade')?.text).not.toContain('可升级');
   });
   it('reports shared due-stock shortage when a normal order alone looks affordable',()=>{
-    const s=toggleWorkshopAutoDelivery(startWorkshopAuto({
+    const s=setWorkshopAutoDelivery(startWorkshopAuto({
       ...connected(),day:5,warehouse:{core:2},
       patron:{status:'active',due:5,cores:5,reward:135}
-    },1000),1000);
+    },1000),1000,true);
     expect(advanceSafeAutoContractDay(s)).toBe(s);
     expect(workshopNextStep(s)).toContain('合计还缺 5 枚');
     expect(workshopDialogue(s).find(x=>x.id==='contract-auto-shortage')?.text).toContain('还缺 5 枚');
@@ -140,10 +140,10 @@ describe('R13.1-C earned growth and shared contract stock',()=>{
     expect(advanceSafeAutoContractDay(ready).completed).toBe(1);
   });
   it('does not imply a future patron order blocks the current automatic day',()=>{
-    const s=toggleWorkshopAutoDelivery(startWorkshopAuto({
+    const s=setWorkshopAutoDelivery(startWorkshopAuto({
       ...connected(),day:5,warehouse:{core:2},
       patron:{status:'active',due:6,cores:5,reward:135}
-    },1000),1000);
+    },1000),1000,true);
     expect(workshopNextStep(s)).not.toContain('合计还缺');
     expect(advanceSafeAutoContractDay(s).completed).toBe(1);
   });
@@ -156,15 +156,15 @@ describe('R13.1-D shared calendar copy across world scenes',()=>{
     const running=startWorkshopAuto(manual,1000);
     expect(workshopCalendarStatus(running)).toMatchObject({mode:'production-only',shortage:0});
     expect(workshopCalendarStatus(running).text).toContain('委托日不推进');
-    const opted=toggleWorkshopAutoDelivery(running,1000);
+    const opted=setWorkshopAutoDelivery(running,1000,true);
     expect(workshopCalendarStatus(opted).mode).toBe('automatic');
     expect(workshopCalendarStatus(pauseWorkshopAuto(opted)).mode).toBe('manual');
   });
   it('shows the exact shared due shortage without counting a future or offered patron',()=>{
-    const s=toggleWorkshopAutoDelivery(startWorkshopAuto({
+    const s=setWorkshopAutoDelivery(startWorkshopAuto({
       ...connected(),day:5,warehouse:{core:2},
       patron:{status:'active',due:5,cores:5,reward:135}
-    },1000),1000);
+    },1000),1000,true);
     const before=JSON.stringify(s);
     expect(workshopCalendarStatus(s)).toMatchObject({mode:'automatic',shortage:5});
     expect(workshopCalendarStatus(s).text).toBe(workshopNextStep(s));

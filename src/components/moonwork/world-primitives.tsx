@@ -2,8 +2,9 @@
 import Link from 'next/link';
 import {useState} from 'react';
 import type {ReactNode} from 'react';
-import {CHANGE_EVENT,commitWorldAction} from '@/lib/moonwork/world-store';
+import {CHANGE_EVENT,commitWorldAction,worldCommand} from '@/lib/moonwork/world-store';
 import type {WorldAction,ActionStatus} from '@/lib/moonwork/world-store';
+import type {WorkshopState} from '../../../engine/src/workshop-engine';
 
 /** Shared Tailwind v4 action and link styles for world panels, heroes
  * and worker assignment. No page-scoped action override is required. */
@@ -26,8 +27,8 @@ export function Panel({title,children}:{title:string;children:ReactNode}){
     {children}
   </section>;
 }
-export function Action({type,children,disabled=false,testId,onApplied}:{
-  type:WorldAction;children:ReactNode;disabled?:boolean;testId?:string;
+export function Action({type,world,children,disabled=false,testId,onApplied}:{
+  type:WorldAction;world:WorkshopState;children:ReactNode;disabled?:boolean;testId?:string;
   onApplied?:()=>void;
 }){
   const [message,setMessage]=useState('');
@@ -38,7 +39,7 @@ export function Action({type,children,disabled=false,testId,onApplied}:{
     let outcome:ActionStatus='error';
     try{
       outcome=await commitWorldAction(
-        window.localStorage,type,navigator.locks,
+        window.localStorage,worldCommand(world,type),navigator.locks,
         ()=>window.dispatchEvent(new Event(CHANGE_EVENT))
       );
     }catch{/* A failed write must not appear successful. */}
@@ -46,6 +47,8 @@ export function Action({type,children,disabled=false,testId,onApplied}:{
     setMessage(({applied:'操作完成，工坊存档已更新。',
       missing:'没有可用的工坊存档。',
       unavailable:'此浏览器不支持跨标签安全存档，请使用支持 Web Locks 的浏览器。',
+      stale:'日期或委托已更新，本次操作未执行。请确认最新信息后重试。',
+      blocked:'当前交易或委托已不可用，未扣除资源。',
       error:'操作未完成，请检查存储权限并重试。'} as const)[outcome]);
     setPending(false);
   };

@@ -6,7 +6,7 @@ import { createFloatingFeedback } from './workshop-floating-feedback';
 import { paintShiftFeedback } from './workshop-shift-effects';
 import {inspectMachineSignals} from './workshop-machine-status';
 import {presentWorkshopStations} from './workshop-station-presenter';
-import {workshopStagePlotPatch,workshopMachineCaption} from './workshop-stage-diff';
+import {workshopStagePlotPatch,workshopMachineCaption,isObservedManualShift} from './workshop-stage-diff';
 import {createWorkshopFrameMeter} from './workshop-frame-metrics';
 import {releaseWorkshopPlot} from './workshop-plot-lifecycle';
 import {destroyWorkshopDisplayChildren} from './workshop-display-disposal';
@@ -21,7 +21,9 @@ import type {MachineVisualState} from './workshop-machine-status';
 import { BOARD_SIZE, WIDTH, linked, workshopHint } from './workshop-engine';
 import type { WorkshopState, Craft, WorkerId } from './workshop-engine';
 
-export type LabSelect={plot:(index:number)=>void; patronTap?:()=>void};
+import {contractTarget,type ContractTarget} from './workshop-runtime-contract';
+
+export type LabSelect={plot:(index:number)=>void; patronTap?:(target:ContractTarget|null,expectedEpoch:string|undefined)=>void};
 export type LabView={
   sync:(state:WorkshopState,selected:number|null)=>void;
   setPresentationMode:(mode:WorkshopPresentationMode)=>void;
@@ -52,7 +54,7 @@ export async function mountWorkshopLab(
 ):Promise<LabView>{
   const app=new Application();
   await app.init({width:W,height:H,background:'#172233',preference:'webgl',
-    antialias:true,resolution:Math.min(window.devicePixelRatio||1,2)});
+    antialias:true,resolution:Math.min(window.devicePixelRatio||1,2),autoStart:false});
   // A transient web-font request must not prevent the first Pixi frame.
   // Every text label has a system-font fallback via glabel().
   try{
@@ -238,7 +240,6 @@ export async function mountWorkshopLab(
   };
   const feedback=createFloatingFeedback(feedbackLayer,glabel);
   const {showFeedback}=feedback;
-  let lastShiftDay=state.day;
   let elapsed=0;
   let shiftBurst=0;
   for(let i=0;i<20;i++){
@@ -266,9 +267,13 @@ export async function mountWorkshopLab(
     for(const actor of actors){if(allowed)actor.play();else actor.stop();}
     for(const machine of machineAnimations){if(allowed)machine.play();else machine.stop();}
     if(!allowed)for(const actor of paintedActors)actor.sprite.y=actor.baseY;
-    // Invisible tabs must not keep scheduling WebGL work.
+    // A still-mode board still needs short action feedback and live stock
+    // painting, but does not need a full-speed WebGL frame on every RAF.
+    // Keep normal motion uncapped and keep hidden/cinematic tabs stopped.
+    app.ticker.maxFPS=allowed?0:15;
     if(document.hidden||presentationMode==='cinematic')app.ticker.stop();
     else app.ticker.start();
+    element.dataset.pixiFrameCap=String(app.ticker.maxFPS);
     element.dataset.presentationMode=presentationMode;
     element.dataset.pixiTicker=app.ticker.started?'running':'stopped';
   };
@@ -372,7 +377,7 @@ export async function mountWorkshopLab(
     }
     finishSample();
   });
-  updateMotion();
+  // The first render below starts the ticker only after the board is built.
   // Pure DOM-control changes must never dispose and restart animated sprites.
   // The engine returns immutable world snapshots for all material changes.
   let lastSnapshot:WorkshopState|null=null;
@@ -638,8 +643,7 @@ export async function mountWorkshopLab(
     }
     const previousPatronStatus=previousSnapshot?.patron?.status;
     const previousOrderReward=lastSnapshot?.order.reward??0;
-    const completedShift=current.day>lastShiftDay&&!!current.last;
-    lastShiftDay=current.day;
+    const completedShift=isObservedManualShift(previousSnapshot,current);
     lastSnapshot=current;lastSelection=selected;
     paintFocus(selected);
     if(selected!==null){cameraFocus=selected;focusCamera(selected);}
@@ -799,7 +803,8 @@ export async function mountWorkshopLab(
         portrait.mask=mask;
         portrait.eventMode=current.patron.status==='offered'?'static':'none';
         portrait.cursor=current.patron.status==='offered'?'pointer':'default';
-        portrait.on('pointertap',()=>callbacks.patronTap?.());
+        const target=contractTarget(current.patron);
+        portrait.on('pointertap',()=>callbacks.patronTap?.(target,current.deviceEpoch));
         stage.addChild(portrait);
         const ring=new Graphics().circle(x,y,radius+3)
           .stroke({color:0xffdaa2,alpha:.83,width:2});
@@ -812,7 +817,8 @@ export async function mountWorkshopLab(
         visitor.gotoAndPlay(current.day%8);
         visitor.eventMode=current.patron.status==='offered'?'static':'none';
         visitor.cursor=current.patron.status==='offered'?'pointer':'default';
-        visitor.on('pointertap',()=>callbacks.patronTap?.());
+        const target=contractTarget(current.patron);
+        visitor.on('pointertap',()=>callbacks.patronTap?.(target,current.deviceEpoch));
         stage.addChild(visitor);actors.push(visitor);
       }
       const tag=glabel('月纱 · 成年魔女',isMobile?14:13,0xf6d2bc,true);

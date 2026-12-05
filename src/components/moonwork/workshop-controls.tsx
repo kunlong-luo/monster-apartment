@@ -12,7 +12,7 @@ import {
   workshopProductionLog,type WorkshopLogKind
 } from '@/lib/moonwork/workshop-production-log';
 import type {WorkshopState, Machine, Craft, WorkerId} from '../../../engine/src/workshop-engine';
-import type {WorkshopAction} from '../../../engine/src/workshop-runtime-contract';
+import {plotTarget,type WorkshopAction} from '../../../engine/src/workshop-runtime-contract';
 import wellArt from '../../../engine/art/well-art-review.avif';
 import gardenArt from '../../../engine/art/garden-art-review.avif';
 import kilnArt from '../../../engine/art/kiln-art-review.avif';
@@ -57,22 +57,24 @@ export function WorkshopControls({
   chosenWorker,
   chosenMachine,
   selectedTile,
+  selectedPlot,
   isMoving,
   onAction,
-  onAutoToggle,
-  onAutoContractToggle,
+  onAutoSet,
+  onAutoContractSet,
   autoError,
   autoContractError,
 }: {
   world: WorkshopState;
   onAction: (action: WorkshopAction) => void;
-  onAutoToggle: () => void;
-  onAutoContractToggle: () => void;
+  onAutoSet: (enabled:boolean) => void;
+  onAutoContractSet: (enabled:boolean) => void;
   autoError: string;
   autoContractError: string;
   chosenWorker: WorkerId | null;
   chosenMachine: Craft | null;
   selectedTile: Machine | null;
+  selectedPlot: number | null;
   isMoving: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<'devices' | 'materials' | 'products'>('devices');
@@ -434,14 +436,14 @@ export function WorkshopControls({
           to the production-log tab. Moving equipment appears only if selected. */}
       <div className="workshop-console-actions" data-testid="workshop-quick-actions">
         {(selectedTile||isMoving)&&<button type="button" id="move" data-testid="v2-move"
-          onClick={()=>onAction({type:'toggle-move'})} aria-pressed={isMoving}
+          onClick={()=>onAction({type:'toggle-move',target:plotTarget(world,selectedPlot),cancel:isMoving})} aria-pressed={isMoving}
           aria-label="移动机器设备"
           className="min-h-11 shrink-0 rounded-lg border border-gothic-brass/70 bg-gothic-panel/90 px-3 text-xs font-bold text-gothic-ivory hover:border-gothic-glow">
           <span className="inline-flex items-center gap-1.5"><MoveHorizontal aria-hidden="true" size={15} strokeWidth={1.7}/>{isMoving?'取消移动':'移动设备'}</span>
         </button>}
         <button type="button" data-testid="workshop-auto-toggle"
           aria-pressed={Boolean(world.auto?.enabled)}
-          onClick={onAutoToggle}
+          onClick={()=>onAutoSet(!world.auto?.enabled)}
           title="自动产线按 30/45/60 秒设备节拍生产。委托履约需单独主动开启；暂停自动生产时履约也暂停。"
           className="min-h-11 flex-1 rounded-md border border-gothic-gold/70 bg-gothic-wine px-2 text-xs font-medium text-gothic-ivory hover:border-gothic-glow focus-visible:outline-2">
           <span className="inline-flex items-center gap-1.5">
@@ -453,7 +455,7 @@ export function WorkshopControls({
         </button>
         {world.auto?.enabled&&<button type="button"
           data-testid="workshop-auto-contract-toggle"
-          onClick={onAutoContractToggle}
+          onClick={()=>onAutoContractSet(world.auto?.autoDeliver!==true)}
           aria-pressed={Boolean(world.auto.autoDeliver)}
           aria-label={world.auto.autoDeliver?'暂停自动履约':'开启自动履约'}
           title="每 4 分钟推进 1 个委托日；缺货不扣罚；离线最多补进 4 天。仍使用真实晶核库存结算。"
@@ -465,7 +467,7 @@ export function WorkshopControls({
         </button>}
         <button type="button" id="shift" data-testid="v2-shift"
           disabled={Boolean(world.auto?.enabled)}
-          onClick={()=>onAction({type:'shift'})} aria-label="开始一天生产轮班"
+          onClick={()=>onAction({type:'shift',expectedDay:world.day})} aria-label="开始一天生产轮班"
           className="gothic-action-button shift-btn min-h-11 flex-1 rounded-lg border px-2 text-xs font-semibold transition-colors focus-visible:outline-2 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-45">
           <span className="inline-flex items-center gap-1.5"><Play aria-hidden="true" size={15} fill="currentColor" strokeWidth={1.5}/>手动轮班</span>
         </button>

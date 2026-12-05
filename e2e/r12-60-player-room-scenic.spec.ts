@@ -42,7 +42,8 @@ for(const profile of [{width:1440,height:900},{width:390,height:844}]){
       await expect(room.getByTestId('room-story-rail')).toBeHidden();
       await expect(room.locator('[data-hotspot-layout="object-id"]')).toHaveCount(0);
       await expect(room.getByTestId('room-character-archive')).toBeHidden();
-      await page.screenshot({path:'visual-evidence/rooms-r12-60/'+id+'-'+profile.width+'.png'});
+      await toggle.click({trial:true});
+      await page.screenshot({path:'visual-evidence/rooms-r12-60/'+id+'-'+profile.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
       await toggle.click();
       await expect(room).toHaveAttribute('data-room-view','story');
       await expect(backdrop.locator('img')).toHaveAttribute('src',/concept-scene[.]svg$/);

@@ -8,9 +8,6 @@ import {
   History,
   Scroll,
   Swords,
-  Gem,
-  Ticket,
-  Droplets,
   Backpack,
   Mail,
   Megaphone,
@@ -239,12 +236,13 @@ export function CharacterTrialModal({
   onClose,
   alreadyClaimed=false,
 }: {
-  onRewardClaimed: () => boolean;
+  onRewardClaimed: () => Promise<boolean>;
   onClose: () => void;
   alreadyClaimed?: boolean;
 }) {
   const [battleState, setBattleState] = useState<'intro' | 'action' | 'cleared'>('intro');
   const [rewardError, setRewardError] = useState('');
+  const [rewardPending,setRewardPending]=useState(false);
 
   return (
     <div
@@ -313,10 +311,15 @@ export function CharacterTrialModal({
             </p>
             <button
               type="button"
-              disabled={alreadyClaimed}
-              onClick={() => {
-                if(onRewardClaimed())onClose();
-                else setRewardError("奖励未能写入存档，请检查浏览器存储空间后重试。");
+              disabled={alreadyClaimed||rewardPending}
+              onClick={async() => {
+                if(rewardPending)return;
+                setRewardPending(true);
+                setRewardError('');
+                try{
+                  if(await onRewardClaimed())onClose();
+                  else setRewardError("奖励已领取或暂未写入存档，请检查领取状态与存储空间。");
+                }finally{setRewardPending(false);}
               }}
               className="min-h-10 rounded-lg border border-[#c49a62] bg-[#2e1929] px-6 py-2 text-xs font-semibold text-[#ffe3bd] hover:bg-[#48223d] disabled:opacity-50"
             >
@@ -333,105 +336,6 @@ export function CharacterTrialModal({
         >
           退出试玩
         </button>
-      </div>
-    </div>
-  );
-}
-
-// -------------------------------------------------------------
-// 5. 货币快捷兑换与补充弹窗 (Currency Replenish Modal)
-// -------------------------------------------------------------
-export function CurrencyReplenishModal({
-  onAddTickets,
-  onAddCrystals,
-  onAddMoonstones,
-  onClose,
-}: {
-  onAddTickets: (n: number) => void;
-  onAddCrystals: (n: number) => void;
-  onAddMoonstones: (n: number) => void;
-  onClose: () => void;
-}) {
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
-    >
-      <div className="relative flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-[#c49a62] bg-[#1a0f19] p-5 shadow-[0_15px_50px_#000000ee] text-[#f2dac2]">
-        <div className="flex items-center justify-between border-b border-[#c49a6244] pb-3">
-          <h3 className="text-lg font-bold text-[#ffe2be]">✦ 契约物资与货币补给</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex size-8 items-center justify-center rounded-full border border-[#b88c58] text-sm text-[#eac59b] hover:bg-[#341a2c]"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="my-4 space-y-3 text-xs">
-          <div className="flex items-center justify-between rounded-lg border border-[#7a5438] bg-[#221321] p-3">
-            <div>
-              <strong className="text-sm text-[#ffdca8] flex items-center gap-1.5">
-                <Ticket className="size-4 text-[#ffc66e]" />
-                <span>契约信物补给包</span>
-              </strong>
-              <span className="text-[11px] text-[#cca583]">免费领取月度赞助 10 张信物</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => onAddTickets(10)}
-              className="rounded-lg border border-[#e5ba79] bg-[#421d31] px-4 py-1.5 text-xs font-bold text-[#ffe5be] hover:bg-[#582542]"
-            >
-              +10 信物
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between rounded-lg border border-[#7a5438] bg-[#221321] p-3">
-            <div>
-              <strong className="text-sm text-[#ffdca8] flex items-center gap-1.5">
-                <Droplets className="size-4 text-[#ff4466] fill-[#ff4466]" />
-                <span>血月晶石补给包</span>
-              </strong>
-              <span className="text-[11px] text-[#cca583]">工坊晶核熔炼提纯 1,600 颗血晶</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => onAddCrystals(1600)}
-              className="rounded-lg border border-[#e5ba79] bg-[#421d31] px-4 py-1.5 text-xs font-bold text-[#ffe5be] hover:bg-[#582542]"
-            >
-              +1600 血晶
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between rounded-lg border border-[#7a5438] bg-[#221321] p-3">
-            <div>
-              <strong className="text-sm text-[#ffdca8] flex items-center gap-1.5">
-                <Gem className="size-4 text-[#6ee7b7]" />
-                <span>月光石勘探礼包</span>
-              </strong>
-              <span className="text-[11px] text-[#cca583]">探索街道发现的纯净宝石 100 颗</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => onAddMoonstones(100)}
-              className="rounded-lg border border-[#e5ba79] bg-[#421d31] px-4 py-1.5 text-xs font-bold text-[#ffe5be] hover:bg-[#582542]"
-            >
-              +100 月光石
-            </button>
-          </div>
-        </div>
-
-        <div className="flex justify-end border-t border-[#c49a6244] pt-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-[#c49a62] bg-[#291724] px-5 py-1.5 text-xs text-[#ffe2be] hover:bg-[#3f2137]"
-          >
-            完成领取
-          </button>
-        </div>
       </div>
     </div>
   );

@@ -568,7 +568,23 @@ test('R13.1-H lobby rails leave vertical breathing space and top hints open insi
       expect(quest!.y).toBeGreaterThanOrEqual(roster!.y+roster!.height);
       expect(event!.height).toBeLessThanOrEqual(180);
       expect(rail!.y-event!.y-event!.height).toBeGreaterThanOrEqual(12);
-      expect(rail!.y+rail!.height).toBeLessThan(height*.8);
+      // Player feedback (2026-12-04): center the complete left/right
+      // stacks, not their individual cards or the top HUD. Preserve the
+      // central painting and equal outer horizontal margins.
+      const leftCenter=(roster!.y+quest!.y+quest!.height)/2;
+      const rightCenter=(event!.y+rail!.y+rail!.height)/2;
+      expect(Math.abs(leftCenter-height/2)).toBeLessThanOrEqual(40);
+      expect(Math.abs(rightCenter-height/2)).toBeLessThanOrEqual(32);
+      expect(Math.abs(leftCenter-rightCenter)).toBeLessThanOrEqual(40);
+      expect(Math.abs(roster!.x-(width-rail!.x-rail!.width))).toBeLessThanOrEqual(2);
+      expect(quest!.y+quest!.height).toBeLessThan(height-24);
+      expect(rail!.y+rail!.height).toBeLessThan(height-24);
+      const profile=await page.getByRole('button',{name:'打开玩家资料'}).boundingBox();
+      expect(profile).not.toBeNull();
+      expect(roster!.y).toBeGreaterThanOrEqual(profile!.y+profile!.height+4);
+      for(const id of ['gothic-resident-yuesha','gothic-resident-brook','gothic-resident-fern','gothic-resident-cinder','gothic-main-quest','gothic-eclipse-feature','gothic-reference-workshop','gothic-reference-town','gothic-right-memories'])
+        await page.getByTestId(id).click({trial:true});
+      await page.screenshot({path:'test-results/desktop-lobby-centered-'+width+'x'+height+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
       await expect(page.getByTestId('gothic-eclipse-feature').locator('.gothic-lobby__contract-faces')).toBeHidden();
     }
   }

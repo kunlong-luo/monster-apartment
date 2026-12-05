@@ -18,6 +18,17 @@ export function parseWorkshopSnapshot(raw:string|null):WorkshopState|null{
   }catch{return null;}
 }
 
+/** A new identity namespace prevents a restored high-water mark from
+ * matching a device quote from before recovery. Only call at an authorized
+ * primary creation/replacement while holding the shared save lock.
+ * The optional explicit token keeps unit tests deterministic. A failed UUID
+ * generation/validation aborts before writing, with no unsafe fallback. */
+export function beginWorkshopDeviceEpoch(world:WorkshopState,epoch:string=crypto.randomUUID()):WorkshopState{
+  const next={...world,deviceEpoch:epoch};
+  if(epoch===world.deviceEpoch||!validWorkshop(next))throw Error('Invalid workshop device epoch');
+  return next;
+}
+
 /** Call while holding WORKSHOP_SAVE_LOCK, never with a stale snapshot. */
 export function writeWorkshopSnapshot(
   storage:WorkshopStorage,expectedRaw:string|null,next:WorkshopState
@@ -74,4 +85,33 @@ export async function transactWorkshopSave(
     return status;
   },options);
   return result.status==='ok'?result.value:result.status;
+}
+
+/** Shared notification bridge, not a store or a mutation path. Every
+ * subscriber rereads authoritative bytes; event.newValue is never state.
+ * Visible resume handles missed/throttled events and bfcache restoration. */
+export type SaveNotificationSource='storage'|'local'|'resume';
+export function subscribeSaveNotifications(
+  keys:readonly string[],events:readonly string[],
+  onChange:(source:SaveNotificationSource)=>void
+):()=>void{
+  const storage=(event:StorageEvent)=>{
+    if(event.storageArea&&event.storageArea!==window.localStorage)return;
+    if(event.key===null||keys.includes(event.key))onChange('storage');
+  };
+  const local=()=>onChange('local');
+  const resume=()=>onChange('resume');
+  const visibility=()=>{if(!document.hidden)resume();};
+  window.addEventListener('storage',storage);
+  for(const event of events)window.addEventListener(event,local);
+  window.addEventListener('pageshow',resume);
+  window.addEventListener('focus',resume);
+  document.addEventListener('visibilitychange',visibility);
+  return ()=>{
+    window.removeEventListener('storage',storage);
+    for(const event of events)window.removeEventListener(event,local);
+    window.removeEventListener('pageshow',resume);
+    window.removeEventListener('focus',resume);
+    document.removeEventListener('visibilitychange',visibility);
+  };
 }

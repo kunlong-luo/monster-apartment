@@ -4,8 +4,9 @@ import './character-gallery-scene.css';
 import Link from 'next/link';
 import {useRouter,useSearchParams} from 'next/navigation';
 import {useEffect,useState} from 'react';
+import {useSystemReducedMotion} from '@/lib/game/gothic-motion';
 import type {CSSProperties} from 'react';
-import {motion,useReducedMotion} from 'motion/react';
+import {motion} from 'motion/react';
 import {Archive,BookOpen,Brain,Crown,DoorOpen,Dumbbell,Eye,Flame,Focus,Gem,HandHeart,Heart,HeartPulse,Hourglass,Image as ImageIcon,Leaf,Mail,MessageCircle,MoonStar,Palette,Shield,Swords,Waves} from 'lucide-react';
 import type {LucideIcon} from 'lucide-react';
 import {GothicResourcePill,GothicModal} from '@/components/game/gothic-hud';
@@ -81,7 +82,9 @@ export function CharacterGalleryScene({routeVisitor}:{routeVisitor?:WorkerCharac
   const [detailTab,setDetailTab]=useState<'attributes'|'story'|'training'>('attributes');
   const [overlay,setOverlay]=useState<'memories'|'art'|null>(null);
   const [archiveOpen,setArchiveOpen]=useState(false);
-  const prefersReducedMotion=useReducedMotion();
+  // Match the static server markup during hydration, then honor the
+  // browser's real preference (including changes while the game is open).
+  const prefersReducedMotion=useSystemReducedMotion();
 
   useEffect(()=>{void ensureWorkshopWorld();},[]);
   // A room is a deep-linkable subscene of /characters/, not a separate

@@ -363,6 +363,39 @@ describe('V2 workshop: positioning and staffing are the gameplay',()=>{
     expect(validWorkshop({...state,warehouse:{core:-1}})).toBe(false);
   });
 
+  it('rejects nonpositive commission deadlines and rewards in a saved world',()=>{
+    const s=newWorkshop();
+    for(const due of [0,-1]){
+      expect(validWorkshop({...s,order:{...s.order,due}})).toBe(false);
+    }
+    for(const reward of [0,-1]){
+      expect(validWorkshop({...s,order:{...s.order,reward}})).toBe(false);
+    }
+    expect(validWorkshop(s)).toBe(true);
+  });
+
+  it('settles the due premium order before the patron and never pays either twice',()=>{
+    const s={...newWorkshop(),day:6,coins:132,completed:1,
+      warehouse:{core:8},order:{due:6,cores:3,reward:95},
+      patron:{status:'offered' as const,due:6,cores:5,reward:135}};
+    const accepted=acceptPatronCommission(acceptPremiumOrder(s));
+    expect(accepted.warehouse.core).toBe(8);
+    expect(accepted.coins).toBe(132);
+    expect(acceptPremiumOrder(accepted)).toBe(accepted);
+    expect(acceptPatronCommission(accepted)).toBe(accepted);
+    const settled=runShift(accepted);
+    expect(settled).toMatchObject({day:7,coins:327,completed:2,failed:0,
+      warehouse:{core:0},order:{due:10,cores:4,reward:120},
+      patron:{status:'missed'}});
+    expect(settled.order.premium).toBeUndefined();
+    expect(settled.last).toMatchObject({fulfilled:true,lost:false,premium:true});
+    expect(acceptPatronCommission(settled)).toBe(settled);
+    const next=runShift(settled);
+    expect(next).toMatchObject({day:8,coins:327,completed:2,failed:0,
+      warehouse:{core:0},patron:{status:'missed'}});
+    expect(validWorkshop(next)).toBe(true);
+  });
+
   it('premium orders add real inventory exposure and cannot be accepted twice',()=>{
     let starter=connect();
     expect(acceptPremiumOrder(starter)).toBe(starter); // unlocked by first delivery
