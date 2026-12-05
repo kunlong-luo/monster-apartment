@@ -1,6 +1,6 @@
 # 当前架构（R12.91 复审）
 
-> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。下一唯一任务 I01，详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
+> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01 已通过，下一唯一任务 I02，详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
 
 现行架构以 V3.109.0、R12.90 主线 `ef5aa5bc01c2d54d52ab7a666ebe3dcafaff7132` 为证据基线。实际 Quality 92/92 组件及样式可达、19 份 CSS、321/321 Vitest；历史实现记录不用于推断当前资产或数量。评分及后续重构优先级见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。
 
@@ -12,7 +12,7 @@
 - 正式欢迎图/大厅 V4、四间房间观景、PC 工坊与街区新绘景的实际路径见[资源目录](ART-RESOURCE-CATALOG.md)。生产、过渡、审稿、回退分开。房间故事热点与观景层分离；Pixi 精密建造、手机与旧档保持。
 - 工程验证按 [迭代手册](engineering/ITERATION-PLAYBOOK.md)，以实际 CI SHA 与浏览器结果为准。
 
-## I01 · 人物身份与角色映射清点（2026-12-05，清点与专项验收通过，待遗留 CI 终态）
+## I01 · 人物身份与角色映射清点（2026-12-05，已通过并关闭）
 
 审计基线 [8b04d5a](https://github.com/kunlong-luo/monster-apartment/commit/8b04d5a16082345ff82a77ccb2ea27322bfaf039)，仅清点，不改变运行代码、概率、原画、保存格式、剧情访问或派工规则。以下为实际源代码与清单的映射，不是 I02 统一实现。
 
@@ -30,7 +30,7 @@
 - 定向静态核对：读取固定 SHA 七份核心源码/JSON，程序化提取四个 profile（键/id一致、无重复）、五卡（键唯一、人物存在）、五条召唤（id/baseCardKey、标题、姓名、权重均与收藏/人物一致）、三工匠（姓名/身份一致且排除月纱）；权重 100；五卡预览映射字面均存在，CG/房间 JSON 键分别五/四。回读相关大厅/公寓/图鉴/私室、剧情、存档和既有 identity/collection/gacha 测试定义。仅此定向静态核对已通过，不等于新增 Vitest 或全仓动态验证。
 - 第二轮全量运行源码字面扫描：固定 [e5c1f2b](https://github.com/kunlong-luo/monster-apartment/commit/e5c1f2b858f036779e67d68fdc3dcffc8e1e384a) 完整 Git 树未截断；按路径分13批实际读取 app 11、src 134、engine/src 30 共175份 TS/TSX/JSON/CSS，0读取失败；扫描四个英文 ID/中文名、moonveil、CharacterId/WorkerId/CardKey 及档案/召唤/肖像符号，回读主要消费者。另核对引擎 asset-pack.v1.json 三个 worker.*.full（均 pending）与 npc.yuesha.*、build/audit/import 工具、现行 CG/房间/过渡和 review JSON、SOP 及历史人物设计。Pixi 工匠画布/纹理、React 派工和画面都使用三工匠 ID；月纱 avatar 从 public 复制至 Pixi 资源，moonveil-portrait.avif 为历史资源名，不能当第五人物。契约兽 COVENANT_BEASTS 四人物映射仅叙事，不独立抽取/装备。五主题池并非五人物或一池一卡；红月之邀与月蚀均展示月纱，实际共用概率表。欢迎页/召唤 spotlight/forge/工坊控制与 Pixi 仍重复名单或名称，列入 I02；collectible 卡进度是5卡而非4人，保留。历史 v3 规划含更多人物/旧生物卡，不是现行 roster。未发现已核对核心身份冲突；字面扫描不证明任意动态拼接、全部辅助脚本/历史文档语义或实际像素身份。
 - 专项验收：审计基线 e5c1f2b [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/47478346545/job/145543050180) 63/63 文件、324/324 Vitest，[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/47478428045) success。固定测试提交 [8b481fd](https://github.com/kunlong-luo/monster-apartment/commit/8b481fd9195ac07a7636c7f59e30650362b61fe0) 仅增加既有 heroine-portrait-identity/gacha-engine 两项行为与跨模块映射断言、更新两份文档，实际 [Quality 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47478983796/job/145545147023) 63/63 文件、326/326 tests（0失败）；gacha19、portrait7、life8、collection5、investigation3、conversation2、moonveil3、world9 共56项（包含于326）全通过。新增跨目录四人/五卡/三工匠/房间/对话/肖像/契约兽映射一致性及双月纱模拟随机值真实结算断言已通过：不同卡各自首次获得、历史/收藏保留独立卡ID、两券扣除及两碎片、潜力4→5、剧情访问仍一人且原存档字节不变、结算日志已清除。Quality 三作业 checks/static-export/pixi-v2-scaffold 与 [Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/47479073337) build/deploy 均 success。无运行代码、存档格式、概率或资源审批修改；未本地运行或新增浏览器人工验收。
-- U16 合并 SHA 的独立 [Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/47477115580) 本轮核查 browser-review job 的 Full gameplay/visual regression (milestone) 仍 in_progress，尚无终态或完整日志；原 U16 固定正式候选四门禁、线上部署证据不变。I01 本身清点、两项新增测试、Quality/Pages 均通过；按冻结条件，仅剩该遗留 CI 终态核查后关闭，不重复已通过检查，不增加测试/重构范围。若遗留检查失败仅定位实际阻塞项。I02 未开始。此次收口文档 SHA 的常规 Quality/Pages 独立核验，不把 8b481fd 证据当成新 SHA 已通过。详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。
+- I01 最终收口： [U16 Gameplay 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47477115580/job/145539103856) 278项/275 passed/3 skipped/0 failed/0 flaky（30.5m），Full gameplay/visual regression (milestone) 与 job 均 success；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/47477115542)、工坊性能、WebGL 均 success。固定收口前 main [06570bb](https://github.com/kunlong-luo/monster-apartment/commit/06570bb538479ce8363412069c3d7c37e8f24799) 的 [Quality checks 原始日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/47479469320/job/145546710856) 63/63文件、326/326 tests；[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/47479538852) success。Compare 8b481fd→06570bb 仅两份既有文档，未更改运行源码或测试。 本轮回读人物/卡牌/工匠定义与两项专项测试（既有测试提交），确认映射和月纱双卡结算断言；不重复全仓字面扫描或已通过的专项测试，不修改生产代码、概率、存档、资源、依赖或分支。冻结条件全部满足，I01 关闭；下一唯一任务 I02 收敛重复角色定义，尚未开始。保留 I03 访问规则、I05–I06 历史存档/事务风险，非正式CG与历史命名风险不扩大当前范围。此次纯文档 SHA 的常规 Quality/Pages 独立核验；未本地运行或额外人工试玩。详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。
 
 ## R12.68 · 组件引用关系
 
