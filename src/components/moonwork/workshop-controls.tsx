@@ -6,7 +6,7 @@ import type {ReactNode} from 'react';
 import {Waves,Sprout,Gem,Settings2,ClipboardList,ChevronRight,Play,Pause,MoveHorizontal,TriangleAlert} from 'lucide-react';
 import type {LucideIcon} from 'lucide-react';
 import {HEROINE_FACE_ART} from '../summon/heroine-portrait-assets';
-import {WORKERS, MACHINES, autoAssignWorkers, machineLevel} from '../../../engine/src/workshop-engine';
+import {WORKERS, WORKER_IDS, MACHINES, autoAssignWorkers, machineLevel} from '../../../engine/src/workshop-engine';
 import {workshopAssetRoot} from '@/lib/moonwork/asset-root';
 import {
   workshopProductionLog,type WorkshopLogKind
@@ -17,10 +17,8 @@ import wellArt from '../../../engine/art/well-art-review.avif';
 import gardenArt from '../../../engine/art/garden-art-review.avif';
 import kilnArt from '../../../engine/art/kiln-art-review.avif';
 
-const workers = ['brook', 'fern', 'cinder'] as const;
 const machines = ['well', 'garden', 'kiln'] as const;
 const MACHINE_ICONS:Record<Craft,LucideIcon>={well:Waves,garden:Sprout,kiln:Gem};
-const WORKER_PORTRAITS={brook:HEROINE_FACE_ART.brook,fern:HEROINE_FACE_ART.fern,cinder:HEROINE_FACE_ART.cinder} as const;
 
 const MACHINE_IMAGES = {
   well: wellArt,
@@ -302,7 +300,7 @@ export function WorkshopControls({
 
         <p className="workshop-roster-hint">自动补齐技能匹配的空岗位；点击工匠可手动换岗。</p>
         <div id="actions" className="options workshop-worker-list mt-2" role="group" aria-label="三名工匠的当前岗位">
-          {workers.map((id) => {
+          {WORKER_IDS.map((id) => {
             const profile = WORKERS[id];
             const occupied = world.tiles.findIndex((tile) => tile?.worker === id);
             const isSelected = chosenWorker === id;
@@ -326,7 +324,7 @@ export function WorkshopControls({
                 {/* Avatar & Role Info */}
                 <div className="worker-identity flex min-w-0 items-center gap-3">
                   <span className="worker-miniature relative block size-9 shrink-0 overflow-hidden rounded-full border border-gothic-brass/70 bg-[#22374a] shadow-inner">
-                    <Image src={WORKER_PORTRAITS[id]} alt="" fill sizes="44px"
+                    <Image src={HEROINE_FACE_ART[id]} alt="" fill sizes="44px"
                       className="object-cover object-top" draggable={false}/>
                   </span>
                   <div className="min-w-0 text-left">

@@ -3,7 +3,10 @@
 import Link from 'next/link';
 import {ChevronRight} from 'lucide-react';
 import {ReliableImage as Image} from './reliable-image';
+import {CHARACTER_IDS,CHARACTER_PROFILES} from '@/core/character-life';
 import {HEROINE_FACE_ART} from '@/components/summon/heroine-portrait-assets';
+
+const LOBBY_ROOM_LABELS={yuesha:'契约会客室',brook:'潮汐之室',fern:'春芽之室',cinder:'余烬之室'} as const;
 
 /**
  * Reference-design left rail: links to the four existing resident rooms.
@@ -14,19 +17,14 @@ export function GothicLobbyResidents(){
     <aside className="gothic-lobby__reference-roster" data-testid="gothic-design-roster"
       aria-label="公寓住客">
       <span className="gothic-lobby__reference-roster-title">公寓住客</span>
-      {([
-        {id:'yuesha',name:'月纱',detail:'契约会客室'},
-        {id:'brook',name:'泉泡',detail:'潮汐之室'},
-        {id:'fern',name:'青枝',detail:'春芽之室'},
-        {id:'cinder',name:'炽角',detail:'余烬之室'},
-      ] as const).map(({id,name,detail})=>
+      {CHARACTER_IDS.map(id=>
         <Link href={id==='yuesha'?'/apartment/?visit=yuesha':'/characters/?visit='+id} key={id}
           className={'gothic-lobby__reference-resident'+(id==='yuesha'?' gothic-lobby__reference-resident--active':'')}
           data-testid={'gothic-resident-'+id}
-          aria-label={'拜访'+name+'的私人房间'}>
+          aria-label={'拜访'+CHARACTER_PROFILES[id].name+'的私人房间'}>
           <Image src={HEROINE_FACE_ART[id]} alt="" width={52} height={52}
             sizes="52px" loading="eager" className="gothic-lobby__reference-avatar"/>
-          <span><strong>{name}</strong><small>{detail}</small></span>
+          <span><strong>{CHARACTER_PROFILES[id].name}</strong><small>{LOBBY_ROOM_LABELS[id]}</small></span>
           <ChevronRight aria-hidden="true" size={15} strokeWidth={1.5}/>
         </Link>)}
     </aside>

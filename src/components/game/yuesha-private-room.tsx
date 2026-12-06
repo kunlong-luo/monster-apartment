@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {useSearchParams} from 'next/navigation';
 import {useRoomStageSize} from './use-room-stage-size';
 import {RoomArtLocalPreviewPanel,useRoomArtLocalPreview} from './room-art-local-preview';
-import {yueshaAfterChoice} from '@/core/character-life';
+import {CHARACTER_NAMES,yueshaAfterChoice} from '@/core/character-life';
 import {roomInvestigationConclusion} from '@/core/room-investigation';
 import type {YueshaChoice} from '@/core/character-life';
 import {commitCharacterLife,useCharacterLife} from '@/lib/game/character-life-store';
@@ -81,11 +81,11 @@ function YueshaPrivateRoomView({completed,reviewEnabled}:YueshaRoomProps&{review
       <RoomScenicViewToggle scenic={scenicMode} mobile={!artReview.enabled} blocked={Boolean(theater)} onToggle={()=>setScenicMode(previous=>!previous)}/>
       <RoomSceneBackdrop id="yuesha" scenic={scenicMode} previewUrl={artReview.backgroundUrl} scenicUrl={scenicArt?.background}
         cinematicPose={theater?pose:null}/>
-      {!anchorEditing&&<RoomResidentSprite id="yuesha" name="月纱" reaction={scenicMode?"":reaction} pose={shownPose} previewBackground={Boolean(artReview.backgroundUrl)} scenicPoseUrl={scenicArt?.standing} previewPoseUrl={artReview.enabled?artReview.packagedStandingUrl??artReview.poseUrls[shownPose]??null:null}/>}
+      {!anchorEditing&&<RoomResidentSprite id="yuesha" name={CHARACTER_NAMES.yuesha} reaction={scenicMode?"":reaction} pose={shownPose} previewBackground={Boolean(artReview.backgroundUrl)} scenicPoseUrl={scenicArt?.standing} previewPoseUrl={artReview.enabled?artReview.packagedStandingUrl??artReview.poseUrls[shownPose]??null:null}/>}
       {candidatePreview&&<RoomArtPropPreview stageSize={stageSize}
         anchors={artReview.anchorDraft} art={artReview.propArtwork}/>}
       {!candidatePreview&&!playerScenic&&<RoomSceneFocus id="yuesha" scenic={scenicMode} item={hotspot} pose={pose} stageSize={stageSize}/>}
-      {!candidatePreview&&!playerScenic&&<RoomSceneHotspots scenic={scenicMode} characterName="月纱" roomId="yuesha" stageSize={stageSize}
+      {!candidatePreview&&!playerScenic&&<RoomSceneHotspots scenic={scenicMode} characterName={CHARACTER_NAMES.yuesha} roomId="yuesha" stageSize={stageSize}
         items={[{id:'seal',label:'月纹蜡封'},{id:'tea',label:'香料茶杯'},{id:'ledger',label:'旧账簿'}]}
         selected={hotspot} observed={observed} onInspect={inspect}
         description={hotspot==='seal'?'蜡封上的月纹，与旧公寓钥匙的纹样有些相似。月纱没有立即回答你的疑问。':
@@ -93,16 +93,16 @@ function YueshaPrivateRoomView({completed,reviewEnabled}:YueshaRoomProps&{review
           hotspot==='ledger'?'账簿封面有多年前的磨损痕迹。里面记着什么，目前还不能公开。':undefined}/>}
       {anchorEditing&&<RoomArtAnchorEditor stageSize={stageSize} selected={artReview.selectedAnchor}
         draft={artReview.anchorDraft} onPlace={artReview.placeAnchor}/>}
-      {theater&&<RoomDialogueTheater key={theater.id} name="月纱" title={theater.title}
+      {theater&&<RoomDialogueTheater key={theater.id} name={CHARACTER_NAMES.yuesha} title={theater.title}
         response={theater.response} basePose={roomTopicPose('yuesha',theater.id)}
         onBeatPose={setPose} onClose={()=>{setTheater(null);setPose('idle');}}/>}
       <header className={"pointer-events-none absolute left-4 top-4 z-[5] max-w-[52%] text-shadow-md sm:left-6 sm:top-6"+(scenicMode?" lg:hidden":"")+(candidatePreview||playerScenic?" hidden":"")}>
-        <span className="text-[9px] font-medium uppercase tracking-[.24em] text-[#e7c294]">PRIVATE SUITE / 月纱</span>
+        <span className="text-[9px] font-medium uppercase tracking-[.24em] text-[#e7c294]">PRIVATE SUITE / {CHARACTER_NAMES.yuesha}</span>
         <h3 className="mt-2 font-serif text-xl leading-tight tracking-[.04em] text-[#ffe7c5] sm:text-2xl">契约会客室</h3>
         <p className="mt-2 hidden text-xs leading-6 text-[#ead3bf] sm:block">月纹、旧契约和一杯香料茶</p>
       </header>
     </div>
-      <RoomArtLocalPreviewPanel id="yuesha" name="月纱" review={artReview}/>
+      <RoomArtLocalPreviewPanel id="yuesha" name={CHARACTER_NAMES.yuesha} review={artReview}/>
 
     </div>
     <div data-testid="room-story-rail" className={'min-w-0 space-y-4 rounded-xl border border-gothic-brass/40 bg-gothic-panel/90 p-3 lg:max-h-[min(68dvh,720px)] lg:overflow-y-auto lg:pr-3 [scrollbar-width:thin] '+(playerScenic?'hidden':scenicMode?'lg:hidden':'')}>

@@ -4,7 +4,8 @@ import {useRouter,useSearchParams} from 'next/navigation';
 import {ScrollText,X} from 'lucide-react';
 import {AnimatePresence} from 'motion/react';
 import {useEffect,useState} from 'react';
-import moonveil from '../../../public/art/characters/yuesha/yuesha-avatar-v3.webp';
+import {HEROINE_FACE_ART} from '@/components/summon/heroine-portrait-assets';
+import {CHARACTER_NAMES} from '@/core/character-life';
 import moonveilBust from '../../../public/art/characters/yuesha/yuesha-bust-v3.webp';
 import lobbyHero from '../../../public/art/world-scenes/lobby/lobby-hero-v3.webp';
 import {moonveilFirstChapter} from '../../../engine/src/workshop-guidance';
@@ -122,7 +123,7 @@ export function GothicApartment(){
       <button type="button" aria-label="关闭公寓日志" onClick={()=>setNotices(false)}
         className="absolute right-2 top-2 grid size-8 place-items-center rounded-full border border-gothic-brass/50 bg-gothic-panel text-xl leading-none hover:border-gothic-glow"><X aria-hidden="true" size={17}/></button>
       <div className="flex items-start gap-3 pr-4">
-        <Image src={moonveil} alt="月纱" width={64} height={75} unoptimized className="h-[75px] w-16 shrink-0 rounded-md border border-gothic-brass/50 object-cover"/>
+        <Image src={HEROINE_FACE_ART.yuesha} alt={CHARACTER_NAMES.yuesha} width={64} height={75} unoptimized className="h-[75px] w-16 shrink-0 rounded-md border border-gothic-brass/50 object-cover"/>
         <div className="min-w-0 space-y-2">
           <h2 className="text-base font-semibold text-gothic-gold">月纱的夜间记录</h2>
           <p className="text-xs leading-relaxed text-gothic-muted">{chapter?.text??'经营记录暂不可用。'}</p>

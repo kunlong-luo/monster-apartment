@@ -12,6 +12,7 @@ import fern from '../../../public/art/characters/fern/face.webp';
 import cinder from '../../../public/art/characters/cinder/face.webp';
 import cgManifest from '../../../public/art/characters/cg-manifest.json';
 import {siteAssetUrl} from '../../lib/game/site-asset-url';
+import {CHARACTER_CARDS} from '../../core/character-collection';
 
 export const HEROINE_FACE_ART={yuesha:yueshaAvatar,brook,fern,cinder} as const;
 export const CARD_FACE_ART={
@@ -88,22 +89,16 @@ export function getCardPortraitFallback(id:string){
   // If a newly approved high-resolution CG fails to load, fall back to the
   // original verified identity rather than a broken image or wrong heroine.
   if(getApprovedCardCg(id))return CARD_FACE_ART[id as keyof typeof CARD_FACE_ART]??null;
-  if(id==='yuesha-eclipse'||id==='yuesha-vow')return yueshaAvatar;
-  // Never replace a failed resident portrait with the unrelated lobby heroine.
-  // If the resident image is temporarily unavailable, retain the same identity
-  // through the retry/fallback path and the card's accessible name.
-  if(id==='brook-tide')return brook;
-  if(id==='fern-spring')return fern;
-  if(id==='cinder-ember')return cinder;
-  return null;
+  const card=CHARACTER_CARDS.find(card=>card.key===id);
+  return card?HEROINE_FACE_ART[card.character]:null;
 }
 export function getCardPortraitKind(id:string,view:'feature'|'thumbnail'='feature'):CardPortraitKind{
   // Thumbnails show canonical identity portraits even while a selected
   // feature card displays a separate themed 3:4 review candidate.
-  if(view==='thumbnail')return id==='yuesha-eclipse'||id==='yuesha-vow'
-    ?'scene-portrait':'face-crop';
+  const person=CHARACTER_CARDS.find(card=>card.key===id)?.character;
+  if(view==='thumbnail')return person==='yuesha'?'scene-portrait':'face-crop';
   const tier=getCardArtTier(id);
   if(tier==='production')return 'full-body-cg';
   if(tier==='candidate')return 'candidate-figure';
-  return id==='yuesha-eclipse'||id==='yuesha-vow'?'scene-portrait':'face-crop';
+  return person==='yuesha'?'scene-portrait':'face-crop';
 }

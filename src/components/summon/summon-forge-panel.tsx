@@ -1,7 +1,7 @@
 'use client';
 
 import {FORGE_RECIPES,type CollectionState} from '@/core/character-collection';
-import type {CharacterId} from '@/core/character-life';
+import {CHARACTER_NAMES,type CharacterId} from '@/core/character-life';
 import {commitCollection,type CollectionStatus} from '@/lib/game/character-collection-store';
 
 /** Forge/equip UI uses one existing collection store and its guarded actions. */
@@ -26,7 +26,7 @@ export function SummonForgePanel({
                       className="min-h-9 rounded border border-[#b58d62] bg-[#241222] px-3 text-[#ffe3bd]">
                       {ownedEquipmentCharacters.length===0&&<option value="">先召唤人物</option>}
                       {ownedEquipmentCharacters.map(id=><option value={id} key={id}>
-                        {id==='yuesha'?'月纱':id==='brook'?'泉泡':id==='fern'?'青枝':'炽角'}
+                        {CHARACTER_NAMES[id]}
                       </option>)}
                     </select>
                   </label>
