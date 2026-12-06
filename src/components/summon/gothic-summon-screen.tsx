@@ -25,6 +25,8 @@ import {
 } from './summon-dialogs';
 import {useCharacterCollection} from '@/lib/game/character-collection-store';
 import {subscribeSummonStorage} from '@/lib/game/summon-transaction';
+import {CHARACTER_NAMES,type WorkerCharacterId} from '@/core/character-life';
+import {CHARACTER_CARDS} from '@/core/character-collection';
 import {COVENANT_BEASTS} from '@/lib/summon/covenant-beasts';
 
 export function GothicSummonScreen() {
@@ -42,17 +44,16 @@ export function GothicSummonScreen() {
   const currentPool = GACHA_POOLS.find((p) => p.id === activePoolId) || GACHA_POOLS[0];
 
   // Theme changes only the story spotlight, never the disclosed roll weights.
-  const featuredWorkers:Partial<Record<string,'brook'|'fern'|'cinder'>>={
+  const featuredWorkers:Partial<Record<string,WorkerCharacterId>>={
     'eternal-struggle':'cinder','bond-echo':'fern','memory-remnant':'brook',
   };
   const featuredWorker=featuredWorkers[activePoolId]??null;
-  const featuredName=featuredWorker==='brook'?'泉泡':featuredWorker==='fern'?'青枝':featuredWorker==='cinder'?'炽角':'月纱';
+  const featuredName=CHARACTER_NAMES[featuredWorker??'yuesha'];
   const featuredBeast=COVENANT_BEASTS[featuredWorker??'yuesha'];
   // Use the actual gacha catalog grade, not a guessed label from potential
   // tier. Brook is N, not R; visual themes never change draw weights.
-  const featuredCardKey=featuredWorker==='brook'?'brook-tide':
-    featuredWorker==='fern'?'fern-spring':
-    featuredWorker==='cinder'?'cinder-ember':'yuesha-eclipse';
+  const featuredCardKey=featuredWorker
+    ?CHARACTER_CARDS.find(card=>card.character===featuredWorker)?.key:'yuesha-eclipse';
   const featuredCard=GACHA_CHARACTERS.find(c=>c.id===featuredCardKey)??GACHA_CHARACTERS[0];
 
 

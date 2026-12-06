@@ -5,7 +5,9 @@ import {ReliableImage as Image} from '@/components/game/reliable-image';
 import {HEROINE_FACE_ART} from './heroine-portrait-assets';
 import {GACHA_POOLS} from '@/lib/summon/gacha-engine';
 
-export type FeaturedWorker='brook'|'fern'|'cinder';
+import type {WorkerCharacterId} from '@/core/character-life';
+
+export type FeaturedWorker=WorkerCharacterId;
 /** Visual pool selection, not a second gacha engine. */
 const SummonPoolRailInner=({activePoolId,featuredWorkers,disabled,onSelectPool}:{
   activePoolId:string;featuredWorkers:Partial<Record<string,FeaturedWorker>>;

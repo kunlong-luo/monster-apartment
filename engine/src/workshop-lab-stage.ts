@@ -18,7 +18,7 @@ import {createMachineMaterial} from './workshop-machine-materials';
 import {createMachineActuators} from './workshop-machine-actuators';
 import {projectedSupplyTrails} from './workshop-machine-presentation';
 import type {MachineVisualState} from './workshop-machine-status';
-import { BOARD_SIZE, WIDTH, linked, workshopHint } from './workshop-engine';
+import { BOARD_SIZE, WIDTH, linked, workshopHint, WORKERS, WORKER_IDS } from './workshop-engine';
 import type { WorkshopState, Craft, WorkerId } from './workshop-engine';
 
 import {contractTarget,type ContractTarget} from './workshop-runtime-contract';
@@ -599,7 +599,7 @@ export async function mountWorkshopLab(
     // Mobile's global worker portraits show employment, so a workforce
     // presence change must repaint the whole scene on narrow screens.
     const mobileRosterChanged=Boolean(MOBILE&&previousSnapshot&&
-      (['brook','fern','cinder'] as const).some(id=>
+      WORKER_IDS.some(id=>
         previousSnapshot.tiles.some(tile=>tile?.worker===id)!==
           current.tiles.some(tile=>tile?.worker===id)));
     // R07.2 keeps independent machine trees alive across changes to a
@@ -691,12 +691,12 @@ export async function mountWorkshopLab(
       stage.addChild(portraitPanel);
       const caption=glabel('今天的三位工匠 · 派他们到擅长的机器上',17,0xe9d3ae,true);
       caption.position.set(32,65);stage.addChild(caption);
-      for(const [n,id] of (['brook','fern','cinder'] as const).entries()){
+      for(const [n,id] of WORKER_IDS.entries()){
         const x=220+n*220;
         const sprite=createWorkerSprite(id,x,169,94,94,n*2,.11+n*.015);
         stage.addChild(sprite);
         const isWorking=current.tiles.some(tile=>tile?.worker===id);
-        const name=glabel((id==='brook'?'泉泡':id==='fern'?'青枝':'炽角')+
+        const name=glabel(WORKERS[id].zh+
           (isWorking?' · 工作中':' · 等派工'),14,
           isWorking?0xc6f3ca:0xc5b8a3,true);
         name.position.set(x+47,125);stage.addChild(name);

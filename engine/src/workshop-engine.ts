@@ -1,7 +1,7 @@
 /** Deterministic workshop actions and production settlement.
  * Public compatibility entrypoint: do not break existing save consumers. */
 import {
-  MACHINES,WORKERS,BOARD_SIZE,validIndex,TOWN_MARKET,TOWN_RESIDENTS,
+  MACHINES,WORKERS,WORKER_IDS,BOARD_SIZE,validIndex,TOWN_MARKET,TOWN_RESIDENTS,
   machineLevel,PATRON_IMPORT_PRICE,PREMIUM_EXTRA_CORES,PREMIUM_EXTRA_REWARD
 } from './workshop-model';
 import type {
@@ -149,7 +149,7 @@ export function assignWorker(s:WorkshopState,id:WorkerId,index:number):WorkshopS
  * workshop state is the only source of truth for both UI and Pixi runtime. */
 export function autoAssignWorkers(s:WorkshopState):WorkshopState {
   let next=s;
-  for(const id of ['brook','fern','cinder'] as const){
+  for(const id of WORKER_IDS){
     if(next.tiles.some(tile=>tile?.worker===id))continue;
     const index=next.tiles.findIndex(tile=>tile!==null && tile.worker===null &&
       MACHINES[tile.craft].skill===WORKERS[id].skill);

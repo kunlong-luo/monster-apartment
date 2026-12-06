@@ -6,7 +6,7 @@ import {HEROINE_FACE_ART,getCardFace,getApprovedCardCg,getCardPortraitFallback,g
 import cgManifest from '../public/art/characters/cg-manifest.json';
 import {GACHA_CHARACTERS,GACHA_POOLS} from '../src/lib/summon/gacha-engine';
 import {CHARACTER_CARDS} from '../src/core/character-collection';
-import {CHARACTER_PROFILES,CHARACTER_ROOM_OBJECTS,WORKER_DIALOGUES} from '../src/core/character-life';
+import {CHARACTER_NAMES,CHARACTER_IDS,WORKER_CHARACTER_IDS,isWorkerCharacterId,CHARACTER_PROFILES,CHARACTER_ROOM_OBJECTS,WORKER_DIALOGUES} from '../src/core/character-life';
 import {ROOM_ART_MANIFEST} from '../src/core/room-art-manifest';
 import {ROOM_CONVERSATION_TOPICS} from '../src/core/room-conversations';
 import {COVENANT_BEASTS} from '../src/lib/summon/covenant-beasts';
@@ -22,6 +22,11 @@ describe('character portrait visual identity',()=>{
       'yuesha-eclipse':'yuesha','yuesha-vow':'yuesha',
     } as const;
     expect(Object.keys(CHARACTER_PROFILES).sort()).toEqual(people);
+    expect(CHARACTER_NAMES).toEqual({yuesha:'月纱',brook:'泉泡',fern:'青枝',cinder:'炽角'});
+    expect(CHARACTER_IDS).toEqual(['yuesha','brook','fern','cinder']);
+    expect(WORKER_CHARACTER_IDS).toEqual(['brook','fern','cinder']);
+    for(const id of workerIds)expect(isWorkerCharacterId(id)).toBe(true);
+    for(const id of ['yuesha','unknown','__proto__',null,undefined,1])expect(isWorkerCharacterId(id)).toBe(false);
     for(const [id,profile] of Object.entries(CHARACTER_PROFILES))expect(profile.id).toBe(id);
     for(const index of [HEROINE_FACE_ART,ROOM_ART_MANIFEST,roomManifest.rooms,
       CHARACTER_ROOM_OBJECTS,ROOM_CONVERSATION_TOPICS,COVENANT_BEASTS]){
@@ -34,6 +39,10 @@ describe('character portrait visual identity',()=>{
     const cardIds=Object.keys(ownership).sort();
     expect(CHARACTER_CARDS.map(c=>c.key).sort()).toEqual(cardIds);
     expect(GACHA_CHARACTERS.map(c=>c.id).sort()).toEqual(cardIds);
+    expect(GACHA_CHARACTERS.map(c=>[c.id,c.rate,c.rarity])).toEqual([
+      ['yuesha-eclipse',1,'SSR-Mythic'],['yuesha-vow',5,'SSR-Legend'],
+      ['cinder-ember',17,'SR'],['fern-spring',31,'R'],['brook-tide',46,'N'],
+    ]);
     expect(Object.keys(cgManifest.cards).sort()).toEqual(cardIds);
     for(const card of CHARACTER_CARDS){
       expect(card.character).toBe(ownership[card.key]);

@@ -1,5 +1,13 @@
 /** V3.4 character identity is independent from workshop/apartment economics. */
-export type CharacterId='yuesha'|'brook'|'fern'|'cinder';
+/** Canonical person IDs and names, shared by the application and Pixi runtime. */
+export const CHARACTER_NAMES={yuesha:'月纱',brook:'泉泡',fern:'青枝',cinder:'炽角'} as const;
+export type CharacterId=keyof typeof CHARACTER_NAMES;
+export type WorkerCharacterId=Exclude<CharacterId,'yuesha'>;
+export const CHARACTER_IDS:readonly CharacterId[]=Object.keys(CHARACTER_NAMES) as CharacterId[];
+export const WORKER_CHARACTER_IDS:readonly WorkerCharacterId[]=CHARACTER_IDS.filter((id):id is WorkerCharacterId=>id!=='yuesha');
+export function isWorkerCharacterId(value:unknown):value is WorkerCharacterId{
+  return typeof value==='string'&&WORKER_CHARACTER_IDS.includes(value as WorkerCharacterId);
+}
 export type AbilityGroup='身体'|'认知'|'精神'|'社交'|'生活';
 export const ABILITY_GROUPS=[
   {name:'身体',keys:['physique','strength','speed','endurance','vitality']},
@@ -25,7 +33,7 @@ type Profile={
 /** Lore-only reference values: not yet applied to machine efficiency or equipment. */
 export const CHARACTER_PROFILES:Readonly<Record<CharacterId,Profile>>={
   yuesha:{
-    id:'yuesha',name:'月纱',title:'月夜魔女 · 契约商人',rarity:'剧情人物',
+    id:'yuesha',name:CHARACTER_NAMES.yuesha,title:'月夜魔女 · 契约商人',rarity:'剧情人物',
     description:'善于谈判的成年魔女，笑容从容，却仍在犹豫是否公开旧契约。',
     traits:['谨慎而机敏','幽默','守约','不轻易信任'],likes:'月纹印章、香料茶、整齐的契约',
     fear:'旧错误再次伤害无辜的居民',goal:'证明负责任的交易也能让月光街变好',
@@ -36,7 +44,7 @@ export const CHARACTER_PROFILES:Readonly<Record<CharacterId,Profile>>={
       empathy:63,communication:88,affinity:72,leadership:69,dexterity:66,aesthetics:83},
   },
   brook:{
-    id:'brook',name:'泉泡',title:'水系术师 · 水汽调谐',rarity:'剧情人物',
+    id:'brook',name:CHARACTER_NAMES.brook,title:'水系术师 · 水汽调谐',rarity:'剧情人物',
     description:'成年水系术师，身穿深蓝铜饰工装，热情又容易紧张，习惯照顾大家，却还不太会说“不”。',
     traits:['热心','容易紧张','乐于助人','偶尔粗心'],likes:'水泡、铜铃、小工具盒',
     fear:'同伴觉得自己不可靠',goal:'让工坊的水汽供应稳定，并学会安心休息',
@@ -47,7 +55,7 @@ export const CHARACTER_PROFILES:Readonly<Record<CharacterId,Profile>>={
       empathy:82,communication:61,affinity:83,leadership:43,dexterity:66,aesthetics:62},
   },
   fern:{
-    id:'fern',name:'青枝',title:'精灵植物学家 · 月光温室',rarity:'剧情人物',
+    id:'fern',name:CHARACTER_NAMES.fern,title:'精灵植物学家 · 月光温室',rarity:'剧情人物',
     description:'成年精灵植物学家，披着翠绿月纱与藤叶披肩，温柔、安静却有明确原则。',
     traits:['耐心','敏锐','温柔而坚定','注重生态'],likes:'花期记录、植物压花、微光玻璃',
     fear:'新的工业计划再次伤害水脉',goal:'让月光花园恢复自然循环',
@@ -58,7 +66,7 @@ export const CHARACTER_PROFILES:Readonly<Record<CharacterId,Profile>>={
       empathy:87,communication:57,affinity:62,leadership:58,dexterity:75,aesthetics:88},
   },
   cinder:{
-    id:'cinder',name:'炽角',title:'赤金锻造师 · 熔炉维护',rarity:'剧情人物',
+    id:'cinder',name:CHARACTER_NAMES.cinder,title:'赤金锻造师 · 熔炉维护',rarity:'剧情人物',
     description:'成年赤金锻造师，头饰是金属铸角而非怪物兽角；独立好胜，正在学习可靠性比最高产量更重要。',
     traits:['豪爽','骄傲','直率','行动派'],likes:'老炉铭牌、锻锤、失败零件',
     fear:'自己造出的机器让同伴受伤',goal:'造出长久、安全、值得自豪的工坊',
@@ -70,7 +78,6 @@ export const CHARACTER_PROFILES:Readonly<Record<CharacterId,Profile>>={
   },
 };
 export type YueshaChoice='transparent'|'careful';
-export type WorkerCharacterId=Exclude<CharacterId,'yuesha'>;
 export type WorkerChoice='care'|'practice';
 export type RoomObjectId='seal'|'tea'|'ledger'|'toolbox'|'gauge'|'nightbell'
   |'herbarium'|'moonflower'|'watermap'|'hammer'|'blueprint'|'keepsake';
@@ -186,7 +193,6 @@ export type CharacterLifeState={
   workerChapters?:Partial<Record<WorkerCharacterId,1|2>>;
 };
 export const newCharacterLife=():CharacterLifeState=>({version:1,visited:[],decisions:{}});
-const WORKER_IDS:readonly WorkerCharacterId[]=['brook','fern','cinder'];
 export function validCharacterLife(value:unknown):value is CharacterLifeState{
   if(!value||typeof value!=='object'||Array.isArray(value))return false;
   const s=value as Partial<CharacterLifeState>;
@@ -199,7 +205,7 @@ export function validCharacterLife(value:unknown):value is CharacterLifeState{
   if(s.workerDecisions!==undefined){
     if(!s.workerDecisions||typeof s.workerDecisions!=='object'||Array.isArray(s.workerDecisions))return false;
     for(const [key,choice] of Object.entries(s.workerDecisions)){
-      if(!WORKER_IDS.includes(key as WorkerCharacterId)||!['care','practice'].includes(choice))return false;
+      if(!WORKER_CHARACTER_IDS.includes(key as WorkerCharacterId)||!['care','practice'].includes(choice))return false;
     }
   }
   if(s.observations!==undefined){
@@ -213,7 +219,7 @@ export function validCharacterLife(value:unknown):value is CharacterLifeState{
   if(s.workerChapters!==undefined){
     if(!s.workerChapters||typeof s.workerChapters!=='object'||Array.isArray(s.workerChapters))return false;
     for(const [id,chapter] of Object.entries(s.workerChapters)){
-      if(!WORKER_IDS.includes(id as WorkerCharacterId)||(chapter!==1&&chapter!==2))return false;
+      if(!WORKER_CHARACTER_IDS.includes(id as WorkerCharacterId)||(chapter!==1&&chapter!==2))return false;
     }
   }
   return true;

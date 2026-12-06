@@ -1,14 +1,14 @@
-import {CHARACTER_PROFILES} from './character-life';
+import {CHARACTER_NAMES,CHARACTER_PROFILES,CHARACTER_IDS} from './character-life';
 import type {Abilities,AbilityKey,CharacterId} from './character-life';
 
 /** The original four adult story characters stay available in their rooms.
  * Cards collect alternate contracts; no gacha roll removes story access. */
 export const CHARACTER_CARDS=[
-  {key:'brook-tide',character:'brook',title:'泉泡 · 潮汐来信',rarity:'普通',tier:1,weight:46},
-  {key:'fern-spring',character:'fern',title:'青枝 · 春芽誓约',rarity:'稀有',tier:2,weight:31},
-  {key:'cinder-ember',character:'cinder',title:'炽角 · 炉火余烬',rarity:'史诗',tier:3,weight:17},
-  {key:'yuesha-vow',character:'yuesha',title:'月纱 · 月下誓约',rarity:'传说',tier:4,weight:5},
-  {key:'yuesha-eclipse',character:'yuesha',title:'月纱 · 神话·月蚀',rarity:'神话·月蚀',tier:5,weight:1},
+  {key:'brook-tide',character:'brook',title:CHARACTER_NAMES.brook+' · 潮汐来信',rarity:'普通',tier:1,weight:46},
+  {key:'fern-spring',character:'fern',title:CHARACTER_NAMES.fern+' · 春芽誓约',rarity:'稀有',tier:2,weight:31},
+  {key:'cinder-ember',character:'cinder',title:CHARACTER_NAMES.cinder+' · 炉火余烬',rarity:'史诗',tier:3,weight:17},
+  {key:'yuesha-vow',character:'yuesha',title:CHARACTER_NAMES.yuesha+' · 月下誓约',rarity:'传说',tier:4,weight:5},
+  {key:'yuesha-eclipse',character:'yuesha',title:CHARACTER_NAMES.yuesha+' · 神话·月蚀',rarity:'神话·月蚀',tier:5,weight:1},
 ] as const;
 export type CardKey=(typeof CHARACTER_CARDS)[number]['key'];
 export const CARD_ODDS=CHARACTER_CARDS.map(card=>({...card,percent:card.weight}));
@@ -31,7 +31,7 @@ export type CollectionState={
 export const newCharacterCollection=():CollectionState=>({
   version:1,draws:[],shards:0,inventory:[],equipped:{},
 });
-const CHAR_IDS:readonly string[]=Object.keys(CHARACTER_PROFILES);
+const CHAR_IDS:readonly string[]=CHARACTER_IDS;
 const CARDS:readonly string[]=CHARACTER_CARDS.map(c=>c.key);
 const GEAR:readonly string[]=FORGE_RECIPES.map(x=>x.id);
 const slots:readonly string[]=['jewelry','equipment'];

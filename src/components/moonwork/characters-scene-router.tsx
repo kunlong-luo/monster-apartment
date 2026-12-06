@@ -1,6 +1,7 @@
 'use client';
 import {useSyncExternalStore} from 'react';
 import {useSearchParams} from 'next/navigation';
+import {isWorkerCharacterId} from '@/core/character-life';
 import {CharacterGalleryScene} from './character-gallery-scene';
 import {GothicSummonScreen} from '@/components/summon/gothic-summon-screen';
 
@@ -18,7 +19,7 @@ export function CharactersSceneRouter(){
   // dispatch hashchange. The search-param hook observes that navigation,
   // allowing a featured card to open its existing private suite reliably.
   const target=params.get('visit');
-  const routeVisitor=target==='brook'||target==='fern'||target==='cinder'?target:undefined;
+  const routeVisitor=isWorkerCharacterId(target)?target:undefined;
   const view=routeVisitor?'gallery':hashView;
   // The gallery reads its route visitor directly from the URL; otherwise a
   // cached scene can keep showing the previous resident after in-app routing.

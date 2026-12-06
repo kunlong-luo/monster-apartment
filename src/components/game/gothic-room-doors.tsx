@@ -2,10 +2,7 @@
 import Link from 'next/link';
 import {useId,useRef,useState} from 'react';
 import {House,DoorOpen,ChevronDown} from 'lucide-react';
-import {CHARACTER_PROFILES} from '@/core/character-life';
-import type {CharacterId} from '@/core/character-life';
-
-const residents:readonly CharacterId[]=['yuesha','brook','fern','cinder'];
+import {CHARACTER_IDS,CHARACTER_PROFILES} from '@/core/character-life';
 export function GothicRoomDoors({roomHref}:{roomHref:string}){
   const [mobileOpen,setMobileOpen]=useState(false);
   const menuId=useId();
@@ -23,7 +20,7 @@ export function GothicRoomDoors({roomHref}:{roomHref:string}){
     <div id={menuId} data-testid="ga-room-menu-panel" className={'contents max-[600px]:w-[min(250px,calc(100vw-14px))] max-[600px]:rounded-lg max-[600px]:border max-[600px]:border-gothic-brass/55 max-[600px]:bg-gothic-panel/95 max-[600px]:p-2 '+(mobileOpen?'max-[600px]:block':'max-[600px]:hidden')}>
       <div className="ga-list-title text-xs text-gothic-gold">公寓住客</div>
       <div className="ga-doors grid gap-2 overflow-auto py-1">
-        {residents.map((id,index)=><Link key={id} href={id==='yuesha'?roomHref:'/characters/?visit='+id}
+        {CHARACTER_IDS.map((id,index)=><Link key={id} href={id==='yuesha'?roomHref:'/characters/?visit='+id}
           onClick={()=>setMobileOpen(false)} data-testid={'ga-room-'+index}
           aria-label={'拜访'+CHARACTER_PROFILES[id].name+'的私人房间'}
           className="ga-door flex min-h-12 items-center gap-3 rounded-lg border border-gothic-brass/60 bg-gothic-panel/90 px-3 py-2 text-gothic-ivory shadow-lg hover:border-gothic-glow">

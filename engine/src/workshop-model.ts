@@ -1,10 +1,14 @@
 /** V2 REBOOT — deterministic factory/colony game rules.
  * No DOM, SVG, React or rendering dependency. The PixiJS stage will consume
  * this world snapshot and animate bitmap sprite actors independently. */
+import {CHARACTER_NAMES} from '../../src/core/character-life';
+import type {WorkerCharacterId} from '../../src/core/character-life';
+export {WORKER_CHARACTER_IDS as WORKER_IDS} from '../../src/core/character-life';
+
 export type Craft='well'|'garden'|'kiln';
 export type Element='water'|'plant'|'fire';
 export type Supply='water'|'fiber'|'core';
-export type WorkerId='brook'|'fern'|'cinder';
+export type WorkerId=WorkerCharacterId;
 export type MachineLevel=1|2|3;
 export type Machine={craft:Craft;worker:WorkerId|null;stored:number;
   /** Allocated on construction/reset, retained by movement, upgrades and production.
@@ -27,7 +31,7 @@ export type PatronStatus='offered'|'active'|'completed'|'missed'|'expired';
 export type PatronCommission={
   status:PatronStatus;due:number;cores:number;reward:number;
 };
-export const PATRON_NAME='月纱';
+export const PATRON_NAME=CHARACTER_NAMES.yuesha;
 export const PATRON_ADULT_AGE=28;
 export const PATRON_FAILURE_COST=20;
 export const PATRON_EXTRA_CORES=7;
@@ -113,9 +117,9 @@ export const MACHINES:Record<Craft,{cost:number;skill:Element;zh:string;en:strin
   kiln:{cost:38,skill:'fire',zh:'晶核熔炉',en:'Core kiln'},
 };
 export const WORKERS:Record<WorkerId,{skill:Element;zh:string;en:string}>={
-  brook:{skill:'water',zh:'泉泡',en:'Brook'},
-  fern:{skill:'plant',zh:'青枝',en:'Fern'},
-  cinder:{skill:'fire',zh:'炽角',en:'Cinder'},
+  brook:{skill:'water',zh:CHARACTER_NAMES.brook,en:'Brook'},
+  fern:{skill:'plant',zh:CHARACTER_NAMES.fern,en:'Fern'},
+  cinder:{skill:'fire',zh:CHARACTER_NAMES.cinder,en:'Cinder'},
 };
 
 export function machineLevel(machine:Machine|null):MachineLevel {

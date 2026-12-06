@@ -5,8 +5,9 @@ import { ReliableImage as Image } from '@/components/game/reliable-image';
 import { HEROINE_FACE_ART } from './heroine-portrait-assets';
 import moonveilBust from '../../../public/art/characters/yuesha/yuesha-bust-v3.webp';
 import { Search } from 'lucide-react';
+import {CHARACTER_NAMES,type WorkerCharacterId} from '@/core/character-life';
 
-export type FeaturedWorker = 'brook' | 'fern' | 'cinder' | null;
+export type FeaturedWorker = WorkerCharacterId | null;
 
 interface SummonHeroineSpotlightProps {
   featuredWorker: FeaturedWorker;
@@ -21,12 +22,6 @@ interface SummonHeroineSpotlightProps {
   onShowDetails: () => void;
   summonError: string | null;
 }
-
-const WORKER_NAMES: Record<Exclude<FeaturedWorker, null>, string> = {
-  brook: '泉泡',
-  fern: '青枝',
-  cinder: '炽角',
-};
 
 const OTHER_QUOTES: Record<Exclude<FeaturedWorker, null>, readonly string[]> = {
   brook: [
@@ -51,7 +46,7 @@ const DEFAULT_QUOTES = [
 ];
 
 function workerName(worker: FeaturedWorker): string {
-  return worker === null ? '月纱' : WORKER_NAMES[worker];
+  return CHARACTER_NAMES[worker??'yuesha'];
 }
 
 function workerQuotes(worker: FeaturedWorker): readonly string[] {

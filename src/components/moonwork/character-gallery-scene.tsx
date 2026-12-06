@@ -33,12 +33,9 @@ import type {WorkerCharacterId} from '@/core/character-life';
 const CARD_ORDER:readonly CardKey[]=[
   'yuesha-eclipse','yuesha-vow','brook-tide','fern-spring','cinder-ember',
 ];
-const CARD_SUBTITLE:Record<CardKey,string>={
+const CARD_SUBTITLE:Partial<Record<CardKey,string>>={
   'yuesha-eclipse':'神话月蚀',
   'yuesha-vow':'月下誓约',
-  'brook-tide':'泉泡',
-  'fern-spring':'青枝',
-  'cinder-ember':'炽角',
 };
 const CARD_CLASS:Record<CardKey,string>={
   'yuesha-eclipse':'mythic','yuesha-vow':'legend',
@@ -211,7 +208,7 @@ export function CharacterGalleryScene({routeVisitor}:{routeVisitor?:WorkerCharac
                   {!collected&&<span className="cg-card__lock">尚未收录</span>}
                 </div>
                 <span className="cg-card__caption">
-                  <strong>{CARD_SUBTITLE[card.key]}</strong>
+                  <strong>{CARD_SUBTITLE[card.key]??CHARACTER_PROFILES[card.character].name}</strong>
                   <small>{CARD_RARITY[card.key]}</small>
                 </span>
               </button>

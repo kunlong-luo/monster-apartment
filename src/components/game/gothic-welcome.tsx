@@ -4,6 +4,7 @@ import {useState,useSyncExternalStore} from 'react';
 import coverDesktop from '../../../public/art/covers/world-cover.webp';
 import coverMobile from '../../../public/art/covers/world-cover-mobile.webp';
 import coverFallback from '../../../public/art/world-scenes/lobby/lobby-hero-v4.webp';
+import {CHARACTER_IDS,CHARACTER_NAMES} from '@/core/character-life';
 import {HEROINE_FACE_ART} from '@/components/summon/heroine-portrait-assets';
 import {GAME_UI_RELEASE,GAME_UI_CHAPTER} from '@/core/game-release';
 import {workshopStorage,collectionStorage,characterLifeStorage,gachaStateStorage} from '@/lib/game/storage-service';
@@ -59,12 +60,11 @@ export function GothicWelcome({onEnter}:{onEnter:()=>void}){
       <p className="gothic-welcome__summary">遇见不同命运的女主人，唤醒独一无二的异兽契约。
         在月光街经营、召唤、收藏，并探索她们的秘密。</p>
       <div className="gothic-welcome__cast" data-testid="welcome-heroine-lineup" aria-label="可结识的四位住客">
-        {([['yuesha','月纱'],['brook','泉泡'],['fern','青枝'],['cinder','炽角']] as const)
-          .map(([id,name])=><span className="gothic-welcome__cast-member" key={id}>
-            <Image src={HEROINE_FACE_ART[id]} alt={name} width={44} height={44} sizes="44px"
+        {CHARACTER_IDS.map(id=><span className="gothic-welcome__cast-member" key={id}>
+            <Image src={HEROINE_FACE_ART[id]} alt={CHARACTER_NAMES[id]} width={44} height={44} sizes="44px"
               loading="eager"
               className="gothic-welcome__cast-portrait"/>
-            <small>{name}</small>
+            <small>{CHARACTER_NAMES[id]}</small>
           </span>)}
       </div>
       <button type="button" onClick={onEnter} autoFocus
