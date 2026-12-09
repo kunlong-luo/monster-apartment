@@ -10,9 +10,9 @@ import type {FeaturedWorker} from './summon-pool-rail';
 
 /** Uses the catalog's real rarity/rate; switching artwork never boosts odds. */
 export function SummonShowcase({featuredWorker,featuredName,featuredBeastName,featuredCard,quote,
-  ownedCharactersCount,onOpenTrial,onOpenCollection,onOpenResources}:{
+  ownedCardCount,onOpenTrial,onOpenCollection,onOpenResources}:{
   featuredWorker:FeaturedWorker|null;featuredName:string;featuredBeastName:string;
-  featuredCard:SummonableCharacter;quote:string;ownedCharactersCount:number;
+  featuredCard:SummonableCharacter;quote:string;ownedCardCount:number;
   onOpenTrial:()=>void;onOpenCollection:()=>void;onOpenResources:()=>void;
 }){
   return (
@@ -107,7 +107,7 @@ export function SummonShowcase({featuredWorker,featuredName,featuredBeastName,fe
           {/* Collection Progress */}
           <div className="rounded-xl border border-[#8b614088] bg-[#1c0d1bb8] p-2.5 text-xs">
             <div className="flex justify-between items-center text-[10px] text-[#e0bfa3]">
-              <span data-testid="summon-owned-progress">收集进度 {ownedCharactersCount}/{GACHA_CHARACTERS.length}</span>
+              <span data-testid="summon-owned-progress">契约收集进度 {ownedCardCount}/{GACHA_CHARACTERS.length}</span>
               <button
                 type="button"
                 onClick={() => onOpenResources()}
@@ -119,7 +119,7 @@ export function SummonShowcase({featuredWorker,featuredName,featuredBeastName,fe
             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#120713]">
               <div
                 className="h-full bg-gradient-to-r from-[#d97706] to-[#dc2626]"
-                style={{ width: `${Math.min(100, (ownedCharactersCount / GACHA_CHARACTERS.length) * 100)}%` }}
+                style={{ width: `${Math.min(100, (ownedCardCount / GACHA_CHARACTERS.length) * 100)}%` }}
               />
             </div>
           </div>

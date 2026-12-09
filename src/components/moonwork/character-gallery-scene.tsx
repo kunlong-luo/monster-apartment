@@ -148,7 +148,7 @@ export function CharacterGalleryScene({routeVisitor}:{routeVisitor?:WorkerCharac
       <section className="cg-gallery" aria-label="A05 人物立绘全集">
         <header className="cg-heading" data-testid="character-gallery-header">
           <h1>A05 人物立绘全集 <span>({collectedCount}/5)</span></h1>
-          <p>主要角色 · 契约鉴赏 · 人物档案</p>
+          <p>五张契约卡 · 房间拜访无需抽卡</p>
           {status!=='ok'&&<p role="alert" className="cg-storage-error">
             人物收藏存档暂不可读取，未修改原有数据。</p>}
         </header>
@@ -335,7 +335,7 @@ export function CharacterGalleryScene({routeVisitor}:{routeVisitor?:WorkerCharac
           </div>}
         </div>
         <div className="cg-detail__bottom">
-          <p className="cg-detail__bond"><Heart size={17}/>契约状态
+          <p className="cg-detail__bond"><Heart size={17}/>当前卡牌
             <strong>{owned.has(selected.key)?'已收录':'尚未收录'}</strong>
             <span>{collectedCount}/5</span></p>
           <div className="cg-detail__actions">

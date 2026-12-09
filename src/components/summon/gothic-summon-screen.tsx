@@ -38,7 +38,7 @@ export function GothicSummonScreen() {
   } = useGacha();
 
   const { collection, status: collectionStatus } = useCharacterCollection();
-  const ownedCharacters = GACHA_CHARACTERS.filter(c => c.baseCardKey && collection.draws.includes(c.baseCardKey));
+  const ownedCards = GACHA_CHARACTERS.filter(c => c.baseCardKey && collection.draws.includes(c.baseCardKey));
 
   // Active pool object
   const currentPool = GACHA_POOLS.find((p) => p.id === activePoolId) || GACHA_POOLS[0];
@@ -167,7 +167,7 @@ export function GothicSummonScreen() {
         <SummonShowcase featuredWorker={featuredWorker} featuredName={featuredName}
           featuredBeastName={featuredBeast.name} featuredCard={featuredCard}
           quote={currentQuote}
-          ownedCharactersCount={ownedCharacters.length} onOpenTrial={()=>setShowTrial(true)}
+          ownedCardCount={ownedCards.length} onOpenTrial={()=>setShowTrial(true)}
           onOpenCollection={()=>setShowGalleryTab(true)}
           onOpenResources={()=>setShowReplenish(true)}/>
       </main>

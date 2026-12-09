@@ -24,7 +24,7 @@ export function SummonForgePanel({
                       disabled={ownedEquipmentCharacters.length===0||collectionStatus!=='ok'}
                       onChange={e=>onSelectEquipTarget(e.target.value as CharacterId)}
                       className="min-h-9 rounded border border-[#b58d62] bg-[#241222] px-3 text-[#ffe3bd]">
-                      {ownedEquipmentCharacters.length===0&&<option value="">先召唤人物</option>}
+                      {ownedEquipmentCharacters.length===0&&<option value="">先获得人物契约</option>}
                       {ownedEquipmentCharacters.map(id=><option value={id} key={id}>
                         {CHARACTER_NAMES[id]}
                       </option>)}
@@ -59,7 +59,7 @@ export function SummonForgePanel({
                           onClick={async()=>{
                             if(!selectedEquipTarget)return;
                             const result=await commitCollection({type:'equip',character:selectedEquipTarget,id:recipe.id});
-                            onForgeNotice(result.status==='applied'?'装备已穿戴，人物属性已更新。':'穿戴未完成，请检查人物是否已收录。');
+                            onForgeNotice(result.status==='applied'?'装备已穿戴，人物属性已更新。':'穿戴未完成，请检查是否已获得该人物的契约。');
                           }}
                           className="min-h-9 rounded border border-[#d8ab78] bg-[#722844] px-2 py-1 text-[11px] text-[#ffe4c1] hover:brightness-110 disabled:opacity-50">
                           {selectedEquipTarget&&collection.equipped[selectedEquipTarget]?.[recipe.slot]===recipe.id?'已穿戴':'穿戴'}

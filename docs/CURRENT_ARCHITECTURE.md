@@ -1,6 +1,6 @@
 # 当前架构（R12.91 复审）
 
-> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01、I02 已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，下一唯一任务 I03（未启动），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
+> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01、I02 已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，当前唯一任务 I03（候选，待专项验收），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
 
 现行架构以 V3.109.0、R12.90 主线 `ef5aa5bc01c2d54d52ab7a666ebe3dcafaff7132` 为证据基线。实际 Quality 92/92 组件及样式可达、19 份 CSS、321/321 Vitest；历史实现记录不用于推断当前资产或数量。评分及后续重构优先级见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。
 
@@ -40,6 +40,16 @@
 - `src/core/character-collection.ts` 的 CHARACTER_CARDS 是五卡目录权威，召唤按其派生 id/baseCardKey/name/title/rate，保留原高到低展示顺序、独立稀有度及两张月纱卡；肖像回退以 CardKey→CharacterId 关联既有 HEROINE_FACE_ART，CG 审批、资产路径、历史 Moonveil 命名均保留。五张卡的 ID、1/5/17/31/46 权重、保底算法、装备、剧情、经济、历史存档格式与结算规则不变；不恢复旧系统、不新增依赖、目录或平行人物定义。既有 heroine-portrait-identity Vitest 补充统一名单、类型守卫和五卡权重/稀有度断言，已由正式 Quality 执行。
 - **早期限定验证仅作历史证据：** 详见固定 [216f2a7 的架构文档](https://github.com/kunlong-luo/monster-apartment/blob/216f2a78f0cb203a2abb4532a341038ed01fa8e2/docs/CURRENT_ARCHITECTURE.md)；本地网络 DNS 限制未解除，改用用户授权的 GitHub 候选 CI 完成完整锁定依赖、类型、Lint、构建及真实浏览器验证。不把此前 40+8+4 项独立验证计入正式 Vitest。
 - **收口与保留风险：** I02 冻结条件全部满足并关闭，下一唯一任务 I03（明确剧情访问与契约拥有规则），不在本轮实施。I05–I06 历史字段校验、迁移与事务边界，非正式 CG/工匠全身画稿及既有大厅像素欠账均按原台账保留。临时分支 SHA c416406 已成为 main 祖先，无独有未合并运行改动；接口无删除分支能力，按既有规范由用户在 [Branches](https://github.com/kunlong-luo/monster-apartment/branches) 删除该唯一临时分支，勿称已恢复仅 main。此次仅现有两份 Markdown 收口，常规文档 SHA Quality/Pages 另核，不重新开启已通过的运行代码专项验收。
+
+## I03 · 剧情访问与契约拥有规则（2026-12-08，候选待验）
+
+前置基线 [8076d56](https://github.com/kunlong-luo/monster-apartment/commit/8076d562c5448ee5cc5b080428bee3430441a523) 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/47631402013) 与 [Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/47631470966) 均 success；本轮 GitHub branches 实查仅 main，I02 临时分支已删除，不再重复 I01/I02。
+
+- **故事访问独立于卡牌**：四位故事人物始终存在，四间私室由 CharacterId 路由，大厅、公寓、图鉴入口及直接 URL 不以持卡作为条件。月纱为 `/apartment/?visit=yuesha`；其余三位使用 `/characters/?visit=brook|fern|cinder`。剧情选择、观察、记忆及章节仍由既有 CharacterLifeState 与真实剧情/经营条件判定，不因卡牌自动完成剧情。合法拜访可按既有规则获得进度召唤券，不直接授予卡牌。
+- **契约拥有独立于拜访**：五张契约卡按 CardKey 收录；正式授卡仍由现行带日志的召唤结算处理。月纱双卡分别计入 5 卡收集进度，但共用一个人物档案、私室、剧情和装备栏；潜力仍取同人物最高已收录阶。未持有任何对应契约时可以拜访、看公开画作和探索剧情，但不能穿戴装备或解锁收藏专属典藏入口；收藏快捷拜访只为已收录卡提供，普通房间入口不受此限。
+- **本次最小实现**：既有图鉴说明、收藏档案说明、装备提示及召唤进度命名明确卡牌/人物区别；不改变权限门槛、概率、保底、真实授卡、经济、资源、剧情进度、装备算法、存档字段、布局或依赖。不恢复平行系统，不涉及 I04。玩家入口为大厅/公寓房间、/characters/ 图鉴及其召唤收藏档案。
+- **冻结验收**：复用 character-collection Vitest 增加未持卡拜访/装备限制及双卡共用人物装备断言；复用 character-collection Playwright 增加 1440×900、390×844 下四私室直链、空收藏保持、月纱单卡/双卡收录状态、两卡同私室及重复访问不新增人物的行为测试。测试使用受控持卡 fixture 隔离访问规则，真实随机结算沿用 I01 及现行 gacha 专项。旧档/装备/经济/召唤回归由现有门禁覆盖，I05–I06 风险不提前处理。
+- **证据状态**：此提交为低风险文案/变量语义、测试与文档候选；未本地运行锁定依赖或真实浏览器，待新 SHA 的 Quality、Pages、Gameplay Browser Review 及相关实际检查终态，不以旧 SHA 或源码审计替代新验收。仅满足冻结条件后关闭 I03，之前不启动 I04。
 
 ## R12.68 · 组件引用关系
 

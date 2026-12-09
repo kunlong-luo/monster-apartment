@@ -108,6 +108,7 @@ export function SummonCollectionArchive({open,collection,collectionStatus,onClos
                 </div>
               </section>:
             <div className="flex-1 space-y-4 overflow-y-auto pr-1 py-3 text-xs">
+              <p className="text-[var(--craft-muted)] leading-relaxed">拜访房间与探索剧情无需抽卡，可从大厅或人物图鉴进入。此处的收藏快捷入口、典藏立绘及装备资格依据已获得的契约；月纱两张契约共用一个人物档案。</p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {CHARACTER_CARDS.map((card) => {
                   const owned = collection.draws.includes(card.key);

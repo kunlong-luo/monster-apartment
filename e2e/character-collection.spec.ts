@@ -221,3 +221,50 @@ test('390px human character gallery fits without horizontal overflow',async({pag
   await page.getByTestId('open-cinematic-summon').click();
   await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
 });
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`I03 story rooms and covenant ownership stay independent at ${viewport.width}px`,async({page})=>{
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const collectionKey='monster-apartment:character-collection:v1';
+    const loreKey='monster-apartment:character-life:v1';
+    const readCollection=()=>page.evaluate(key=>localStorage.getItem(key),collectionKey);
+    const readVisits=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)||'{}').visited,loreKey);
+    await page.goto('/characters/');
+    const empty=JSON.stringify({version:1,draws:[],shards:0,inventory:[],equipped:{}});
+    await page.evaluate(({key,raw})=>localStorage.setItem(key,raw),{key:collectionKey,raw:empty});
+    const visited:string[]=[];
+    for(const id of ['yuesha','brook','fern','cinder']){
+      await page.goto((id==='yuesha'?'/apartment/':'/characters/')+'?visit='+id);
+      await expect(page.getByTestId(id==='yuesha'?'yuesha-private-room':'worker-private-room-'+id)).toBeVisible();
+      visited.push(id);
+      await expect.poll(readVisits).toEqual(visited);
+      expect(await readCollection()).toBe(empty);
+    }
+    // Controlled ownership fixtures isolate room access from random draw outcomes.
+    // The production settlement path is covered by the existing gacha tests.
+    for(const draws of [['yuesha-vow'],['yuesha-vow','yuesha-eclipse']]){
+      const raw=JSON.stringify({version:1,draws,shards:0,inventory:[],equipped:{}});
+      await page.evaluate(({key,raw})=>localStorage.setItem(key,raw),{key:collectionKey,raw});
+      await page.goto('/characters/');
+      await expect(page.getByTestId('gallery-collected-count')).toHaveText(draws.length+'/5');
+      await expect(page.getByTestId('character-gallery-header')).toContainText('房间拜访无需抽卡');
+      for(const key of ['yuesha-vow','yuesha-eclipse']){
+        const card=page.getByTestId('gallery-card-'+key);
+        await expect(card).toHaveAttribute('data-owned',String(draws.includes(key)));
+        await card.getByRole('button',{name:/^选择/}).click();
+        const link=page.getByRole('link',{name:'进入房间',exact:true});
+        const target=await link.evaluate(el=>{
+          const url=new URL((el as HTMLAnchorElement).href);
+          return {path:url.pathname,search:url.search};
+        });
+        expect(target.path).toMatch(/\/apartment\/$/);
+        expect(target.search).toBe('?visit=yuesha');
+      }
+      await page.getByRole('link',{name:'进入房间',exact:true}).click();
+      await expect(page.getByTestId('yuesha-private-room')).toBeVisible();
+      await expect.poll(readVisits).toEqual(visited);
+      expect(await readCollection()).toBe(raw);
+    }
+  });
+}

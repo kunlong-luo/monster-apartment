@@ -3,6 +3,7 @@ import {CHARACTER_CARDS,FORGE_RECIPES,availableContracts,cardFromRoll,characterA
   earnedContracts,equipEquipment,forgeEquipment,newCharacterCollection,summonCharacter,characterPotentialTier,
   validCharacterCollection} from '../src/core/character-collection';
 import {decodeCollection} from '../src/lib/game/character-collection-store';
+import {CHARACTER_IDS,decideYuesha,newCharacterLife,visitCharacter} from '../src/core/character-life';
 describe('character collection - contract summons, forging and safe saves',()=>{
   it('uses disclosed weights totaling exactly 100 and the red mythic eclipse at 1%',()=>{
     expect(CHARACTER_CARDS.reduce((n,c)=>n+c.weight,0)).toBe(100);
@@ -50,6 +51,30 @@ describe('character collection - contract summons, forging and safe saves',()=>{
     expect(validCharacterCollection({...s,equipped:{stranger:{equipment:'swift-boots'}}})).toBe(false);
     expect(FORGE_RECIPES.map(r=>r.slot)).toContain('jewelry');
     expect(FORGE_RECIPES.map(r=>r.slot)).toContain('equipment');
+  });
+  it('keeps story visits and decisions independent of card ownership and character equipment',()=>{
+    const empty=newCharacterCollection();
+    let lore=newCharacterLife();
+    for(const id of CHARACTER_IDS)lore=visitCharacter(lore,id);
+    lore=decideYuesha(lore,'transparent');
+    expect(lore.visited).toEqual(CHARACTER_IDS);
+    expect(visitCharacter(lore,'yuesha')).toBe(lore);
+    expect(empty.draws).toEqual([]);
+    expect(characterPotentialTier('yuesha',empty)).toBe(0);
+    const gear=forgeEquipment({...empty,shards:2},'moon-pendant');
+    expect(gear.inventory).toEqual(['moon-pendant']);
+    expect(equipEquipment(gear,'yuesha','moon-pendant')).toBe(gear);
+    const vow=summonCharacter(gear,3,.95);
+    expect(vow.draws).toEqual(['yuesha-vow']);
+    const equipped=equipEquipment(vow,'yuesha','moon-pendant');
+    expect(equipped.equipped).toEqual({yuesha:{jewelry:'moon-pendant'}});
+    const both=summonCharacter(equipped,3,.999);
+    expect(both.draws).toEqual(['yuesha-vow','yuesha-eclipse']);
+    expect(both.equipped).toEqual(equipped.equipped);
+    expect(characterPotentialTier('yuesha',both)).toBe(5);
+    expect(validCharacterCollection(both)).toBe(true);
+    expect(lore.visited).toEqual(CHARACTER_IDS);
+    expect(lore.decisions).toEqual({'yuesha-first-visit':'transparent'});
   });
   it('higher collected rarity actually grants stronger potential without modifying other actors',()=>{
     const low=summonCharacter(newCharacterCollection(),3,0);
