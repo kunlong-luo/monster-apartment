@@ -1,6 +1,6 @@
 # 当前架构（R12.91 复审）
 
-> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01、I02 已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，当前唯一任务 I03（代码已部署，浏览器回归出现失败标记，未关闭），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
+> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01、I02 已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，当前唯一任务 I03（代码已部署，浏览器断言修复候选待验，未关闭），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
 
 现行架构以 V3.109.0、R12.90 主线 `ef5aa5bc01c2d54d52ab7a666ebe3dcafaff7132` 为证据基线。实际 Quality 92/92 组件及样式可达、19 份 CSS、321/321 Vitest；历史实现记录不用于推断当前资产或数量。评分及后续重构优先级见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。
 
@@ -41,7 +41,7 @@
 - **早期限定验证仅作历史证据：** 详见固定 [216f2a7 的架构文档](https://github.com/kunlong-luo/monster-apartment/blob/216f2a78f0cb203a2abb4532a341038ed01fa8e2/docs/CURRENT_ARCHITECTURE.md)；本地网络 DNS 限制未解除，改用用户授权的 GitHub 候选 CI 完成完整锁定依赖、类型、Lint、构建及真实浏览器验证。不把此前 40+8+4 项独立验证计入正式 Vitest。
 - **收口与保留风险：** I02 冻结条件全部满足并关闭，下一唯一任务 I03（明确剧情访问与契约拥有规则），不在本轮实施。I05–I06 历史字段校验、迁移与事务边界，非正式 CG/工匠全身画稿及既有大厅像素欠账均按原台账保留。临时分支 SHA c416406 已成为 main 祖先，无独有未合并运行改动；接口无删除分支能力，按既有规范由用户在 [Branches](https://github.com/kunlong-luo/monster-apartment/branches) 删除该唯一临时分支，勿称已恢复仅 main。此次仅现有两份 Markdown 收口，常规文档 SHA Quality/Pages 另核，不重新开启已通过的运行代码专项验收。
 
-## I03 · 剧情访问与契约拥有规则（2026-12-08，验收阻塞）
+## I03 · 剧情访问与契约拥有规则（2026-12-08，修复候选待验）
 
 前置基线 [8076d56](https://github.com/kunlong-luo/monster-apartment/commit/8076d562c5448ee5cc5b080428bee3430441a523) 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/47631402013) 与 [Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/47631470966) 均 success；本轮 GitHub branches 实查仅 main，I02 临时分支已删除，不再重复 I01/I02。
 
@@ -50,6 +50,8 @@
 - **本次最小实现**：既有图鉴说明、收藏档案说明、装备提示及召唤进度命名明确卡牌/人物区别；不改变权限门槛、概率、保底、真实授卡、经济、资源、剧情进度、装备算法、存档字段、布局或依赖。不恢复平行系统，不涉及 I04。玩家入口为大厅/公寓房间、/characters/ 图鉴及其召唤收藏档案。
 - **冻结验收**：复用 character-collection Vitest 增加未持卡拜访/装备限制及双卡共用人物装备断言；复用 character-collection Playwright 增加 1440×900、390×844 下四私室直链、空收藏保持、月纱单卡/双卡收录状态、两卡同私室及重复访问不新增人物的行为测试。测试使用受控持卡 fixture 隔离访问规则，真实随机结算沿用 I01 及现行 gacha 专项。旧档/装备/经济/召唤回归由现有门禁覆盖，I05–I06 风险不提前处理。
 - **证据状态（2026-12-08 核查）**：代码基线 [92304b9](https://github.com/kunlong-luo/monster-apartment/commit/92304b91233e228eda253dca84f4f0f468807467) 同 SHA [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48198074672) 三作业 success，[原始 Vitest 日志](https://github.com/kunlong-luo/monster-apartment/actions/runs/48198074672/job/147942985463) 63/63 文件、327/327 tests（character-collection 6/6，含 I03 新增单测），TS/Lint/设计/路径/文档审计及构建成功；[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/48198225448) build/deploy success；[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/48198074501) 双作业 success，既有图鉴、房间、收藏锻造及双端定向通过，截图归档 [16234958186](https://github.com/kunlong-luo/monster-apartment/actions/runs/48198074501/artifacts/16234958186)、[16235705358](https://github.com/kunlong-luo/monster-apartment/actions/runs/48198074501/artifacts/16235705358)，未人工阅图。尚未执行额外线上人工试玩。 [Gameplay full](https://github.com/kunlong-luo/monster-apartment/actions/runs/48198074689/job/147942985711) 实际启动 280 项，查询时仍 in_progress；原始 dot 日志 2026-12-09 00:46:33 UTC 出现 ×F 标记，终态和具体失败用例/原因尚未取得，不能将 Desktop 通过推断为新增两项 I03 浏览器测试通过。保持 I03 验收阻塞，待终态、错误堆栈及必要截图定位根因，仅修复阻塞项，不降低零 flaky 门槛、不盲目重试；I04 不启动。 本轮仅记录验收证据、更新两份现有文档，不修改生产代码或测试，不把文档新 SHA 写成已通过；常规 Quality/Pages 另核。
+
+- **首次完整浏览器终态与最小修复（2026-12-08）**：原 [Gameplay full 终态及错误堆栈](https://github.com/kunlong-luo/monster-apartment/actions/runs/48198074689/job/147942985711) 为 280 项、274 passed、3 failed、3 skipped（27.3m）；3 项均首次及 retry #1 失败：character-collection.spec.ts:261 的 1440/390px I03 新用例把开发模式真实 /apartment 错判为错误，强制末尾斜杠；next.config.ts 只在静态导出时启用 basePath 与 trailingSlash。cinematic-summon.spec.ts:53 仍精确断言旧文案“收集进度 0/5”，真实新文案为“契约收集进度 0/5”；同文件 1/5 旧断言一并修正。失败截图/trace [归档 16236267428](https://github.com/kunlong-luo/monster-apartment/actions/runs/48198074689/artifacts/16236267428) 已存在，未人工解包。两类根因均由实际日志确认；不推断失败点之后的真实行为通过。纯文档基线 [efd4104](https://github.com/kunlong-luo/monster-apartment/commit/efd4104cea9f80e175f09cc8ee05168fb4446fde) [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48201920415) 与 [Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/48202059692) 均 success，不替代失败的完整浏览器门禁。 本轮只修改两份既有 E2E：I03 链接断言按当前图鉴路径推导 basePath，要求同 origin、精确公寓路径（容许末尾斜杠差异）及 ?visit=yuesha；保留真实点击、房间可见、四人访问、独立双卡及存档原字节断言。同步既有召唤 0/5、1/5 完整文案断言，保留实际抽取、扣券、历史、收藏、刷新检查。未修改任何运行源码、存档、概率、资源、经济、装备、依赖、工作流、重试/skip 或零 flaky 门槛；不新增文件/分支。新修复 SHA 尚未执行，须取得同 SHA Quality/Pages/Gameplay full 及实际触发的其他门禁终态方可关闭 I03。I04 不启动。
 
 ## R12.68 · 组件引用关系
 

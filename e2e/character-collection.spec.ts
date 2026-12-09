@@ -256,9 +256,11 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         const link=page.getByRole('link',{name:'进入房间',exact:true});
         const target=await link.evaluate(el=>{
           const url=new URL((el as HTMLAnchorElement).href);
-          return {path:url.pathname,search:url.search};
+          const base=window.location.pathname.replace(/\/characters\/?$/,'');
+          return {path:url.pathname,search:url.search,origin:url.origin,currentOrigin:window.location.origin,base};
         });
-        expect(target.path).toMatch(/\/apartment\/$/);
+        expect(target.origin).toBe(target.currentOrigin);
+        expect(target.path.replace(/\/$/,'')).toBe(target.base+'/apartment');
         expect(target.search).toBe('?visit=yuesha');
       }
       await page.getByRole('link',{name:'进入房间',exact:true}).click();

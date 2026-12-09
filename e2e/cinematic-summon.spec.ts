@@ -50,7 +50,7 @@ test('the image-guided full-screen summon is a real scene with one persisted pul
     await expect(page.getByTestId('summon-odds-'+id)).toContainText(rarity);
     await expect(page.getByTestId('summon-odds-'+id)).toContainText(rate);
   }
-  await expect(page.getByTestId('summon-owned-progress')).toHaveText('收集进度 0/5');
+  await expect(page.getByTestId('summon-owned-progress')).toHaveText('契约收集进度 0/5');
   await page.getByTestId('summon-available-card').first().click();
   const archive=page.getByRole('dialog',{name:'角色契约图鉴与装备锻造'});
   await expect(archive).toBeVisible();
@@ -134,7 +134,7 @@ test('the image-guided full-screen summon is a real scene with one persisted pul
   expect(saved.history).toHaveLength(1);
   expect(saved.history[0].characterId).toBe(saved.draws[0]);
   expect(saved.shards).toBeGreaterThanOrEqual(1);
-  await expect(page.getByTestId('summon-owned-progress')).toHaveText('收集进度 1/5');
+  await expect(page.getByTestId('summon-owned-progress')).toHaveText('契约收集进度 1/5');
   await page.reload();
   await expect(page.getByTestId('collection-tickets')).toHaveText('2');
   await page.getByRole('button',{name:'召唤记录'}).click();
