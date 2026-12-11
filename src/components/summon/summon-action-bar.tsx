@@ -3,8 +3,8 @@
 import {memo} from 'react';
 import {History,Ticket,Droplets} from 'lucide-react';
 /** Button surface only: the parent owns payout and reveal state. */
-const SummonActionBarInner=({disabled,pityCountdown,onHistory,onSingle,onTen}:{
-  disabled:boolean;pityCountdown:number;
+const SummonActionBarInner=({disabled,pityCountdown,hasLegacyCrystals,onHistory,onSingle,onTen}:{
+  disabled:boolean;pityCountdown:number|null;hasLegacyCrystals:boolean;
   onHistory:()=>void;onSingle:()=>void;onTen:()=>void;
 })=>{
   return (
@@ -33,7 +33,7 @@ const SummonActionBarInner=({disabled,pityCountdown,onHistory,onSingle,onTen}:{
                     单次召唤
                   </span>
                   <span className="block text-[10px] font-bold text-[#623a1a]">
-                    <span className="summon-cinematic-cost"><Ticket aria-hidden="true" size={12} strokeWidth={1.6}/> × 1 <i>或</i> <Droplets aria-hidden="true" size={12} strokeWidth={1.6}/> 160</span>
+                    <span className="summon-cinematic-cost"><Ticket aria-hidden="true" size={12} strokeWidth={1.6}/> × 1 {hasLegacyCrystals&&<><i>或</i> <Droplets aria-hidden="true" size={12} strokeWidth={1.6}/> 160</>}</span>
                   </span>
                 </div>
               </button>
@@ -51,7 +51,7 @@ const SummonActionBarInner=({disabled,pityCountdown,onHistory,onSingle,onTen}:{
                     十连召唤
                   </span>
                   <span className="block text-[10px] font-bold text-[#ffbacb]">
-                    <span className="summon-cinematic-cost"><Ticket aria-hidden="true" size={12} strokeWidth={1.6}/> × 10 <i>或</i> <Droplets aria-hidden="true" size={12} strokeWidth={1.6}/> 1600</span>
+                    <span className="summon-cinematic-cost"><Ticket aria-hidden="true" size={12} strokeWidth={1.6}/> × 10 {hasLegacyCrystals&&<><i>或</i> <Droplets aria-hidden="true" size={12} strokeWidth={1.6}/> 1600</>}</span>
                   </span>
                 </div>
               </button>
@@ -59,8 +59,8 @@ const SummonActionBarInner=({disabled,pityCountdown,onHistory,onSingle,onTen}:{
 
             {/* Pity Indicator */}
             <p className="text-[11px] font-semibold text-[#f8d8b4] tracking-wider drop-shadow-[0_1px_2px_#000]">
-              再召唤 <span className="font-bold text-[#ffc66e]">{pityCountdown}</span> 次内必得{' '}
-              <span className="text-[#ffd700]">SSR</span> 角色
+              {pityCountdown===null?'保底进度暂不可用':<>再召唤 <span className="font-bold text-[#ffc66e]">{pityCountdown}</span> 次内必得{' '}
+              <span className="text-[#ffd700]">SSR</span> 角色</>}
             </p>
           </div>
   );

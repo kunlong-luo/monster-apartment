@@ -12,7 +12,6 @@ export const CHARACTER_CARDS=[
 ] as const;
 export type CardKey=(typeof CHARACTER_CARDS)[number]['key'];
 export const CARD_ODDS=CHARACTER_CARDS.map(card=>({...card,percent:card.weight}));
-export const BASE_CONTRACTS=3;
 export type GearSlot='jewelry'|'equipment';
 export const FORGE_RECIPES=[
   {id:'moon-pendant',name:'月纹吊坠',slot:'jewelry',cost:2,bonus:{spirit:6,wisdom:4},description:'灵能 +6 · 智慧 +4'},
@@ -56,13 +55,6 @@ export function validCharacterCollection(v:unknown):v is CollectionState{
   }
   return true;
 }
-export function earnedContracts(completed:number,visited:number):number{
-  if(!Number.isSafeInteger(completed)||completed<0||!Number.isSafeInteger(visited)||visited<0)return BASE_CONTRACTS;
-  return BASE_CONTRACTS+Math.min(100000,completed)+Math.min(4,visited);
-}
-export function availableContracts(s:CollectionState,earned:number):number{
-  return Math.max(0,earned-s.draws.length);
-}
 export function cardFromRoll(roll:number){
   if(!Number.isFinite(roll)||roll<0||roll>=1)throw new Error('Invalid summon roll');
   let remaining=roll*100;
@@ -71,12 +63,6 @@ export function cardFromRoll(roll:number){
     if(remaining<0)return card;
   }
   return CHARACTER_CARDS[CHARACTER_CARDS.length-1];
-}
-export function summonCharacter(s:CollectionState,earned:number,roll:number):CollectionState{
-  if(availableContracts(s,earned)<1)return s;
-  const card=cardFromRoll(roll);
-  const duplicate=s.draws.includes(card.key);
-  return {...s,draws:[...s.draws,card.key],shards:s.shards+1+(duplicate?card.tier:0)};
 }
 export function forgeEquipment(s:CollectionState,id:GearId):CollectionState{
   const item=FORGE_RECIPES.find(item=>item.id===id);

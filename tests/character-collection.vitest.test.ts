@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
-import {CHARACTER_CARDS,FORGE_RECIPES,availableContracts,cardFromRoll,characterAbilities,
-  earnedContracts,equipEquipment,forgeEquipment,newCharacterCollection,summonCharacter,characterPotentialTier,
-  validCharacterCollection} from '../src/core/character-collection';
+import {CHARACTER_CARDS,FORGE_RECIPES,cardFromRoll,characterAbilities,
+  equipEquipment,forgeEquipment,newCharacterCollection,characterPotentialTier,
+  validCharacterCollection,type CollectionState} from '../src/core/character-collection';
 import {decodeCollection} from '../src/lib/game/character-collection-store';
 import {CHARACTER_IDS,decideYuesha,newCharacterLife,visitCharacter} from '../src/core/character-life';
 describe('character collection - contract summons, forging and safe saves',()=>{
@@ -12,22 +12,10 @@ describe('character collection - contract summons, forging and safe saves',()=>{
     expect(cardFromRoll(.95).rarity).toBe('传说');
     expect(()=>cardFromRoll(1)).toThrow();
   });
-  it('earns tickets only from real visits, delivered workshop orders and three starters',()=>{
-    const s=newCharacterCollection();
-    const earned=earnedContracts(2,3);
-    expect(earned).toBe(8);
-    expect(availableContracts(s,earned)).toBe(8);
-    let next=s;
-    for(let i=0;i<8;i++)next=summonCharacter(next,earned,0.42);
-    expect(next.draws).toHaveLength(8);
-    expect(summonCharacter(next,earned,0.42)).toBe(next);
-    expect(next.shards).toBeGreaterThan(8);
-    expect(s.draws).toHaveLength(0);
-  });
+  // Ticket grants and consumption are covered through the actual journaled engine in gacha-engine.vitest.test.ts.
   it('forges jewelry and gear from earned shards; only a card owner can equip',()=>{
-    let s=newCharacterCollection();
-    s=summonCharacter(s,3,0);
-    s=summonCharacter(s,3,0);
+    const s:CollectionState={...newCharacterCollection(),draws:['brook-tide','brook-tide'],shards:3};
+    expect(validCharacterCollection(s)).toBe(true);
     expect(s.shards).toBe(3);
     const forged=forgeEquipment(s,'moon-pendant');
     expect(forged.shards).toBe(1);
@@ -64,11 +52,11 @@ describe('character collection - contract summons, forging and safe saves',()=>{
     const gear=forgeEquipment({...empty,shards:2},'moon-pendant');
     expect(gear.inventory).toEqual(['moon-pendant']);
     expect(equipEquipment(gear,'yuesha','moon-pendant')).toBe(gear);
-    const vow=summonCharacter(gear,3,.95);
+    const vow:CollectionState={...gear,draws:['yuesha-vow'],shards:gear.shards+1};
     expect(vow.draws).toEqual(['yuesha-vow']);
     const equipped=equipEquipment(vow,'yuesha','moon-pendant');
     expect(equipped.equipped).toEqual({yuesha:{jewelry:'moon-pendant'}});
-    const both=summonCharacter(equipped,3,.999);
+    const both:CollectionState={...equipped,draws:[...equipped.draws,'yuesha-eclipse'],shards:equipped.shards+1};
     expect(both.draws).toEqual(['yuesha-vow','yuesha-eclipse']);
     expect(both.equipped).toEqual(equipped.equipped);
     expect(characterPotentialTier('yuesha',both)).toBe(5);
@@ -77,8 +65,10 @@ describe('character collection - contract summons, forging and safe saves',()=>{
     expect(lore.decisions).toEqual({'yuesha-first-visit':'transparent'});
   });
   it('higher collected rarity actually grants stronger potential without modifying other actors',()=>{
-    const low=summonCharacter(newCharacterCollection(),3,0);
-    const mythic=summonCharacter(newCharacterCollection(),3,.999);
+    const low:CollectionState={...newCharacterCollection(),draws:['brook-tide'],shards:1};
+    const mythic:CollectionState={...newCharacterCollection(),draws:['yuesha-eclipse'],shards:1};
+    expect(validCharacterCollection(low)).toBe(true);
+    expect(validCharacterCollection(mythic)).toBe(true);
     expect(characterPotentialTier('brook',low)).toBe(1);
     expect(characterPotentialTier('yuesha',mythic)).toBe(5);
     expect(characterAbilities('yuesha',mythic).wisdom).toBe(96);

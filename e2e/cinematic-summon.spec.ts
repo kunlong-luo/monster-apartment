@@ -242,9 +242,33 @@ test('switching pools preserves current currency and never overwrites a corrupt 
   await page.evaluate(()=>localStorage.setItem('monster-apartment:gacha-v2','{corrupt save'));
   await page.reload();
   await expect(page.getByTestId('summon-save-error')).toBeVisible();
+  await expect(page.getByTestId('collection-tickets')).toHaveText('—');
   await expect(page.locator('.summon-pool-item').first()).toBeDisabled();
   expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe('{corrupt save');
 });
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test('I04 unreadable balances remain unknown on '+viewport.width,async({page})=>{
+    await page.setViewportSize(viewport);
+    await page.addInitScript(()=>{
+      localStorage.setItem('monster-apartment:gacha-v2','{broken gacha');
+      localStorage.setItem('monster-apartment:character-collection:v1','{broken collection');
+    });
+    await page.goto('/');
+    await expect(page.getByTestId('lobby-summon-guide-detail')).toContainText('契约记录暂不可用');
+    await expect(page.getByTestId('gothic-eclipse-feature')).toHaveAttribute('data-first-contract','false');
+    await page.goto('/characters/#summon-screen');
+    await expect(page.getByTestId('collection-tickets')).toHaveText('—');
+    await expect(page.getByTestId('collection-summon')).toBeDisabled();
+    await expect(page.getByTestId('summon-owned-progress')).toContainText('—/5');
+    await page.getByRole('button',{name:'查看已收录契约、首饰和装备'}).click();
+    await expect(page.getByTestId('collection-shards')).toHaveText('—');
+    expect(await page.evaluate(()=>[
+      localStorage.getItem('monster-apartment:gacha-v2'),
+      localStorage.getItem('monster-apartment:character-collection:v1')
+    ])).toEqual(['{broken gacha','{broken collection']);
+  });
+}
 
 test('summon featured-room shortcut opens the real heroine suite without adding a route',async({page})=>{
   test.setTimeout(90_000);

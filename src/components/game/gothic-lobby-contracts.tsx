@@ -14,7 +14,7 @@ type LobbyContractsProps={
   orderProgress:number;
   firstContract:boolean;
   collectionStatus:'ok'|'corrupt'|'unavailable';
-  tickets:number;
+  tickets:number|null;
   ownedContractCount:number;
 };
 
@@ -52,9 +52,9 @@ export function GothicLobbyContracts({
         <span className="gothic-lobby__summon-illustration" aria-hidden="true">
           <Image src={moonveilBust} alt="" fill sizes="220px" className="object-cover object-[center_20%]"/>
         </span>
-        <strong data-testid="lobby-summon-guide-title">{collectionStatus==='ok'?'神话 · 月蚀':'人物契约需检查'}</strong>
+        <strong data-testid="lobby-summon-guide-title">{collectionStatus==='ok'&&tickets!==null?'神话 · 月蚀':'人物契约需检查'}</strong>
         <span className="gothic-lobby__mission-detail" data-testid="lobby-summon-guide-detail">
-          {firstContract?`拥有 ${tickets} 张召唤券 · 开启初次契约`:
+          {tickets===null||collectionStatus!=='ok'?'契约记录暂不可用 · 请检查存档':firstContract?`拥有 ${tickets} 张召唤券 · 开启初次契约`:
             `已收录 ${ownedContractCount}/5 · 剩余 ${tickets} 张召唤券`}
         </span>
         <span className="gothic-lobby__summon-verse">月下的誓言，等待命定之人。</span>

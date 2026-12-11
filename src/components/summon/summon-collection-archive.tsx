@@ -66,8 +66,8 @@ export function SummonCollectionArchive({open,collection,collectionStatus,onClos
                 </h3>
                 {showArt?<p className="text-xs text-[var(--craft-muted)]">{artCard?.title} · 已收录的契约插画</p>:
                   <p className="text-xs text-[var(--craft-muted)]">
-                    已收录契约：{new Set(collection.draws).size} / 5 | 锻造碎片：
-                    <span data-testid="collection-shards">{collection.shards}</span>
+                    已收录契约：{collectionStatus==='ok'?new Set(collection.draws).size:'—'} / 5 | 锻造碎片：
+                    <span data-testid="collection-shards">{collectionStatus==='ok'?collection.shards:'—'}</span>
                   </p>}
               </div>
               <button
@@ -129,7 +129,7 @@ export function SummonCollectionArchive({open,collection,collectionStatus,onClos
                       <div className="min-w-0 flex-1">
                         <strong className="block text-sm text-[#ffe5be]">{card.title}</strong>
                         <span className="text-[10px] text-[#caa789]">
-                          {owned ? '已收录' : '待收录 · ' + card.rarity}
+                          {collectionStatus!=='ok'?'收录状态暂不可用':owned ? '已收录' : '待收录 · ' + card.rarity}
                         </span>
                         {owned&&getCollectibleCardArt(card.key)&&
                           <button type="button" data-testid={'collection-view-art-'+card.key}
@@ -169,7 +169,7 @@ export function SummonCollectionArchive({open,collection,collectionStatus,onClos
                       className={'covenant-beast-card covenant-beast-card--'+beast.palette}>
                       <div className="covenant-beast-card__top">
                         <span className="text-[10px] tracking-[.12em]">BEAST COVENANT</span>
-                        <span className="text-[10px]">{owned?'人物卡已收录':'对应人物待收录'}</span>
+                        <span className="text-[10px]">{collectionStatus!=='ok'?'收录状态暂不可用':owned?'人物卡已收录':'对应人物待收录'}</span>
                       </div>
                       <strong className="block text-sm text-[#ffe8c8]">{beast.name}</strong>
                       <p className="mt-1 text-[11px] text-[#e5c9a9]">{beast.epithet}</p>

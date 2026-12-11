@@ -12,7 +12,7 @@ import type {FeaturedWorker} from './summon-pool-rail';
 export function SummonShowcase({featuredWorker,featuredName,featuredBeastName,featuredCard,quote,
   ownedCardCount,onOpenTrial,onOpenCollection,onOpenResources}:{
   featuredWorker:FeaturedWorker|null;featuredName:string;featuredBeastName:string;
-  featuredCard:SummonableCharacter;quote:string;ownedCardCount:number;
+  featuredCard:SummonableCharacter;quote:string;ownedCardCount:number|null;
   onOpenTrial:()=>void;onOpenCollection:()=>void;onOpenResources:()=>void;
 }){
   return (
@@ -107,7 +107,7 @@ export function SummonShowcase({featuredWorker,featuredName,featuredBeastName,fe
           {/* Collection Progress */}
           <div className="rounded-xl border border-[#8b614088] bg-[#1c0d1bb8] p-2.5 text-xs">
             <div className="flex justify-between items-center text-[10px] text-[#e0bfa3]">
-              <span data-testid="summon-owned-progress">契约收集进度 {ownedCardCount}/{GACHA_CHARACTERS.length}</span>
+              <span data-testid="summon-owned-progress">契约收集进度 {ownedCardCount??'—'}/{GACHA_CHARACTERS.length}</span>
               <button
                 type="button"
                 onClick={() => onOpenResources()}
@@ -116,12 +116,12 @@ export function SummonShowcase({featuredWorker,featuredName,featuredBeastName,fe
                 <span className="inline-flex items-center gap-1"><Ticket aria-hidden="true" size={12} strokeWidth={1.7}/> 契约资源来源 <ChevronRight aria-hidden="true" size={12}/></span>
               </button>
             </div>
-            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#120713]">
+            {ownedCardCount!==null&&<div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#120713]">
               <div
                 className="h-full bg-gradient-to-r from-[#d97706] to-[#dc2626]"
                 style={{ width: `${Math.min(100, (ownedCardCount / GACHA_CHARACTERS.length) * 100)}%` }}
               />
-            </div>
+            </div>}
           </div>
 
           {/* Collectable portraits; visual themes have no UP. */}

@@ -1,6 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {GACHA_STATE_KEY,INITIAL_GACHA_STATE,claimProgressTickets,executeSummon,
   readGachaState,rollSingleGacha,claimTrialTicket,validGachaState,gachaSaveStatus} from '../src/lib/summon/gacha-engine';
+import {decodeGachaSnapshot} from '../src/lib/summon/use-gacha';
 import {COLLECTION_KEY,commitCollection} from '../src/lib/game/character-collection-store';
 import {characterPotentialTier,validCharacterCollection} from '../src/core/character-collection';
 import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
@@ -47,6 +48,40 @@ describe('a faithful functional summoning screen',()=>{
     expect(INITIAL_GACHA_STATE.moonstones).toBe(0);
     expect(INITIAL_GACHA_STATE.history).toHaveLength(0);
     expect(INITIAL_GACHA_STATE.totalSummons).toBe(0);
+  });
+  it('distinguishes a confirmed new save, zero balance, corrupt bytes and unavailable reads',()=>{
+    expect(decodeGachaSnapshot(null)).toMatchObject({saveStatus:'ok',state:{tickets:3}});
+    expect(decodeGachaSnapshot(JSON.stringify({...INITIAL_GACHA_STATE,tickets:0,crystals:0,moonstones:0})))
+      .toMatchObject({saveStatus:'ok',state:{tickets:0}});
+    expect(decodeGachaSnapshot('{broken').saveStatus).toBe('corrupt');
+    expect(decodeGachaSnapshot('{"version":2,"tickets":999}').saveStatus).toBe('corrupt');
+    expect(decodeGachaSnapshot(undefined).saveStatus).toBe('unavailable');
+  });
+  it('keeps historical mixed payment and moonstone balances without touching workshop resources',async()=>{
+    const legacy={...INITIAL_GACHA_STATE,tickets:2,crystals:1280,moonstones:7};
+    saved.set(GACHA_STATE_KEY,JSON.stringify(legacy));
+    setProgress(0,0);
+    const world=saved.get(WORKSHOP_SAVE_KEY),life=saved.get(CHARACTER_LIFE_KEY);
+    const result=await executeSummon(10);
+    expect(result.success).toBe(true);
+    expect(result.characters).toHaveLength(10);
+    expect(readGachaState()).toMatchObject({tickets:0,crystals:0,moonstones:7,totalSummons:10});
+    const collection=JSON.parse(saved.get(COLLECTION_KEY)!);
+    expect(collection.draws).toHaveLength(10);
+    expect(collection.shards).toBe(result.characters.reduce((sum,card)=>sum+(card.awardedShards??0),0));
+    expect(saved.get(WORKSHOP_SAVE_KEY)).toBe(world);
+    expect(saved.get(CHARACTER_LIFE_KEY)).toBe(life);
+    expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
+  });
+  it('does not change any save when historical mixed payment is one crystal short',async()=>{
+    const before=JSON.stringify({...INITIAL_GACHA_STATE,tickets:2,crystals:1279,moonstones:7});
+    const collection='{"version":1,"draws":[],"shards":0,"inventory":[],"equipped":{}}';
+    saved.set(GACHA_STATE_KEY,before);
+    saved.set(COLLECTION_KEY,collection);
+    expect((await executeSummon(10)).success).toBe(false);
+    expect(saved.get(GACHA_STATE_KEY)).toBe(before);
+    expect(saved.get(COLLECTION_KEY)).toBe(collection);
+    expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
   });
   it('preserves an incomplete gacha save and refuses to treat numeric tickets as valid',async()=>{
     const partial='{"version":2,"tickets":999,"history":[],"ownedIds":[]}';
@@ -184,6 +219,33 @@ describe('a faithful functional summoning screen',()=>{
     expect(gachaSaveStatus()).toBe('unavailable');
     expect(saved.get(GACHA_STATE_KEY)).toBe(JSON.stringify({...INITIAL_GACHA_STATE,tickets:25}));
     expect(saved.has(PENDING_SUMMON_KEY)).toBe(true);
+  });
+  it('spends only the three starter and five actual progress tickets, then preserves both saves on exhaustion',async()=>{
+    expect(await claimProgress(2,3)).toBe(5);
+    expect(await claimProgress(2,3)).toBe(0);
+    expect(readGachaState().tickets).toBe(8);
+    for(let i=0;i<8;i++)expect((await executeSummon(1)).success).toBe(true);
+    expect(readGachaState()).toMatchObject({tickets:0,totalSummons:8});
+    const gacha=saved.get(GACHA_STATE_KEY),collection=saved.get(COLLECTION_KEY);
+    expect(JSON.parse(collection!)).toMatchObject({draws:Array(8).fill('brook-tide'),shards:15});
+    expect((await executeSummon(1)).success).toBe(false);
+    expect(saved.get(GACHA_STATE_KEY)).toBe(gacha);
+    expect(saved.get(COLLECTION_KEY)).toBe(collection);
+    expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
+  });
+  it('uses the existing five card tiers for duplicate shards through actual settlement',async()=>{
+    saved.set(GACHA_STATE_KEY,JSON.stringify({...INITIAL_GACHA_STATE,tickets:10}));
+    for(const [roll,id,tier] of [[.9,'brook-tide',1],[.3,'fern-spring',2],[.1,'cinder-ember',3],[.03,'yuesha-vow',4],[.005,'yuesha-eclipse',5]] as const){
+      vi.mocked(Math.random).mockReturnValue(roll);
+      const first=await executeSummon(1);
+      const duplicate=await executeSummon(1);
+      expect(first.success).toBe(true);
+      expect(duplicate.success).toBe(true);
+      expect(first.characters[0]).toMatchObject({id,firstAcquired:true,awardedShards:1});
+      expect(duplicate.characters[0]).toMatchObject({id,firstAcquired:false,awardedShards:1+tier});
+    }
+    expect(readGachaState()).toMatchObject({tickets:0,totalSummons:10});
+    expect(JSON.parse(saved.get(COLLECTION_KEY)!)).toMatchObject({shards:25});
   });
   it('never awards first-time visit and workshop rewards twice',async()=>{
     expect(await claimProgress(2,3)).toBe(5);

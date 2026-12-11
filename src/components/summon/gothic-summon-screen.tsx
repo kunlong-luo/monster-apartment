@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {SummonHeader} from './summon-header';
 import {SummonPoolRail} from './summon-pool-rail';
 import {SummonActionBar} from './summon-action-bar';
@@ -11,7 +11,7 @@ import './summon-screen.css';
 import summonHall from '../../../public/art/world-scenes/workshop-gothic-hall.webp';
 import {useCharacterLife} from '@/lib/game/character-life-store';
 import {useWorkshopWorld} from '@/components/moonwork/world-save-react';
-import {claimProgressTickets,claimTrialTicket,gachaSaveStatus,GACHA_CHARACTERS} from '@/lib/summon/gacha-engine';
+import {claimProgressTickets,claimTrialTicket,GACHA_CHARACTERS} from '@/lib/summon/gacha-engine';
 import {ReliableImage as Image} from '@/components/game/reliable-image';
 import Link from 'next/link';
 import { useGacha } from '@/lib/summon/use-gacha';
@@ -24,7 +24,6 @@ import {
   UtilityModal,
 } from './summon-dialogs';
 import {useCharacterCollection} from '@/lib/game/character-collection-store';
-import {subscribeSummonStorage} from '@/lib/game/summon-transaction';
 import {CHARACTER_NAMES,type WorkerCharacterId} from '@/core/character-life';
 import {CHARACTER_CARDS} from '@/core/character-collection';
 import {COVENANT_BEASTS} from '@/lib/summon/covenant-beasts';
@@ -32,6 +31,7 @@ import {COVENANT_BEASTS} from '@/lib/summon/covenant-beasts';
 export function GothicSummonScreen() {
   const {
     state,
+    saveStatus,
     activePoolId,
     setActivePoolId,
     summon,
@@ -76,7 +76,6 @@ export function GothicSummonScreen() {
 
   const workshop=useWorkshopWorld();
   const life=useCharacterLife();
-  const saveStatus=useSyncExternalStore(subscribeSummonStorage,gachaSaveStatus,()=> 'unavailable');
   useEffect(()=>{
     if(workshop&&life.status==='ok'&&saveStatus==='ok')void claimProgressTickets();
   },[workshop,life.status,life.progress.visited.length,saveStatus]);
@@ -118,8 +117,8 @@ export function GothicSummonScreen() {
       {/* ------------------------------------------------------------- */}
       {/* 1. TOP HEADER BAR                                             */}
       {/* ------------------------------------------------------------- */}
-      <SummonHeader tickets={state.tickets} crystals={state.crystals}
-        moonstones={state.moonstones} onOpenResources={()=>setShowReplenish(true)}
+      <SummonHeader tickets={saveStatus==='ok'?state.tickets:null} crystals={saveStatus==='ok'?state.crystals:null}
+        moonstones={saveStatus==='ok'?state.moonstones:null} onOpenResources={()=>setShowReplenish(true)}
         onUtility={setUtilityModal}/>
 
       {/* ------------------------------------------------------------- */}
@@ -157,7 +156,7 @@ export function GothicSummonScreen() {
           />
   
           <SummonActionBar disabled={saveStatus!=='ok'||ritualModal.open||summonPending}
-            pityCountdown={state.pityCountdown} onHistory={()=>setShowHistory(true)}
+            pityCountdown={saveStatus==='ok'?state.pityCountdown:null} hasLegacyCrystals={saveStatus==='ok'&&state.crystals>0} onHistory={()=>setShowHistory(true)}
             onSingle={handleSingleSummon} onTen={handleTenSummon}/>
         </div>
 
@@ -167,7 +166,7 @@ export function GothicSummonScreen() {
         <SummonShowcase featuredWorker={featuredWorker} featuredName={featuredName}
           featuredBeastName={featuredBeast.name} featuredCard={featuredCard}
           quote={currentQuote}
-          ownedCardCount={ownedCards.length} onOpenTrial={()=>setShowTrial(true)}
+          ownedCardCount={collectionStatus==='ok'?ownedCards.length:null} onOpenTrial={()=>setShowTrial(true)}
           onOpenCollection={()=>setShowGalleryTab(true)}
           onOpenResources={()=>setShowReplenish(true)}/>
       </main>
@@ -210,8 +209,10 @@ export function GothicSummonScreen() {
       {showReplenish&&<div role="dialog" aria-modal="true" aria-label="契约资源来源"
         className="fixed inset-0 z-[90] grid place-items-center bg-black/85 p-4">
         <section className="w-full max-w-sm rounded-xl border border-[#e6b478] bg-[#211020] p-5 text-sm text-[#ffe0bb]">
-          <h3 className="text-lg font-semibold">契约资源获取</h3>
-          <p className="my-3 leading-7">初始赠送 3 张召唤券。首次拜访角色房间及完成工坊委托可获得额外召唤券，奖励按真实存档计算。</p>
+          <h3 className="text-lg font-semibold">契约资源来源与用途</h3>
+          <p className="my-3 leading-7">初始赠送 3 张召唤券（契约信物）。首次拜访角色房间、完成工坊委托可获得进度券；月纱技能试炼首通另获 1 张。单抽消耗 1 张，十连消耗 10 张。</p>
+          <p className="my-3 leading-7">每张召唤获得的契约卡奖励 1 枚锻造碎片，重复契约额外获得该卡品阶数量的碎片；碎片用于打造首饰和装备。</p>
+          <p className="my-3 leading-7">历史血晶与月光石没有现行获取入口。原余额保留；血晶仍可按每缺 1 张券消耗 160 颗补足召唤，月光石暂无消费用途。星币与经营晶核不是召唤货币。</p>
           <div className="flex gap-2">
             <Link className="rounded border border-[#c99b64] px-3 py-2" href="/workshop/">前往工坊</Link>
             <Link className="rounded border border-[#c99b64] px-3 py-2" href="/characters/">拜访角色</Link>

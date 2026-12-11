@@ -109,10 +109,10 @@ export const GACHA_POOLS: readonly GachaPool[] = [
 
 export interface GachaState {
   version: 2;
-  tickets: number; // 契约信物 (默认 12)
-  crystals: number; // 血晶 (默认 8450)
-  moonstones: number; // 月光石 (默认 320)
-  pityCountdown: number; // 距离必得 SSR 剩余次数 (默认 48)
+  tickets: number; // 召唤券（契约信物），新档 3
+  crystals: number; // 历史血晶，新档 0；保留旧余额与原支付规则
+  moonstones: number; // 历史月光石，新档 0；保留旧余额
+  pityCountdown: number; // 距离必得 SSR 剩余次数（新档 90）
   totalSummons: number; // 累计召唤次数
   history: SummonRecord[]; // 召唤记录
   ownedIds: string[]; // 已获得的角色 ID
@@ -363,8 +363,8 @@ function executeSummonLocked(count:1|10,poolId:string):SummonResult{
     const card=character.baseCardKey;
     const duplicate=draws.includes(card);
     draws.push(card);
-    const tier=card==='yuesha-eclipse'?5:card==='yuesha-vow'?4:
-      card==='cinder-ember'?3:card==='fern-spring'?2:1;
+    const tier=CHARACTER_CARDS.find(entry=>entry.key===card)?.tier;
+    if(tier===undefined)return {success:false,characters:[],error:'契约卡定义不可读取；未消耗资源。'};
     const awardedShards=1+(duplicate?tier:0);
     shards+=awardedShards;
     // Within ten-pulls, earlier cards are already owned for later cards.
