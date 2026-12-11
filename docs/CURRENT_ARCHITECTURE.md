@@ -1,6 +1,6 @@
 # 当前架构（R12.91 复审）
 
-> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01–I03 原定范围已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，I03 修复基线 c1f3df0 四项 CI 全绿（327 Vitest、277 浏览器通过/3 跳过），当前唯一任务 I04（已开始源码核查，运行改动提交前验证阻塞，未关闭），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
+> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01–I03 原定范围已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，I03 修复基线 c1f3df0 四项 CI 全绿（327 Vitest、277 浏览器通过/3 跳过），当前唯一任务 I04（290 份源码/测试/脚本字面审计完成，运行改动提交前验证阻塞，未关闭），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
 
 现行架构以 V3.109.0、R12.90 主线 `ef5aa5bc01c2d54d52ab7a666ebe3dcafaff7132` 为证据基线。实际 Quality 92/92 组件及样式可达、19 份 CSS、321/321 Vitest；历史实现记录不用于推断当前资产或数量。评分及后续重构优先级见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。
 
@@ -71,7 +71,21 @@
 **已确认的展示缺陷及待核查项：**
 - GachaState.crystals（血晶）与 moonstones（月光石）初始均为 0，接口注释仍为历史示意 8450/320，tickets 注释 12 也与真实 3 不符。已读召唤结算仅见血晶按缺券每张 160 扣除；月光石无此处消费，已读发券入口不发二者。召唤顶栏却对二者显示加号/来源入口，按钮文案默认宣传血晶替代支付，背包称“血月晶石”，资源说明仅说明进度券而遗漏试炼与碎片。需补全全仓调用核查后，将无新增来源的历史资源明确标示为兼容余额，保留旧档非零值及原扣费规则，不虚构获取、兑换、付费或新货币。
 - useGacha 在读取异常、待结算或解析校验失败时回退 INITIAL_GACHA_STATE；大厅传 gacha.tickets，召唤顶栏直接传 state.tickets，即使召唤写入已被禁用也可能显示初始 3 张。收藏 decodeCollection 失败回退空收藏，档案头仍直接显示 shards=0。应以真实读取状态区分未知与有效零/新档；不改原数据或放开写保护。已读大厅/公寓/图鉴/工坊经营 HUD 对缺失快照使用占位，仓库、委托及工坊库存读取经营字段。
-- character-collection.ts 仍导出 earnedContracts/availableContracts/summonCharacter 旧纯函数，与现行 gacha 计数上限/结算规则不同；尚未证实所有运行调用均已退出，不盲删。GitHub 索引搜索无结果不能证明无引用；递归树已取得，但整仓逐文件扫描受工具调用上限中断，剩余引用/动态路径需继续验证。
+- character-collection.ts 仍导出 earnedContracts/availableContracts/summonCharacter 旧纯函数，与现行 gacha 计数上限/结算规则不同。下方补充审计已完成 290 份源码/测试/脚本的专项字面核查，三个函数仅本模块内部及既有 character-collection Vitest 引用，无模块外运行字面调用；删除前先迁移有效测试，不恢复旧抽卡入口。
+
+**2026-12-11 补充审计（固定 [776e328](https://github.com/kunlong-luo/monster-apartment/commit/776e328fe60d96a38624d3881a3877e66fa8dd1c)）：** 上轮文档提交同 SHA [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48753958497)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/48754137700) 均 success，另一个 Pages run 被跳过不替代成功部署证据；GitHub branches 实查仅 main。递归 Git tree 未截断，按固定 SHA 分批获取 app/ 10、src/ 116、engine/src/ 30、tests/ 63、e2e/ 37、scripts/ 34 共 290 份 TS/TSX/JS/MJS 等脚本文件，全部文件返回 blob SHA 与该树匹配，0 读取失败。逐行匹配 coins、warehouse.core、tickets、shards、crystals、moonstones、旧召唤函数与相关键/中文名；输出为字面引用专项，不是完整 AST/任意动态属性/其他扩展名证明，不声称全仓语义审计已经通过。结论：
+- 156 份运行相关源码中，经营余额/晶核写入仍归 workshop-engine、workshop-production、workshop-auto-production、workshop-town，HUD 读取当前快照。世界页 world-ui、lobby、apartment、gallery、workshop-client 对缺失经营记录用 —；仓库采购预览是明确的模拟后余额，不是第二账本。不重做 U06/U08。
+- crystals/moonstones只在召唤相关模块发现初始化、校验、历史兼容余额及展示字面引用；crystals 仅 executeSummon 按缺券每张 160 真实扣除，moonstones 未发现写入增量或消费字面路径。历史非零值原样保留，不虚构新增来源或兑换。顶栏两个加号和默认替代支付的提示与现行常态获取不符，背包说明需修正。
+- earnedContracts/availableContracts/summonCharacter/BASE_CONTRACTS 未发现定义模块外运行字面引用；134 份辅助源码中，旧函数调用仅 tests/character-collection.vitest.test.ts。其 6 个用例包含旧权重映射、虚拟券计算、装备和剧情权限/潜力；不得直接删整套测试。现有 tests/gacha-engine.vitest.test.ts 已走真实 executeSummon/claimProgressTickets/claimTrialTicket/commitCollection，覆盖 3 初始券、2 单 3 拜访 +5 后重复 +0、试炼标记 -1、真实扣券/碎片、同锁竞争及坏档保护；两套抽卡测试不能被误认为两个线上钱包。旧概率辅助函数是否一并清理应单独核对实际引用，保留现行概率和 I01–I03 断言。
+- gachaSaveStatus/readGachaState/useGacha 的状态与数据需区分有效新档、有效零余额、坏档、读取异常、未完成结算；大厅 gothic-lobby 的 firstContract 未核 gacha 状态，且 gothic-lobby-contracts 始终拼接 tickets，召唤头同样直接展示回退状态，收藏头直接展示回退碎片。现有写保护仍有效，修复限展示/读取状态，不替换保存键、不新设权限或经济计算。
+
+**最小待实施与复验清单（尚未修改运行代码/测试）：**
+1. 在现行 useGacha 读快照时统一给出可判定的有效状态，避免两个独立读取产生展示歧义；坏档/不可用/待结算的余额用 — 或明确不可用，不显示初始 3/0；SSR hydration、真实新档三券与真零余额不混淆。大厅仅在召唤和收藏有效时宣称初次契约/准确收录数量；收藏头和锻造保持既有禁用规则。复用 gothic-lobby.spec.ts、cinematic-summon.spec.ts、character-collection.spec.ts，双端校验损坏原字节不变、禁止交易、刷新/跨标签恢复及正常新档/真实零值。
+2. 召唤顶栏、资源弹窗、背包及动作提示明确现行召唤券来源（初始 3、经营完成/首次拜访按既有进度领取、一次试炼 +1）和碎片用途；历史血晶、月光石不得暗示可充值/获取，非零历史余额仍能查看，血晶原有替代支付仍保留；零余额场景无虚假充值入口。不得修改成本、掉率、保底、十连或既有资源存档字段。
+3. 补 tests/gacha-engine.vitest.test.ts 的非零历史余额专项（现有字面扫描仅见零血晶/月光石初始断言和零值 E2E fixture）：例如有效历史 2 券/1280 血晶/7 月光石的十连，预期扣 2 券及 1280 血晶、月光石 7 不变，授 10 张及准确碎片，原日志完成；另以不足 1 血晶的混合支付验证两键原字节、保底和历史均不变。例值是测试 fixture，不新增初始资产或经济规则。现有 cinematic-summon 零资源用例与跨标签竞争断言依赖当前不足错误文案，若修正文案同步改断言但保留无授卡/无扣费检查。
+4. 旧纯函数清理仅在确认调用边界及验证可运行后处理；将旧虚拟券消耗断言迁往真实 gacha 结算，装备/剧情/双卡潜力仍用确定性合法收藏 fixture 或真实授卡，不把旧卡池权重当作现行概率。保留现有首发/重复、无效/失败原字节、锁、锻造去重及经营跨页回归，不新增文件或依赖。
+
+**本轮阻塞：** 再次在当前环境实际执行 git ls-remote，仍无法解析 github.com；本地有 Node/tsc 但未取得工作树、bun 与锁定依赖，无法运行项目类型、Lint、Vitest、构建及真实浏览器。已完成上述 290 文件字面审计；未执行运行修复/专项验收，不以此宣布 I04 完成。继续遵守单 main 和提交前验证，未请求或创建临时分支。只更新两份现有文档，下一次应解决可执行验证环境并实施已冻结的最小修复，不重复审计相同 tree，不新增纯状态报告。新文档 SHA 的常规 CI 另核。
 
 **冻结通过条件：** 全仓完成读写/调用清点并消除实际平行资源路径；新档 100 星币/0 晶核/3 券/0 碎片、已有非零血晶/月光石兼容、受控进度及试炼幂等、真实单抽/十连扣费与重复碎片、打造/装备不重复扣费、异常/待结算不展示虚假余额、七路由涉及资源前后一致；复用现有 gacha/collection/world Vitest 与双端 Playwright（1440×900、390×844），保留旧档字节和事务回归，不调价格/概率/奖励/字段或删保护。玩家入口：大厅资源、工坊/市集/委托/仓库、图鉴召唤顶栏资源说明与收藏锻造。
 

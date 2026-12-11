@@ -6,7 +6,9 @@
 
 状态：待办 / 候选（已提交但未验）/ 通过（有同 SHA 证据）/ 阻塞。一个任务或一个不可分割的缺陷簇完成后更新此表；先验收前置再继续，未通过不扩展。无需另建任务文档；涉及后续产品设计的具体数值在实施前验证，不提前伪造。
 
-**2026-12-11 当前权威状态（覆盖下方历史候选记录）：** U01–U16、I01–I03 原定范围均通过并关闭。U16 正式合并 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80) 的发布证据见下方。I02 [PR #66](https://github.com/kunlong-luo/monster-apartment/pull/66) 已合并发布 [d4a01d7](https://github.com/kunlong-luo/monster-apartment/commit/d4a01d70ddfa708331671879653a16671a1151ce)，主线六项 CI 全绿。当前唯一任务 **I04 明确星币、晶核、召唤券、碎片来源及用途（源码核查中，提交前验证阻塞，未关闭）**。GitHub 实查仅 main，I02 临时分支已清理，恢复单 main 小步研发。不重开 U14/U15/I01/I02、不扩大范围、不重评商业发行。I03 修复基线 c1f3df0 的 Quality/Pages/Desktop/Gameplay full 四项通过，327/327 Vitest，277 passed/3 skipped/0 failed/0 flaky，详见下方收口证据。本轮仅更新两份现有文档，文档新 SHA 常规 Quality/Pages 另核。
+**2026-12-11 当前权威状态（覆盖下方历史候选记录）：** U01–U16、I01–I03 原定范围均通过并关闭。U16 正式合并 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80) 的发布证据见下方。I02 [PR #66](https://github.com/kunlong-luo/monster-apartment/pull/66) 已合并发布 [d4a01d7](https://github.com/kunlong-luo/monster-apartment/commit/d4a01d70ddfa708331671879653a16671a1151ce)，主线六项 CI 全绿。当前唯一任务 **I04 明确星币、晶核、召唤券、碎片来源及用途（290 份源码/测试/脚本字面审计完成，提交前验证阻塞，未关闭）**。GitHub 实查仅 main，I02 临时分支已清理，恢复单 main 小步研发。不重开 U14/U15/I01/I02、不扩大范围、不重评商业发行。I03 修复基线 c1f3df0 的 Quality/Pages/Desktop/Gameplay full 四项通过，327/327 Vitest，277 passed/3 skipped/0 failed/0 flaky，详见下方收口证据。本轮仅更新两份现有文档，文档新 SHA 常规 Quality/Pages 另核。
+
+**I04 补充审计（2026-12-11，仍阻塞，覆盖下方历史扫描未完成状态）：** [776e328](https://github.com/kunlong-luo/monster-apartment/commit/776e328fe60d96a38624d3881a3877e66fa8dd1c) 同 SHA [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48753958497)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/48754137700) success，仅 main。固定未截断 Git tree 的 156 份运行相关源码（app 10/src 116/engine/src 30）及 134 份辅助源码（tests 63/e2e 37/scripts 34），共 290 份逐文件字面审计，全部 blob SHA 一致、0 读取失败。未发现旧召唤函数模块外运行字面调用，旧纯函数仅 character-collection Vitest 依赖；经营余额保持同源，血晶仅历史兼容扣费，月光石未发现现行发放/消费字面路径。补充真实非零历史余额混合支付、坏档/待结算余额不伪造、现行来源说明及旧测试迁移的具体验收矩阵见[现行架构 I04](../CURRENT_ARCHITECTURE.md)。本地再次 git ls-remote DNS 失败，锁定依赖、运行修复和专项浏览器未验证；不以字面扫描代替动态/行为证明，不改数值/概率/原键、不新增分支、文件或依赖，只更新两份既有文档。I04 未关闭，I05 不启动。后续优先打通提交前验证环境并实施，避免重复同 tree 审计或仅追加状态文档。
 
 **I04 阶段性核查（2026-12-11，阻塞未关闭）：** 固定前置 [2f5f22a](https://github.com/kunlong-luo/monster-apartment/commit/2f5f22a2409627a5a00eacf7b9f16b99760146aa) 同 SHA [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48752317474)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/48752482943) 均 success，实查仅 main。已回读经营、召唤、收藏、事务及相关 HUD 实现，四资源权威字段、原始键、来源、消耗、锁/日志边界和冻结验收见[当前架构 I04](../CURRENT_ARCHITECTURE.md)。确认召唤历史血晶/月光石的加号与真实来源说明不匹配、旧默认注释错误、损坏或待结算召唤回退余额可能被当真、异常收藏头仍显示 0 碎片；旧纯函数调用及其他全仓动态引用尚待核查。保留历史非零余额、血晶既有 160 补差、四资源原始数值/发放/概率/装备/剧情，不擅自换币。GitHub 索引无结果不证明无引用，整仓逐文件扫描受工具上限中断；实际 git ls-remote DNS 失败，未取得本地锁定依赖，无法提交前运行类型、Lint、构建、专项 Vitest 或真实浏览器。按 AGENTS/执行手册停止运行改动推进，本轮仅更新两份现有 Markdown；未改源码/测试、未新增文件/依赖/分支，未完成全仓审计及专项验收，不能关闭 I04；新文档 SHA 常规 Quality/Pages 另核，I05 不启动。
 
@@ -56,7 +58,7 @@
 | I01 | 清点人物身份和角色卡、工匠、私室映射（通过，已关闭） | U16 | 四人唯一 ID、卡牌变体与人物身份分离；175份运行源码清点、326测试、U16遗留CI全绿 |
 | I02 | 收敛重复角色定义（通过，已关闭） | I01 | 公寓/大厅/图鉴/派工同源名称、身份与肖像；20 文件、PR #66 合并 d4a01d7，正式 326/326 Vitest、275 浏览器通过/3 跳过、主线六项 CI 成功；临时分支已清理 |
 | I03 | 明确剧情访问与契约拥有规则（通过，已关闭） | I02 | 四私室无卡访问、月纱单/双卡同人、装备/旧档/经济/召唤不回归；c1f3df0 四项 CI 成功，327/327 Vitest，277 passed/3 skipped/0 failed/0 flaky；两类断言问题已正式复验通过 |
-| I04 | 明确星币、晶核、召唤券、碎片来源及用途（当前唯一任务，阻塞未关闭） | I03 | 每种资源唯一权威账本、无无主币；阶段性源码核查已记录，本地 DNS 阻塞提交前检查，运行修复及专项验收未完成 |
+| I04 | 明确星币、晶核、召唤券、碎片来源及用途（当前唯一任务，阻塞未关闭） | I03 | 每种资源唯一权威账本、无无主币；290 份源码/测试/脚本字面审计完成，运行修复及专项验收仍受提交前验证环境阻塞 |
 | I05 | 设计共同事务与旧专项存档迁移 | I04 | 并发、失败回滚、重试、幂等、原档保留方案 |
 | I06 | 实现迁移验证与事务边界 | I05 | 旧档、损坏、重复执行、跨标签测试通过 |
 | I07 | 连接真实经营奖励与人物成长 | I06 | 一次合法交付触发一次真实奖励 |
