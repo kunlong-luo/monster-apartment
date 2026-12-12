@@ -1,6 +1,6 @@
 # 当前架构（R12.91 复审）
 
-> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01–I03 原定范围已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，I03 修复基线 c1f3df0 四项 CI 全绿（327 Vitest、277 浏览器通过/3 跳过），I04 原定范围已通过并关闭（PR #67 合并 9281a4b，Quality/Pages 成功，线上七路由核验通过；临时分支清理待用户执行），下一唯一待办 I05 尚未启动，详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
+> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01–I03 原定范围已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，I03 修复基线 c1f3df0 四项 CI 全绿（327 Vitest、277 浏览器通过/3 跳过），I04 原定范围已通过并关闭（PR #67 合并 9281a4b，Quality/Pages 成功，线上七路由核验通过；临时分支清理待用户执行），当前唯一任务 I05（共同事务与旧专项存档迁移设计已冻结，文档验收待核），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
 
 现行架构以 V3.109.0、R12.90 主线 `ef5aa5bc01c2d54d52ab7a666ebe3dcafaff7132` 为证据基线。实际 Quality 92/92 组件及样式可达、19 份 CSS、321/321 Vitest；历史实现记录不用于推断当前资产或数量。评分及后续重构优先级见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。
 
@@ -84,6 +84,72 @@
 **收口及保留风险：** I04 原定研发范围已通过、合并、发布并关闭；本次仅两份既有 Markdown 收口，新文档 SHA 的 Quality/Pages 另核；额外主线浏览器终态按实际记录，若失败按实际阻塞处理。临时分支 i04-resource-acceptance 的 d593050 是 main 祖先且无独有未合并变更，按执行手册由用户在 [Branches](https://github.com/kunlong-luo/monster-apartment/branches) 删除（当前接口没有删除分支动作），当前仍有两个分支，不宣称已恢复仅 main。下一唯一待办 I05（设计共同事务与旧专项存档迁移），待分支及发布管理收口后另起会话，不在本轮实施。 I05–I06 旧专项存档迁移、事务边界、旧概率辅助定义的独立调用确认、既有未审批原画风险继续保留。
 
 历史候选、两类旧断言失败、早期网络阻塞及第三轮绘制诊断设计见[固定合并时架构记录](https://github.com/kunlong-luo/monster-apartment/blob/9281a4b28c7e0b7c9f7d1ddd9429ca88589da443/docs/CURRENT_ARCHITECTURE.md#i04--经济资源来源用途与权威账本2026-12-11阶段性源码核查阻塞未关闭)及 [PR 验收记录](https://github.com/kunlong-luo/monster-apartment/pull/67#issuecomment-7648403339)，不重复复制历史状态或重新开任务。
+
+## I05 · 共同事务与旧专项存档迁移设计（2026-12-12，设计冻结，文档验收待核）
+
+**范围与事实基线。** 固定 [619d6a9](https://github.com/kunlong-luo/monster-apartment/commit/619d6a9aefe00cf7f7aa6c483cecaae0b63eaa98)，其 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954109900)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954181561) 均成功；I04 合并 9281a4b 的额外 [Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/48953229395)、[Gameplay full](https://github.com/kunlong-luo/monster-apartment/actions/runs/48953229417) 亦已 success。I05 仅设计，不实施 I06，不改变存档/运行代码/价格/概率/奖励/装备/剧情/原画/路由。分支实查 main 与已合并的 i04-resource-acceptance（d593050，main 祖先），本轮不创建或复用临时验收分支；仍由用户删除。已读取 AGENTS、PRODUCT、DESIGN、docs/README、迭代手册、风险台账及下列现行实现和专项测试；完整 Git 树未截断。本轮为职责与风险定向源码核查，非所有动态读写调用的全仓证明；I06 实施前须补齐触及路径的调用审计。
+
+### I05.1 现行数据及兼容边界
+
+| 领域／物理存储 | 实际权威、历史兼容与写入入口 |
+| --- | --- |
+| 经营 V2：monster-apartment:workshop-v2-lab | WorkshopState.version=2；day/coins/warehouse/tiles/order/patron、生产及履约等保留。deviceEpoch、设备身份计数、plotOccupancy、auto 及 autoDeliver 等已有历史兼容边界，合法缺省不等于坏档；[workshop-save-transaction.ts](../engine/src/workshop-save-transaction.ts)、[world-store.ts](../src/lib/moonwork/world-store.ts)、[main.ts](../engine/src/main.ts)、[workshop-auto-runtime.tsx](../src/lib/moonwork/workshop-auto-runtime.tsx) 共享锁、最新快照、报价世代/目标校验。初始化/显式恢复/重置由 [world-state.ts](../src/lib/moonwork/world-state.ts)、[workshop-client.tsx](../src/components/moonwork/workshop-client.tsx) 按既有权限执行。 |
+| 剧情 V1：monster-apartment:character-life:v1 | CharacterLifeState.version=1；visited、decisions、可选 workerDecisions/observations/workerChapters；[character-life-store.ts](../src/lib/game/character-life-store.ts) 同锁提交，章节读最新经营 completed；房间访问不要求持卡。历史可选字段不强填，不补写虚构剧情。 |
+| 召唤 V2：monster-apartment:gacha-v2 | GachaState.version=2；tickets/crystals/moonstones、pityCountdown、totalSummons、history（最多100）、ownedIds（卡ID历史字段）、claimedProgressRewards、activePoolId。[gacha-engine.ts](../src/lib/summon/gacha-engine.ts) 的现行守卫检查数字、数组及主题等，但未逐条严格验证 history、marker、ownedIds 的目录归属；不得把兼容性欠账直接变成自动修档/发奖励。 |
+| 收藏 V1：monster-apartment:character-collection:v1 | CollectionState.version=1；draws 保留每张卡及重复次数/顺序（上限100000），shards、inventory、equipped 保留实际道具与人物归属；[character-collection.ts](../src/core/character-collection.ts) 与 [character-collection-store.ts](../src/lib/game/character-collection-store.ts) 为权威。月纱两卡是同一人物，不合并卡ID或装备到卡。 |
+| 召唤日志 V1：monster-apartment:summon-settlement:v1 | [summon-transaction.ts](../src/lib/game/summon-transaction.ts) 保存 before/after 两键原字符串（before 可 null），先写日志、再写收藏、再写召唤、最后移除日志；回滚部分写入、确认双键已提交则收口；第三态/异常阻塞。现行 validSettlement 仅检查日志外形/字符串，不校验其业务内容，I06 补安全验证。 |
+| 工坊备份：IndexedDB moonwork-local-v1/saves | [world-database.ts](../src/lib/moonwork/world-database.ts) 仅保存经营有效镜像，非第二账本或全游戏一致性备份。镜像按 IDB 活跃事务读取最新 primary；主档有效优先；缺档时仅在成功确认备份有效/不存在后恢复/初始化；坏档原字节保留，由现有工坊恢复界面显式处理；重置/替换生成新 deviceEpoch。 |
+| 退役 Cozy V1／设置 | Cozy 原始记录按现有规范只读导出、不兑换、不删除、不作为经营初始化来源；欢迎、减弱动效等非业务设置不纳入经济事务，保留原键。[storage-service.ts](../src/lib/game/storage-service.ts) 是通用读写便利类，fallback/null 可能合并读取失败与缺档，不能作为新的经济写入权威或绕过锁。 |
+
+**设计决策（I06 待实现，不是已生效的代码）：选择兼容优先的领域存档＋共同事务入口，不做物理合库。** 统一操作契约与逻辑迁移适配器，不建立新的可写总余额、不切换 IndexedDB 为主库、不新增第二 mutex、版本标记或迁移副本作为账本。沿用现行四个领域键、锁名 monster-apartment:realtime-workshop-v1 及既有召唤日志 V1 格式；有效 V1/V2 已经是支持的历史格式，读取/升级页面不批量重写它们。迁移首先是明确的兼容解码、缺省处理和合法操作时安全保留字段，不等于升级所有 version。未来确需新物理 schema 或多领域日志扩展，须独立证明旧页面/旧 Pixi bundle 已不能绕过新协议并取得授权；不能仅以新锁名、localStorage 标志或广播消息声称旧客户端受约束。I06 不引入新的跨四域提交业务，不提前实施 I07–I10。
+
+### I05.2 共同事务合同
+
+- 单一锁拥有者在入口获取原 Web Lock；内部 locked helpers 不再递归申请同一锁。公开入口传明确命令、受影响键和已展示报价/目标；工坊继续检查 expectedEpoch/day/contract/plot/device，剧情章节与进度券在锁内读取合法依赖。浏览器无 Web Locks/拒绝存储时 fail closed，不用本地 CAS 假装跨标签原子。自动生产可沿用 ifAvailable 跳过繁忙 tick；用户命令不能换新目标后静默执行。
+- 区分 confirmed-missing、valid（含合法零）、corrupt、unsupported-version、unavailable、pending/conflict；SSR/禁止访问不是 confirmed-missing。读路径纯函数，不恢复、不发券、不持久化默认值；通知只提示重读实际 bytes。依赖域无效时拒绝该依赖操作，仍允许已确认独立且不触碰 pending 写集合的有效域运行。明确保留原有工坊读取/备份恢复规则。
+- 锁内读取原字符串及依赖→处理已有相关日志→重新读取、校验→校验命令目标/资格→确定性 reducer（抽卡随机仅在资格/扣费校验后生成一次结果）→校验全部候选和原字节相等→单键原子 setItem 或现有双键日志协议→确认结果→释放/通知。观察者失败不改变已提交结果；订阅 storage/local/pageshow/focus/visibilitychange 时重读，不接收事件负载当余额。
+- 统一结果语义：applied（已证明持久化）、unchanged/duplicate（明确无新增效果）、stale/blocked（重新确认或资格不足）、unavailable/busy/corrupt（无可靠读取或写入能力）、failed（明确原值未变或已回滚）、pending/conflict（不能证明结果，禁止重放相关命令）。适配现有各领域返回值，不改玩家现行成功文案/奖励。只有明确未提交才能由新确认后的合法命令再执行；若日志/原字节未知，不自动重抽、重发、重扣。已清日志后若调用者丢失 ACK，现有 V1 无永久全局操作收据，不能承诺任意请求跨重启 exactly-once；I06 不自动重试这种非幂等用户操作，重新读取真实历史/余额并提示确认。领取进度券仍由既有最高正 marker 与 -1 试炼 marker 幂等；市场/委托/锻造沿用领域资格与身份目标。未来新跨域奖励需要稳定业务事件 ID 与同一原子提交中的持久化收据，不能用时间戳或内存 flag 代替，留相应任务设计/验证。
+- 所有业务写入保持同锁；I06 要核查 GameStorage 便利入口、Pixi serialized action、自动生产、显式工坊恢复、剧情、发券/池选择、锻造装备及召唤。删除/收窄绕过事务的业务写法须先确认有效消费者。IDB 备份只在有效经营提交后请求镜像，异步镜像失败不得回滚交易或重发奖励。禁止跨 IDB 与 localStorage 声称天然原子。
+
+### I05.3 历史双键日志恢复矩阵（沿用 V1）
+
+| 观察到的原字节 | 处理与结果 |
+| --- | --- |
+| 无日志，原键确认可读 | 正常读取；依赖无效则停止相关写入；不可读不得冒充缺失。 |
+| 有合法日志，两键都为 before | 原交易未发生或已回滚；清日志，允许下一次独立操作；不补发卡。 |
+| 有合法日志，两键都为 after | 已提交，清日志，保留既有卡/扣费/历史；不重新 RNG。 |
+| 两键分别只匹配合法 before/after，未达双 after | 按现行规则回滚到 before（null 则移除该键，否则精确原字符串），复核后才清日志；中断可再次恢复。 |
+| 日志非法/未来版本、任一键为第三态、读取/写入/清理失败 | 保留日志及未确认的原值，进入 pending/conflict；禁止再抽卡、发券、锻造或其它涉及这两键的操作，不能猜测完成状态；允许现有非破坏性原档取证。 |
+
+I06 先以各领域守卫验证合法日志中的 after 及非 null before，再决定恢复；V1 的历史兼容字段须由对应解码器接受，不要求逐字节 JSON 规范化，不自动修补旧日志；仅可回写日志证明的原字符串。已提交但清理失败保留 pending，后续确认 after 后清理；清理失败不能返回普通“失败请再抽”。无日志的合法两键可能有旧版本差异，不根据历史 100 条重建全部 draws、不得推算遗失碎片/装备或把 ownedIds 和 draws 强行去重为一致。对于未来未知/损坏值，禁止自动覆盖。
+
+### I05.4 迁移／首次加载判定
+
+| 输入 | I06 目标行为（待验） |
+| --- | --- |
+| 四领域现行合法版本，含可选字段缺失/未知附加字段/历史非零血晶 | 读取原样；不因进入页面或迁移检查写盘；合法操作只写必要领域，保留不相关字段和值、原版本、历史标记和数据上限；明确不将历史兼容缺省写成虚假余额。 |
+| 经营主档缺失，备份 valid/missing/invalid/unavailable | valid 恢复并按原规则产生新 epoch；成功确认 missing 才初始化；invalid/unavailable 停止；锁内重读主档，若他标签已建立主档则主档优先；显式坏档恢复/重置继续要求已有用户确认与 expectedRaw。 |
+| 剧情键确认不存在 | 允许原有空剧情起点；若其他域有历史进度不自动重建 visited/choice，不按持卡自动拜访；首次真实访问按原规则记录。 |
+| 召唤、收藏两键均确认不存在 | 仍允许既有新档 3 券与 0 碎片；不能因为经营/剧情已有合法独立进度就抹除它们。领取依旧使用真实进度高水位。 |
+| 召唤存在、收藏不存在 | 若仅有无抽取证据的发券/池选择，允许原有空收藏起点；若 totalSummons>0、history/ownedIds 有抽取证据，不自动补空收藏或授卡，标记缺失冲突并阻断依赖写入。保留原字节。 |
+| 收藏存在、召唤不存在 | 合法空收藏与非空历史收藏分别判定；有 draws/shards/inventory/equipped 证据时不得静默重赠 3 券或重建历史，标记缺失冲突。合法空收藏且无待结算日志才允许确认新召唤起点。 |
+| 两键均合法但历史卡集合不一致 | 不据差集自动删卡、补卡、换币或重算碎片；记录兼容差异，保留原始值。须用真实历史 fixture 确认可兼容情况；影响扣费/授卡完整性的明确冲突才隔离相关写入。有限历史不能证明完整收藏。 |
+| 任一依赖域坏 JSON、错误结构、未知版本、访问异常 | 原字节/原键不动；有害的发放/扣费/迁移停用，显示未知而非默认余额；非破坏性重试仅重新读取及恢复，不向坏档写 fallback；沿用工坊原档导出能力，不虚构其它域已有导出 UI。 |
+
+**原档保留与回退。** I06 不进行批量自动重写/删旧键；恢复日志和现有工坊备份是已存在的持久证据，不伪造全域备份。任何未来不可逆 schema 转换前须有可验证的原字节备份、恢复演练及单一权威切换方案，并明确旧客户端隔离；没有证据不得进行。现行合法旧字节读兼容优先，用户已批准的工坊重置属于既有显式例外，不扩大为全域重置。代码回退只能回到能读现行 V1/V2/日志的版本，不能靠恢复旧 Git 树回滚玩家已发生交易。旧 Cozy 只读保留、不得使用作第二账本。新事务异常不可用时可继续只读页面及既有恢复路径，不抹档。
+
+### I05.5 I06 冻结实施顺序与验收矩阵
+
+| 测试簇 | 原有覆盖与必补验收（I06） |
+| --- | --- |
+| 共用锁与旧报价 | 复用 [workshop-save-transaction.vitest.test.ts](../tests/workshop-save-transaction.vitest.test.ts)：同日竞买、恢复 epoch、设备/地块目标、生产并发；增加共同入口所有 writer 原锁名、无递归/无锁拒绝、busy 和异常、依赖隔离与通知失败不误报。 |
+| 历史解码与缺失域 | 复用 [character-life.vitest.test.ts](../tests/character-life.vitest.test.ts)、[character-collection.vitest.test.ts](../tests/character-collection.vitest.test.ts)、[gacha-engine.vitest.test.ts](../tests/gacha-engine.vitest.test.ts)、[moonwork-world.vitest.test.ts](../tests/moonwork-world.vitest.test.ts)：现行/合法缺省/未来版本/坏 JSON、真零和不可用、四种召唤收藏缺失组合、非空历史冲突、未知可选字段原样；历史两卡/装备/剧情/血晶/月光石/marker 不变；重复迁移检查零写入。真实历史 fixture 不足时不得自称覆盖全部版本。 |
+| 日志与中断恢复 | 在已有 gacha Vitest 加 journal 写前、收藏写后、召唤写后、移除失败/回滚失败/第三态/非法内容、null before、重复恢复、存储拒绝；每次断言原字符串或完整 after、日志状态、卡/券/碎片守恒、禁止自动重放。现有部分恢复、双键已提交、第三态和无锁测试保留。 |
+| 浏览器／实际存档 | 复用 [cinematic-summon.spec.ts](../e2e/cinematic-summon.spec.ts) 等真实跨标签、关闭/renderer crash、刷新、前后台恢复、工坊备份/重置、图鉴/私室；补缺失一键与历史非零、重复打开不发奖、旧页面同锁交错与 stale 命令。覆盖 1440×900、390×844，真实截图仅在 UI 状态有改动时专项验证，保留像素门禁。 |
+| 发布 | 先在可执行锁定依赖环境验证 TypeScript/Lint/Vitest/构建及定向浏览器；I06 高风险须同 SHA Quality、Desktop、Gameplay full 零失败零 flaky 与必要人工双端证据，合并后 Quality/Pages 和线上入口；不可利用 main 自动发布绕开。无验证环境须停并另获一次性候选授权，不能复用旧分支。 |
+
+**I05 完成判定。** 上述兼容优先决策、键/字段权威、锁与日志状态机、失败/重试、原档保留、旧客户端边界、I06 实施顺序及测试矩阵已写入现行架构；风险台账同步。此次只有文档设计与定向源码核对，不执行迁移、不新增测试或改运行代码；不声称运行时新协议已实现或全部旧档已验证。两份文档提交的常规 Quality/Pages 待核，核验后关闭 I05 设计任务；下一唯一待办 I06（实现迁移验证与事务边界），不在本轮实施。玩家入口仍为工坊恢复、七地点、图鉴召唤与收藏；不新增管理页面。I04 早帧视觉欠账独立保留。
+
 
 ## R12.68 · 组件引用关系
 
