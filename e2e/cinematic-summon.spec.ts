@@ -257,16 +257,69 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     await page.goto('/');
     await expect(page.getByTestId('lobby-summon-guide-detail')).toContainText('契约记录暂不可用');
     await expect(page.getByTestId('gothic-eclipse-feature')).toHaveAttribute('data-first-contract','false');
+    await expect.poll(()=>page.getByTestId('gothic-lobby-painting-image').evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await page.screenshot({path:'test-results/summon-i04-lobby-unreadable-'+viewport.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
     await page.goto('/characters/#summon-screen');
     await expect(page.getByTestId('collection-tickets')).toHaveText('—');
     await expect(page.getByTestId('collection-summon')).toBeDisabled();
     await expect(page.getByTestId('summon-owned-progress')).toContainText('—/5');
+    await expect.poll(()=>page.getByTestId('summon-background-painting').evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await page.screenshot({path:'test-results/summon-i04-unreadable-'+viewport.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
     await page.getByRole('button',{name:'查看已收录契约、首饰和装备'}).click();
     await expect(page.getByTestId('collection-shards')).toHaveText('—');
+    await page.screenshot({path:'test-results/summon-i04-archive-unreadable-'+viewport.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
     expect(await page.evaluate(()=>[
       localStorage.getItem('monster-apartment:gacha-v2'),
       localStorage.getItem('monster-apartment:character-collection:v1')
     ])).toEqual(['{broken gacha','{broken collection']);
+  });
+}
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test('I04 real zero and historical currency explanations on '+viewport.width,async({page})=>{
+    await page.setViewportSize(viewport);
+    await page.goto('/characters/#summon-screen');
+    await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
+    await expect(page.getByTestId('collection-tickets')).toHaveText('3');
+    const blood=page.getByRole('button',{name:'查看历史血晶说明'});
+    const moon=page.getByRole('button',{name:'查看历史月光石说明'});
+    await expect(blood).toContainText('0');
+    await expect(moon).toContainText('0');
+    for(const button of [blood,moon]){
+      await expect(button).toContainText('旧');
+      await expect(button).not.toContainText('+');
+    }
+    const single=page.getByTestId('collection-summon').locator('.summon-cinematic-cost');
+    const ten=page.getByTestId('collection-summon-ten').locator('.summon-cinematic-cost');
+    await expect(single).toHaveText('× 1');
+    await expect(ten).toHaveText('× 10');
+    const legacy={...INITIAL_GACHA_STATE,tickets:2,crystals:1280,moonstones:7};
+    const raw=JSON.stringify(legacy);
+    await page.evaluate(value=>localStorage.setItem('monster-apartment:gacha-v2',value),raw);
+    await page.reload();
+    await expect(page.getByTestId('collection-tickets')).toHaveText('2');
+    await expect(blood).toContainText('1,280');
+    await expect(moon).toContainText('7');
+    await expect(single).toContainText('160');
+    await expect(ten).toContainText('1600');
+    await expect.poll(()=>page.getByTestId('summon-background-painting').evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await page.screenshot({path:'test-results/summon-i04-legacy-'+viewport.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
+    await blood.click();
+    const dialog=page.getByRole('dialog',{name:'契约资源来源'});
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('月纱技能试炼首通另获 1 张');
+    await expect(dialog).toContainText('每缺 1 张券消耗 160 颗');
+    await expect(dialog).toContainText('月光石暂无消费用途');
+    await expect(dialog).toContainText('碎片用于打造首饰和装备');
+    const bounds=await dialog.locator('section').boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.y).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(viewport.width);
+    expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(viewport.height);
+    await page.screenshot({path:'test-results/summon-i04-resources-'+viewport.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
+    await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+    expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe(raw);
   });
 }
 
