@@ -3,6 +3,69 @@ import {GAME_UI_RELEASE} from '../src/core/game-release';
 import {WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
 import {INITIAL_GACHA_STATE} from '../src/lib/summon/gacha-engine';
 
+// Image load/DOM opacity are not proof of compositor output. Use a real
+// screenshot and a negative control with only the featured image hidden.
+// This is a diagnostic gate for the I04 mobile missing-portrait evidence;
+// it must not change game state, add a runtime delay or replace the art.
+async function capturePaintedSummonPortrait(page:Page,path:string){
+  const portrait=page.getByTestId('summon-featured-portrait');
+  const hero=portrait.locator('img');
+  await expect(portrait).toHaveAttribute('data-featured-character','yuesha');
+  await expect(hero).toHaveCount(1);
+  await expect(hero).toHaveAttribute('src',/yuesha-bust-v3/);
+  await expect(hero).toBeVisible();
+  await expect(hero).toBeInViewport();
+  await expect(portrait).toHaveCSS('opacity','1');
+  await expect(hero).toHaveCSS('opacity','1');
+  const card=page.getByTestId('summon-featured-card-image');
+  const background=page.getByTestId('summon-background-painting');
+  for(const image of [hero,card,background]){
+    await expect.poll(()=>image.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+    await image.evaluate((img:HTMLImageElement)=>img.decode());
+  }
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  const box=await hero.boundingBox();
+  const viewport=page.viewportSize();
+  expect(box).not.toBeNull();
+  expect(viewport).not.toBeNull();
+  // Central portrait region, clear of the overlaid title and peripheral HUD.
+  const x=Math.max(0,Math.ceil(box!.x+box!.width*.22));
+  const y=Math.max(0,Math.ceil(box!.y+box!.height*.14));
+  const right=Math.min(viewport!.width,Math.floor(box!.x+box!.width*.78));
+  const bottom=Math.min(viewport!.height,Math.floor(box!.y+box!.height*.58));
+  expect(right-x).toBeGreaterThan(40);
+  expect(bottom-y).toBeGreaterThan(40);
+  const style='nextjs-portal{display:none!important}';
+  const normal=await page.screenshot({path,animations:'disabled',scale:'css',style});
+  const without=await page.screenshot({animations:'disabled',scale:'css',
+    style:style+'[data-testid="summon-featured-portrait"] img{visibility:hidden!important}'});
+  const paintedFraction=await page.evaluate(async({normal,without,x,y,width,height})=>{
+    const pixels=async(encoded:string)=>{
+      const image=new Image();
+      image.src='data:image/png;base64,'+encoded;
+      await image.decode();
+      const canvas=document.createElement('canvas');
+      canvas.width=width;canvas.height=height;
+      const ctx=canvas.getContext('2d')!;
+      ctx.drawImage(image,x,y,width,height,0,0,width,height);
+      return ctx.getImageData(0,0,width,height).data;
+    };
+    const a=await pixels(normal),b=await pixels(without);
+    let changed=0,total=0;
+    for(let i=0;i<a.length;i+=4){
+      if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>=60)changed++;
+      total++;
+    }
+    return changed/total;
+  },{normal:normal.toString('base64'),without:without.toString('base64'),x,y,width:right-x,height:bottom-y});
+  console.log('[I04 portrait pixels] '+path+' '+paintedFraction.toFixed(4));
+  // A substantial change from hiding just the image demonstrates that the
+  // real portrait, rather than merely its DOM node, contributed to the frame.
+  // Keep the ordinary screenshot as evidence, never the hidden control.
+  expect(paintedFraction,'featured portrait must contribute visible pixels').toBeGreaterThan(.25);
+  await expect(hero).toBeVisible();
+}
+
 test('the image-guided full-screen summon is a real scene with one persisted pull',async({page})=>{
   test.setTimeout(90_000);
   await page.setViewportSize({width:1440,height:900});
@@ -242,9 +305,88 @@ test('switching pools preserves current currency and never overwrites a corrupt 
   await page.evaluate(()=>localStorage.setItem('monster-apartment:gacha-v2','{corrupt save'));
   await page.reload();
   await expect(page.getByTestId('summon-save-error')).toBeVisible();
+  await expect(page.getByTestId('collection-tickets')).toHaveText('—');
   await expect(page.locator('.summon-pool-item').first()).toBeDisabled();
   expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe('{corrupt save');
 });
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test('I04 unreadable balances remain unknown on '+viewport.width,async({page})=>{
+    await page.setViewportSize(viewport);
+    await page.addInitScript(()=>{
+      localStorage.setItem('monster-apartment:gacha-v2','{broken gacha');
+      localStorage.setItem('monster-apartment:character-collection:v1','{broken collection');
+    });
+    await page.goto('/');
+    await expect(page.getByTestId('lobby-summon-guide-detail')).toContainText('契约记录暂不可用');
+    await expect(page.getByTestId('gothic-eclipse-feature')).toHaveAttribute('data-first-contract','false');
+    await expect.poll(()=>page.getByTestId('gothic-lobby-painting-image').evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await page.screenshot({path:'test-results/summon-i04-lobby-unreadable-'+viewport.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
+    await page.goto('/characters/#summon-screen');
+    await expect(page.getByTestId('collection-tickets')).toHaveText('—');
+    await expect(page.getByTestId('collection-summon')).toBeDisabled();
+    await expect(page.getByTestId('summon-owned-progress')).toContainText('—/5');
+    await expect.poll(()=>page.getByTestId('summon-background-painting').evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await capturePaintedSummonPortrait(page,'test-results/summon-i04-unreadable-'+viewport.width+'.png');
+    await page.getByRole('button',{name:'查看已收录契约、首饰和装备'}).click();
+    await expect(page.getByTestId('collection-shards')).toHaveText('—');
+    await page.screenshot({path:'test-results/summon-i04-archive-unreadable-'+viewport.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
+    expect(await page.evaluate(()=>[
+      localStorage.getItem('monster-apartment:gacha-v2'),
+      localStorage.getItem('monster-apartment:character-collection:v1')
+    ])).toEqual(['{broken gacha','{broken collection']);
+  });
+}
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test('I04 real zero and historical currency explanations on '+viewport.width,async({page})=>{
+    await page.setViewportSize(viewport);
+    await page.goto('/characters/#summon-screen');
+    await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
+    await expect(page.getByTestId('collection-tickets')).toHaveText('3');
+    const blood=page.getByRole('button',{name:'查看历史血晶说明'});
+    const moon=page.getByRole('button',{name:'查看历史月光石说明'});
+    await expect(blood).toContainText('0');
+    await expect(moon).toContainText('0');
+    for(const button of [blood,moon]){
+      await expect(button).toContainText('旧');
+      await expect(button).not.toContainText('+');
+    }
+    const single=page.getByTestId('collection-summon').locator('.summon-cinematic-cost');
+    const ten=page.getByTestId('collection-summon-ten').locator('.summon-cinematic-cost');
+    await expect(single).toHaveText('× 1');
+    await expect(ten).toHaveText('× 10');
+    const legacy={...INITIAL_GACHA_STATE,tickets:2,crystals:1280,moonstones:7};
+    const raw=JSON.stringify(legacy);
+    await page.evaluate(value=>localStorage.setItem('monster-apartment:gacha-v2',value),raw);
+    await page.reload();
+    await expect(page.getByTestId('collection-tickets')).toHaveText('2');
+    await expect(blood).toContainText('1,280');
+    await expect(moon).toContainText('7');
+    await expect(single).toContainText('160');
+    await expect(ten).toContainText('1600');
+    await expect.poll(()=>page.getByTestId('summon-background-painting').evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    // Retain the original early frame to distinguish capture timing from a persistent defect.
+    await page.screenshot({path:'test-results/summon-i04-legacy-early-'+viewport.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
+    await capturePaintedSummonPortrait(page,'test-results/summon-i04-legacy-'+viewport.width+'.png');
+    await blood.click();
+    const dialog=page.getByRole('dialog',{name:'契约资源来源'});
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('月纱技能试炼首通另获 1 张');
+    await expect(dialog).toContainText('每缺 1 张券消耗 160 颗');
+    await expect(dialog).toContainText('月光石暂无消费用途');
+    await expect(dialog).toContainText('碎片用于打造首饰和装备');
+    const bounds=await dialog.locator('section').boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.y).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(viewport.width);
+    expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(viewport.height);
+    await page.screenshot({path:'test-results/summon-i04-resources-'+viewport.width+'.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
+    await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+    expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe(raw);
+  });
+}
 
 test('summon featured-room shortcut opens the real heroine suite without adding a route',async({page})=>{
   test.setTimeout(90_000);
@@ -300,7 +442,7 @@ test('320px and 390px summon HUD keeps resource row and core actions in first sc
       await expect(background).toHaveAttribute('src',/workshop-gothic-hall/);
       await expect.poll(()=>background.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth===1920&&img.naturalHeight===1080)).toBe(true);
       await expect.poll(()=>hero.evaluate(img=>img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0)).toBe(true);
-      await page.screenshot({path:'test-results/summon-mobile.png',animations:'disabled',style:'nextjs-portal{display:none!important}'});
+      await capturePaintedSummonPortrait(page,'test-results/summon-mobile.png');
     }
     const geometry=await page.evaluate(()=>{
       const box=(selector:string)=>{

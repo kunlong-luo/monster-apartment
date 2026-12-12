@@ -52,8 +52,8 @@ test('incomplete gacha storage blocks summoning without breaking the character s
   await page.goto('/characters/#summon-screen');
   await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
   await expect(page.getByTestId('summon-save-error')).toBeVisible();
-  // Rendering uses a validated fallback; the corrupt save remains untouched.
-  await expect(page.getByTestId('collection-tickets')).toHaveText('3');
+  // A rendering fallback is not the player's balance; the corrupt save remains untouched.
+  await expect(page.getByTestId('collection-tickets')).toHaveText('—');
   await expect(page.getByTestId('collection-summon')).toBeDisabled();
   await expect(page.getByTestId('collection-summon-ten')).toBeDisabled();
   expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2')))

@@ -406,7 +406,7 @@ export function UtilityModal({
         <div className="my-4 space-y-3 text-xs leading-relaxed">
           {type === 'bag' && (
             <div className="space-y-2">
-              <p>当前保管契约信物、血月晶石与人物锻造碎片。所有抽中角色已同步登记至公寓。</p>
+              <p>召唤券用于契约召唤，锻造碎片用于打造首饰与装备。历史血晶和月光石的原余额保留；可在契约资源说明查看用途。</p>
               <div className="rounded-lg border border-[#7a5438] bg-[#241322] p-3 text-[#eed1b5]">
                 ✦ 提示：可在图鉴面板打造专属首饰并为角色穿戴，提升全维属性。
               </div>

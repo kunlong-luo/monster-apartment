@@ -42,10 +42,10 @@ export function GothicLobby(){
   const orderReady=Boolean(world)&&orderStock>=orderTarget;
   const [panel,setPanel]=useState<Panel>(null);
   const [paintingFailures,setPaintingFailures]=useState(0);
-  const {state:gacha}=useGacha();
+  const {state:gacha,saveStatus:gachaStatus}=useGacha();
   const {collection,status:collectionStatus}=useCharacterCollection();
   const ownedContractCount=new Set(collection.draws).size;
-  const firstContract=collectionStatus==='ok'&&gacha.totalSummons===0&&collection.draws.length===0;
+  const firstContract=gachaStatus==='ok'&&collectionStatus==='ok'&&gacha.totalSummons===0&&collection.draws.length===0;
   const [dialogue,setDialogue]=useState('');
   const chapter=world?moonveilFirstChapter(world):null;
   const {reduced:reducedMotion,toggle:toggleMotion}=useGothicMotion();
@@ -161,7 +161,7 @@ export function GothicLobby(){
     <GothicLobbyContracts
       worldReady={Boolean(world)} orderReady={orderReady} orderTarget={orderTarget} orderStock={orderStock}
       orderProgress={orderProgress} firstContract={firstContract}
-      collectionStatus={collectionStatus} tickets={gacha.tickets}
+      collectionStatus={collectionStatus} tickets={gachaStatus==='ok'?gacha.tickets:null}
       ownedContractCount={ownedContractCount}/>
 
     {/* The hotspot owns its hover/focus hint in gothic-polish.css. The generic

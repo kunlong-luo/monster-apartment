@@ -6,7 +6,7 @@ import {GAME_UI_RELEASE} from '@/core/game-release';
 export type SummonUtility='bag'|'mail'|'notice'|'settings';
 /** Displays actual resource balances supplied by the summon screen. */
 const SummonHeaderInner=({tickets,crystals,moonstones,onOpenResources,onUtility}:{
-  tickets:number;crystals:number;moonstones:number;
+  tickets:number|null;crystals:number|null;moonstones:number|null;
   onOpenResources:()=>void;onUtility:(kind:SummonUtility)=>void;
 })=>{
   return (
@@ -34,7 +34,7 @@ const SummonHeaderInner=({tickets,crystals,moonstones,onOpenResources,onUtility}
           >
             <Ticket aria-hidden="true" size={16} strokeWidth={1.6} className="shrink-0 text-[#e8c695]"/>
             <span data-testid="collection-tickets" className="font-semibold text-xs sm:text-sm">
-              {tickets}
+              {tickets??'—'}
             </span>
             <span className="flex size-4 items-center justify-center rounded-full bg-[#462135] text-[10px] text-[#ffc66e]">
               +
@@ -42,28 +42,28 @@ const SummonHeaderInner=({tickets,crystals,moonstones,onOpenResources,onUtility}
           </button>
 
           {/* Blood Crystals */}
-          <button type="button" aria-label="查看血晶来源"
+          <button type="button" aria-label="查看历史血晶说明" title="历史血晶 · 无现行获取入口"
             onClick={() => onOpenResources()}
             className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[#b88c5888] bg-[#22101ecc] px-2.5 py-1 text-xs text-[#ffe1bc] shadow-md hover:border-[#ffd699]"
           >
             <Droplets aria-hidden="true" size={16} strokeWidth={1.6} className="shrink-0 text-[#d58a9c]"/>
             <span className="font-semibold text-xs sm:text-sm">
-              {crystals.toLocaleString()}
+              {crystals?.toLocaleString()??'—'}
             </span>
             <span className="flex size-4 items-center justify-center rounded-full bg-[#462135] text-[10px] text-[#ffc66e]">
-              +
+              旧
             </span>
           </button>
 
           {/* Moonstones */}
-          <button type="button" aria-label="查看月光石来源"
+          <button type="button" aria-label="查看历史月光石说明" title="历史月光石 · 暂无用途"
             onClick={() => onOpenResources()}
             className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[#b88c5888] bg-[#22101ecc] px-2.5 py-1 text-xs text-[#ffe1bc] shadow-md hover:border-[#ffd699]"
           >
             <Gem aria-hidden="true" size={16} strokeWidth={1.6} className="shrink-0 text-[#c0b8dc]"/>
-            <span className="font-semibold text-xs sm:text-sm">{moonstones}</span>
+            <span className="font-semibold text-xs sm:text-sm">{moonstones??'—'}</span>
             <span className="flex size-4 items-center justify-center rounded-full bg-[#462135] text-[10px] text-[#ffc66e]">
-              +
+              旧
             </span>
           </button>
 

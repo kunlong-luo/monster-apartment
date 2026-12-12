@@ -120,8 +120,12 @@ test('PC HUD keeps a compact corner apartment shortcut plus seven-place atlas',a
   await page.getByTestId('scene-navigation-toggle').click();
   await expect(page.getByRole('navigation',{name:'游戏七个正式地点'}).getByRole('link')).toHaveCount(7);
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('collection-summon').locator('svg')).toHaveCount(2);
-  await expect(page.getByTestId('collection-summon-ten').locator('svg')).toHaveCount(2);
+  // A new save has no historical blood crystals: display only the real ticket cost.
+  await expect(page.getByTestId('collection-tickets')).toHaveText('3');
+  await expect(page.getByTestId('collection-summon').locator('svg')).toHaveCount(1);
+  await expect(page.getByTestId('collection-summon-ten').locator('svg')).toHaveCount(1);
+  await expect(page.getByTestId('collection-summon').locator('.summon-cinematic-cost')).toHaveText('× 1');
+  await expect(page.getByTestId('collection-summon-ten').locator('.summon-cinematic-cost')).toHaveText('× 10');
   await page.addStyleTag({content:'nextjs-portal{display:none!important}'});
   await page.screenshot({path:'test-results/desktop-summon-v377.png',animations:'disabled'});
 });
