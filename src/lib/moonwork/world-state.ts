@@ -1,11 +1,11 @@
 'use client';
 
 import {create} from 'zustand';
-import {newWorkshop} from '../../../engine/src/workshop-engine';
+import {newWorkshop,validWorkshop} from '../../../engine/src/workshop-engine';
 import type {WorkshopState} from '../../../engine/src/workshop-engine';
 import type {WorkshopSelectionSnapshot} from '../../../engine/src/workshop-runtime-contract';
 import {CHANGE_EVENT,SAVE_KEY,parseSavedWorld} from './world-store';
-import {withWorkshopSaveLock,subscribeSaveNotifications,beginWorkshopDeviceEpoch} from '../../../engine/src/workshop-save-transaction';
+import {withWorkshopSaveLock,subscribeSaveNotifications,beginWorkshopDeviceEpoch,writeDomainSaveLocked} from '../../../engine/src/workshop-save-transaction';
 import {mirrorWorkshopSave,readWorkshopBackup,retryWorkshopMirror} from './world-database';
 
 export const EMPTY_SELECTION:WorkshopSelectionSnapshot={
@@ -74,8 +74,10 @@ export function ensureWorkshopWorld():Promise<WorkshopState|null>{
       if(latest!==null)return parseSavedWorld(latest);
       if(backup.status!=='valid'&&backup.status!=='missing')return null;
       const world=beginWorkshopDeviceEpoch(backup.status==='valid'?backup.world:newWorkshop());
-      window.localStorage.setItem(SAVE_KEY,JSON.stringify(world));
-      window.dispatchEvent(new Event(CHANGE_EVENT));
+      const status=writeDomainSaveLocked(window.localStorage,SAVE_KEY,null,world,validWorkshop);
+      if(status!=='applied')return null;
+      try{window.dispatchEvent(new Event(CHANGE_EVENT));}
+      catch{/* Observers cannot undo a successful initialization. */}
       return world;
     });
     return result.status==='ok'?result.value:null;

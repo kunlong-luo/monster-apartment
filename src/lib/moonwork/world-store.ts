@@ -19,7 +19,7 @@ export function worldCommand(world:WorkshopState,action:WorldAction):WorldComman
     return {type:action,target:contractTarget(action==='premium'?world.order:world.patron),expectedEpoch:world.deviceEpoch};
   return {type:action,expectedDay:world.day,expectedEpoch:world.deviceEpoch};
 }
-export type ActionStatus='applied'|'missing'|'unavailable'|'stale'|'blocked'|'error';
+export type ActionStatus='applied'|'missing'|'corrupt'|'unsupported-version'|'unavailable'|'stale'|'blocked'|'pending'|'error';
 /** One authoritative domain reducer shared by town, orders and warehouse. */
 export function reduceWorldAction(world:WorkshopState,action:WorldAction):WorkshopState {
   return action==='accept'?acceptPatronCommission(world):
@@ -43,5 +43,6 @@ export async function commitWorldAction(
     },onApplied
   );
   return status==='unchanged'?(stale?'stale':'blocked'):
-    status==='applied'||status==='missing'||status==='unavailable'?status:'error';
+    status==='applied'||status==='missing'||status==='unavailable'||status==='corrupt'||
+    status==='unsupported-version'||status==='pending'?status:status==='conflict'?'stale':'error';
 }

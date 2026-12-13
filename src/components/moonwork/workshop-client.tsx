@@ -9,7 +9,7 @@ import {GothicResourcePill} from '@/components/game/gothic-hud';
 import {useWorkshopWorld} from './world-save-react';
 import {SAVE_KEY, CHANGE_EVENT, parseSavedWorld} from '@/lib/moonwork/world-store';
 import {readWorkshopBackup,type WorkshopBackupRead} from '@/lib/moonwork/world-database';
-import {withWorkshopSaveLock,beginWorkshopDeviceEpoch} from '../../../engine/src/workshop-save-transaction';
+import {withWorkshopSaveLock,beginWorkshopDeviceEpoch,writeDomainSaveLocked} from '../../../engine/src/workshop-save-transaction';
 import {setWorkshopAutoEnabled,setWorkshopAutoContractEnabled} from '@/lib/moonwork/workshop-auto-runtime';
 import {WorkshopContractPanel} from './workshop-contract-panel';
 import {WorkshopShiftPanel} from './workshop-shift-panel';
@@ -17,7 +17,7 @@ import {WorkshopStageContainer} from './workshop-stage-container';
 import {WorkshopMachineArtReview} from './workshop-machine-art-review';
 import {WorkshopControls} from './workshop-controls';
 import {workshopDialogue} from '@/lib/moonwork/workshop-dialogue';
-import {newWorkshop,workshopRank} from '../../../engine/src/workshop-engine';
+import {newWorkshop,workshopRank,validWorkshop} from '../../../engine/src/workshop-engine';
 import workshopHall from '../../../public/art/world-scenes/workshop-gothic-hall.webp';
 import moonveilPortrait from '../../../public/art/characters/yuesha/yuesha-portrait-v3.webp';
 import yueshaBust from '../../../public/art/characters/yuesha/yuesha-bust-v3.webp';
@@ -102,6 +102,8 @@ export function WorkshopClient() {
       setAutoContractError(result==='unavailable'?'自动履约要求先开启自动生产和安全多标签协调。':
         result==='stale'?'存档世代已更新，请重新确认自动履约。':
         result==='missing'?'工坊存档尚未就绪。':
+        result==='corrupt'||result==='unsupported-version'?'工坊存档异常，原始内容已保留。':
+        result==='pending'?'自动委托结果暂未确认，请核对当前状态，不要重复操作。':
         result==='error'?'自动委托操作未能写入存档，请重试。':'');
     });
   };
@@ -110,6 +112,8 @@ export function WorkshopClient() {
       setAutoError(outcome==='unavailable'?'请先派工，或使用支持安全多标签协调的浏览器。':
         outcome==='stale'?'存档世代已更新，请重新确认自动生产。':
         outcome==='missing'?'工坊尚未初始化，或旧存档不可用。':
+        outcome==='corrupt'||outcome==='unsupported-version'?'工坊存档异常，原始内容已保留。':
+        outcome==='pending'?'自动生产结果暂未确认，请核对当前状态，不要重复操作。':
         outcome==='error'?'存档写入失败，自动生产状态未改变。':'');
     });
   };
@@ -154,9 +158,8 @@ export function WorkshopClient() {
     void withWorkshopSaveLock(navigator.locks,()=>{
       const latest=window.localStorage.getItem(SAVE_KEY);
       // Another tab may already have recovered or replaced this save.
-      if(latest!==expectedRaw||parseSavedWorld(latest))return false;
-      window.localStorage.setItem(SAVE_KEY,JSON.stringify(beginWorkshopDeviceEpoch(backup)));
-      return true;
+      if(latest!==expectedRaw||parseSavedWorld(latest))return 'stale' as const;
+      return writeDomainSaveLocked(window.localStorage,SAVE_KEY,expectedRaw,beginWorkshopDeviceEpoch(backup),validWorkshop);
     }).then(result=>{
       if(result.status!=='ok'){
         setError(result.status==='unavailable'
@@ -164,12 +167,15 @@ export function WorkshopClient() {
           :'存档恢复未完成：安全存档事务失败，请检查本地存储权限或可用空间。');
         return;
       }
-      if(!result.value){
-        setError('存档恢复未完成：存档已在其它标签页更新，请刷新后检查。');
+      if(result.value!=='applied'){
+        setError(result.value==='pending'?'存档恢复结果暂未确认，请刷新并核对当前进度，不要重复恢复。':
+          result.value==='stale'?'存档恢复未完成：存档已在其它标签页更新，请刷新后检查。':
+          '存档恢复未完成，请检查原档及存储权限。');
         return;
       }
       invalidSaveRawRef.current=null;
-      window.dispatchEvent(new Event(CHANGE_EVENT));
+      try{window.dispatchEvent(new Event(CHANGE_EVENT));}
+      catch{/* A committed recovery is not reversed by an observer. */}
       setBlockedSave(false);
       setRuntimeReady(false);
       setRecoveryVersion(version=>version+1);
@@ -182,9 +188,8 @@ export function WorkshopClient() {
     // Even a deliberate reset must not destroy progress another tab has
     // recovered since this modal first detected the broken save.
     void withWorkshopSaveLock(navigator.locks,()=>{
-      if(window.localStorage.getItem(SAVE_KEY)!==expectedRaw)return false;
-      window.localStorage.setItem(SAVE_KEY,JSON.stringify(beginWorkshopDeviceEpoch(newWorkshop())));
-      return true;
+      if(window.localStorage.getItem(SAVE_KEY)!==expectedRaw)return 'stale' as const;
+      return writeDomainSaveLocked(window.localStorage,SAVE_KEY,expectedRaw,beginWorkshopDeviceEpoch(newWorkshop()),validWorkshop);
     }).then(result=>{
       if(result.status!=='ok'){
         setError(result.status==='unavailable'
@@ -192,12 +197,15 @@ export function WorkshopClient() {
           :'重新开始未执行：安全存档事务失败，请检查本地存储权限或可用空间。');
         return;
       }
-      if(!result.value){
-        setError('重新开始未执行：存档可能已在其它标签页更新。请刷新后检查。');
+      if(result.value!=='applied'){
+        setError(result.value==='pending'?'重置结果暂未确认，请刷新并核对当前进度，不要重复重置。':
+          result.value==='stale'?'重新开始未执行：存档可能已在其它标签页更新。请刷新后检查。':
+          '重新开始未完成，请检查原档及存储权限。');
         return;
       }
       invalidSaveRawRef.current=null;
-      window.dispatchEvent(new Event(CHANGE_EVENT));
+      try{window.dispatchEvent(new Event(CHANGE_EVENT));}
+      catch{/* A committed recovery is not reversed by an observer. */}
       setBlockedSave(false);
       setRuntimeReady(false);
       setRecoveryVersion(version=>version+1);

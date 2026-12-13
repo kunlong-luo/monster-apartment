@@ -32,7 +32,7 @@ describe('Next world routes share the V2 deterministic save contract',()=>{
     expect(await commitWorldAction(storage,worldCommand(parseSavedWorld(storage.getItem(SAVE_KEY))??newWorkshop(),'accept'),locks)).toBe('missing');
     expect(map.size).toBe(0);
     storage.setItem(SAVE_KEY,'{invalid');
-    expect(await commitWorldAction(storage,worldCommand(parseSavedWorld(storage.getItem(SAVE_KEY))??newWorkshop(),'import'),locks)).toBe('missing');
+    expect(await commitWorldAction(storage,worldCommand(parseSavedWorld(storage.getItem(SAVE_KEY))??newWorkshop(),'import'),locks)).toBe('corrupt');
     expect(storage.getItem(SAVE_KEY)).toBe('{invalid');
   });
   it('accepts a real guest order and pays for imports from the shared warehouse',async()=>{

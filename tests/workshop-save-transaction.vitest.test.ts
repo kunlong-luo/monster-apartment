@@ -1,8 +1,8 @@
 import {describe,expect,it,vi} from 'vitest';
-import {newWorkshop,resetWorkshop,runShift,upgradeMachine,salvageMachine,assignWorker,moveMachine,placeMachine,buyTownSupply} from '../engine/src/workshop-engine';
+import {newWorkshop,validWorkshop,resetWorkshop,runShift,upgradeMachine,salvageMachine,assignWorker,moveMachine,placeMachine,buyTownSupply} from '../engine/src/workshop-engine';
 import {startWorkshopAuto,simulateWorkshopAutoUntil,workshopAutoLayout} from '../engine/src/workshop-auto-production';
 import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK,parseWorkshopSnapshot,transactWorkshopSave,
-  writeWorkshopSnapshot,withWorkshopSaveLock,subscribeSaveNotifications,beginWorkshopDeviceEpoch} from '../engine/src/workshop-save-transaction';
+  writeWorkshopSnapshot,withWorkshopSaveLock,subscribeSaveNotifications,beginWorkshopDeviceEpoch,decodeDomainSave,readDomainSave,writeDomainSaveLocked} from '../engine/src/workshop-save-transaction';
 import {plotTarget,matchesPlotTarget} from '../engine/src/workshop-runtime-contract';
 import {workshopStagePlotPatch} from '../engine/src/workshop-stage-diff';
 import {reduceWorldAction,commitWorldAction,worldCommand} from '../src/lib/moonwork/world-store';
@@ -85,7 +85,7 @@ describe('R05 exclusive V2 world save transactions',()=>{
       const raw=JSON.stringify({...base,last});
       const s=storage(raw);
       expect(parseWorkshopSnapshot(raw)).toBeNull();
-      expect(await transactWorkshopSave(s,locks,runShift)).toBe('missing');
+      expect(await transactWorkshopSave(s,locks,runShift)).toBe('corrupt');
       expect(s.getItem(WORKSHOP_SAVE_KEY)).toBe(raw);
     }
     const delivered=runShift({...base,day:5,warehouse:{core:2}});
@@ -100,7 +100,7 @@ describe('R05 exclusive V2 world save transactions',()=>{
   it('protects invalid saves, missing locks and stale snapshots',async()=>{
     const {locks}=queuedLocks();
     const corrupted=storage('{not-json');
-    expect(await transactWorkshopSave(corrupted,locks,runShift)).toBe('missing');
+    expect(await transactWorkshopSave(corrupted,locks,runShift)).toBe('corrupt');
     expect(corrupted.getItem(WORKSHOP_SAVE_KEY)).toBe('{not-json');
     const s=storage(JSON.stringify(newWorkshop()));
     const old=s.getItem(WORKSHOP_SAVE_KEY);
@@ -391,5 +391,56 @@ describe('U10 save notification bridge',()=>{
       doc.dispatchEvent(new Event('visibilitychange'));
       expect(callback).toHaveBeenCalledTimes(6);
     }finally{detach();vi.unstubAllGlobals();}
+  });
+});
+
+describe('I06 common domain read and commit contract',()=>{
+  it('distinguishes missing, unavailable, corrupt and future bytes without writing',async()=>{
+    const {locks}=queuedLocks();
+    const raw=JSON.stringify({...newWorkshop(),version:99});
+    const store=storage(raw);
+    const reducer=vi.fn(runShift);
+    expect(decodeDomainSave(null,2,validWorkshop).status).toBe('confirmed-missing');
+    expect(decodeDomainSave(undefined,2,validWorkshop).status).toBe('unavailable');
+    expect(decodeDomainSave('{bad',2,validWorkshop).status).toBe('corrupt');
+    expect(readDomainSave(store,WORKSHOP_SAVE_KEY,2,validWorkshop)).toEqual({status:'unsupported-version',raw});
+    expect(await transactWorkshopSave(store,locks,reducer)).toBe('unsupported-version');
+    expect(reducer).not.toHaveBeenCalled();
+    expect(store.getItem(WORKSHOP_SAVE_KEY)).toBe(raw);
+    const denied={getItem:()=>{throw Error('denied');},setItem:vi.fn()};
+    expect(await transactWorkshopSave(denied,locks,reducer)).toBe('unavailable');
+    expect(denied.setItem).not.toHaveBeenCalled();
+  });
+  it('confirms exact bytes even after a thrown write or notification',async()=>{
+    const initial=newWorkshop(),raw=JSON.stringify(initial),next=runShift(initial);
+    const base=storage(raw),{locks}=queuedLocks();
+    const throwsAfterWrite={getItem:base.getItem,setItem:(key:string,value:string)=>{
+      base.setItem(key,value);throw Error('observer after write');
+    }};
+    expect(await transactWorkshopSave(throwsAfterWrite,locks,()=>next,()=>{throw Error('notification');})).toBe('applied');
+    expect(base.getItem(WORKSHOP_SAVE_KEY)).toBe(JSON.stringify(next));
+    const blocked=storage(raw);
+    let wrote=false;
+    const lostAck={getItem:(key:string)=>{if(wrote)throw Error('confirmation denied');return blocked.getItem(key);},
+      setItem:(key:string,value:string)=>{blocked.setItem(key,value);wrote=true;}};
+    expect(await transactWorkshopSave(lostAck,locks,()=>next)).toBe('pending');
+    expect(blocked.getItem(WORKSHOP_SAVE_KEY)).toBe(JSON.stringify(next));
+    const denied={getItem:base.getItem,setItem:()=>{throw Error('quota');}};
+    expect(writeDomainSaveLocked(denied,WORKSHOP_SAVE_KEY,JSON.stringify(next),initial,validWorkshop)).toBe('failed');
+    expect(base.getItem(WORKSHOP_SAVE_KEY)).toBe(JSON.stringify(next));
+  });
+  it('does not run a busy tick or rewrite unchanged legacy bytes',async()=>{
+    const raw=JSON.stringify({...newWorkshop(),legacyNote:{keep:true}});
+    const base=storage(raw),{locks}=queuedLocks();
+    const set=vi.spyOn(base,'setItem');
+    const busy={request:(_name:string,_opts:unknown,cb:(lock:null)=>unknown)=>Promise.resolve(cb(null))} as unknown as LockManager;
+    const reducer=vi.fn(runShift);
+    expect(await transactWorkshopSave(base,busy,reducer,undefined,{ifAvailable:true})).toBe('busy');
+    expect(reducer).not.toHaveBeenCalled();
+    expect(await transactWorkshopSave(base,locks,w=>w)).toBe('unchanged');
+    expect(set).not.toHaveBeenCalled();
+    expect(base.getItem(WORKSHOP_SAVE_KEY)).toBe(raw);
+    expect(await transactWorkshopSave(base,locks,runShift)).toBe('applied');
+    expect(JSON.parse(base.getItem(WORKSHOP_SAVE_KEY)!)).toMatchObject({legacyNote:{keep:true}});
   });
 });
