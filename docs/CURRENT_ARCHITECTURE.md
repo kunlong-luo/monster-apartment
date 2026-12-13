@@ -1,6 +1,6 @@
 # 当前架构（R12.91 复审）
 
-> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01–I03 原定范围已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，I03 修复基线 c1f3df0 四项 CI 全绿（327 Vitest、277 浏览器通过/3 跳过），I04 原定范围已通过并关闭（PR #67 合并 9281a4b，Quality/Pages 成功，线上七路由核验通过；临时分支清理待用户执行），当前唯一任务 I05（共同事务与旧专项存档迁移设计已冻结，文档验收待核），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
+> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01–I03 原定范围已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，I03 修复基线 c1f3df0 四项 CI 全绿（327 Vitest、277 浏览器通过/3 跳过），I04 原定范围已通过并关闭（PR #67 合并 9281a4b，Quality/Pages 成功，线上七路由核验通过；临时分支清理待用户执行），I05 共同事务与旧专项存档迁移设计已通过并关闭，下一唯一待办 I06（尚未启动），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
 
 现行架构以 V3.109.0、R12.90 主线 `ef5aa5bc01c2d54d52ab7a666ebe3dcafaff7132` 为证据基线。实际 Quality 92/92 组件及样式可达、19 份 CSS、321/321 Vitest；历史实现记录不用于推断当前资产或数量。评分及后续重构优先级见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。
 
@@ -85,7 +85,7 @@
 
 历史候选、两类旧断言失败、早期网络阻塞及第三轮绘制诊断设计见[固定合并时架构记录](https://github.com/kunlong-luo/monster-apartment/blob/9281a4b28c7e0b7c9f7d1ddd9429ca88589da443/docs/CURRENT_ARCHITECTURE.md#i04--经济资源来源用途与权威账本2026-12-11阶段性源码核查阻塞未关闭)及 [PR 验收记录](https://github.com/kunlong-luo/monster-apartment/pull/67#issuecomment-7648403339)，不重复复制历史状态或重新开任务。
 
-## I05 · 共同事务与旧专项存档迁移设计（2026-12-12，设计冻结，文档验收待核）
+## I05 · 共同事务与旧专项存档迁移设计（2026-12-12，已通过并关闭）
 
 **范围与事实基线。** 固定 [619d6a9](https://github.com/kunlong-luo/monster-apartment/commit/619d6a9aefe00cf7f7aa6c483cecaae0b63eaa98)，其 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954109900)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954181561) 均成功；I04 合并 9281a4b 的额外 [Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/48953229395)、[Gameplay full](https://github.com/kunlong-luo/monster-apartment/actions/runs/48953229417) 亦已 success。I05 仅设计，不实施 I06，不改变存档/运行代码/价格/概率/奖励/装备/剧情/原画/路由。分支实查 main 与已合并的 i04-resource-acceptance（d593050，main 祖先），本轮不创建或复用临时验收分支；仍由用户删除。已读取 AGENTS、PRODUCT、DESIGN、docs/README、迭代手册、风险台账及下列现行实现和专项测试；完整 Git 树未截断。本轮为职责与风险定向源码核查，非所有动态读写调用的全仓证明；I06 实施前须补齐触及路径的调用审计。
 
@@ -148,7 +148,7 @@ I06 先以各领域守卫验证合法日志中的 after 及非 null before，再
 | 浏览器／实际存档 | 复用 [cinematic-summon.spec.ts](../e2e/cinematic-summon.spec.ts) 等真实跨标签、关闭/renderer crash、刷新、前后台恢复、工坊备份/重置、图鉴/私室；补缺失一键与历史非零、重复打开不发奖、旧页面同锁交错与 stale 命令。覆盖 1440×900、390×844，真实截图仅在 UI 状态有改动时专项验证，保留像素门禁。 |
 | 发布 | 先在可执行锁定依赖环境验证 TypeScript/Lint/Vitest/构建及定向浏览器；I06 高风险须同 SHA Quality、Desktop、Gameplay full 零失败零 flaky 与必要人工双端证据，合并后 Quality/Pages 和线上入口；不可利用 main 自动发布绕开。无验证环境须停并另获一次性候选授权，不能复用旧分支。 |
 
-**I05 完成判定。** 上述兼容优先决策、键/字段权威、锁与日志状态机、失败/重试、原档保留、旧客户端边界、I06 实施顺序及测试矩阵已写入现行架构；风险台账同步。此次只有文档设计与定向源码核对，不执行迁移、不新增测试或改运行代码；不声称运行时新协议已实现或全部旧档已验证。两份文档提交的常规 Quality/Pages 待核，核验后关闭 I05 设计任务；下一唯一待办 I06（实现迁移验证与事务边界），不在本轮实施。玩家入口仍为工坊恢复、七地点、图鉴召唤与收藏；不新增管理页面。I04 早帧视觉欠账独立保留。
+**I05 完成判定。** 上述兼容优先决策、键/字段权威、锁与日志状态机、失败/重试、原档保留、旧客户端边界、I06 实施顺序及测试矩阵已写入现行架构；风险台账同步。此次只有文档设计与定向源码核对，不执行迁移、不新增测试或改运行代码；不声称运行时新协议已实现或全部旧档已验证。设计基线 [b2a4ab3](https://github.com/kunlong-luo/monster-apartment/commit/b2a4ab364afaf8dfe0f5d5f7b3430da22270b4c6) 同 SHA [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49042886345)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49042965196) 均 success；原定 I05 设计范围已通过并关闭。本次仅更新两份现有 Markdown 的状态及证据，新文档 SHA 常规 Quality/Pages 另核。下一唯一待办 I06（实现迁移验证与事务边界），另会话实施；I06 属高风险运行改动，必须先核查实际执行环境及提交前验证通道，不可把 I04 的一次性分支授权沿用至 I06。玩家入口仍为工坊恢复、七地点、图鉴召唤与收藏；不新增管理页面。I04 早帧视觉欠账独立保留。
 
 
 ## R12.68 · 组件引用关系

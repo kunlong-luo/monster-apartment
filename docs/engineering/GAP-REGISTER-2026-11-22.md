@@ -6,9 +6,9 @@
 
 状态：待办 / 候选（已提交但未验）/ 通过（有同 SHA 证据）/ 阻塞。一个任务或一个不可分割的缺陷簇完成后更新此表；先验收前置再继续，未通过不扩展。无需另建任务文档；涉及后续产品设计的具体数值在实施前验证，不提前伪造。
 
-**2026-12-12 当前权威状态（覆盖下方历史候选记录）：** U01–U16、I01–I04 原定范围均通过并关闭。I04 合并 9281a4b 的 Quality/Pages/Desktop/Gameplay full 均 success，收口文档 [619d6a9](https://github.com/kunlong-luo/monster-apartment/commit/619d6a9aefe00cf7f7aa6c483cecaae0b63eaa98) 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954109900)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954181561) 均 success。I04 临时分支 i04-resource-acceptance 仍待用户删除（无独有未合并变更）；不重开 I04。当前唯一任务 **I05 设计共同事务与旧专项存档迁移（设计冻结、文档验收待核）**。I06 待 I05 收口后另会话执行，不提前实现、不重评商业发行。
+**2026-12-12 当前权威状态（覆盖下方历史候选记录）：** U01–U16、I01–I04 原定范围均通过并关闭。I04 合并 9281a4b 的 Quality/Pages/Desktop/Gameplay full 均 success，收口文档 [619d6a9](https://github.com/kunlong-luo/monster-apartment/commit/619d6a9aefe00cf7f7aa6c483cecaae0b63eaa98) 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954109900)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954181561) 均 success。I04 临时分支 i04-resource-acceptance 仍待用户删除（无独有未合并变更）；不重开 I04。设计基线 [b2a4ab3](https://github.com/kunlong-luo/monster-apartment/commit/b2a4ab364afaf8dfe0f5d5f7b3430da22270b4c6) 同 SHA [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49042886345)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49042965196) 均 success；原定 I05 设计范围已通过并关闭。 下一唯一待办 **I06 实现迁移验证与事务边界（尚未启动）**。本次纯文档收口 SHA 常规 Quality/Pages 另核；不重评商业发行。
 
-**I05 设计结论及风险（2026-12-12）：** 固定 619d6a9 未截断树，定向核对工坊锁/事务、Pixi 命令、自动生产、经营恢复和 Dexie 镜像、剧情/收藏/召唤、V1 双键恢复日志、GameStorage 便利入口、现行守卫及已有测试。冻结方案为保留四领域原键/版本与共同 Web Lock、原 V1 召唤日志，以逻辑兼容解码及统一事务合同收敛而非物理合库；不新建钱包或 mutex。明确缺档/坏档/未知版本/不可用/pending，单键与双键恢复矩阵、先验资格/锁内重读、第三态不覆盖、原始字节保护、ACK 丢失不自动重放、真实高水位及业务目标幂等、旧客户端兼容限制与 I06 验收清单见[现行架构 I05](../CURRENT_ARCHITECTURE.md)。重点风险：召唤/收藏单键缺失导致误补新档、日志只有外形验证、历史 history/ownedIds/marker 内容兼容差异、GameStorage fallback 混淆缺失和访问失败、独立备份不代表跨域原子性、旧页面无法自动遵守新增协议；I06 先用实际 fixture 和故障注入证明，不凭有限历史回填收藏或余额。旧 Cozy 不兑换/删除；不提前实施新跨域奖励、schema 转换或全域备份。I05 只改两份既有 Markdown，无运行改动、新增测试、依赖或分支；实际迁移及测试未运行，文档 Quality/Pages 成功后关闭设计任务。
+**I05 设计结论及风险（2026-12-12）：** 固定 619d6a9 未截断树，定向核对工坊锁/事务、Pixi 命令、自动生产、经营恢复和 Dexie 镜像、剧情/收藏/召唤、V1 双键恢复日志、GameStorage 便利入口、现行守卫及已有测试。冻结方案为保留四领域原键/版本与共同 Web Lock、原 V1 召唤日志，以逻辑兼容解码及统一事务合同收敛而非物理合库；不新建钱包或 mutex。明确缺档/坏档/未知版本/不可用/pending，单键与双键恢复矩阵、先验资格/锁内重读、第三态不覆盖、原始字节保护、ACK 丢失不自动重放、真实高水位及业务目标幂等、旧客户端兼容限制与 I06 验收清单见[现行架构 I05](../CURRENT_ARCHITECTURE.md)。重点风险：召唤/收藏单键缺失导致误补新档、日志只有外形验证、历史 history/ownedIds/marker 内容兼容差异、GameStorage fallback 混淆缺失和访问失败、独立备份不代表跨域原子性、旧页面无法自动遵守新增协议；I06 先用实际 fixture 和故障注入证明，不凭有限历史回填收藏或余额。旧 Cozy 不兑换/删除；不提前实施新跨域奖励、schema 转换或全域备份。I05 只改两份既有 Markdown，无运行改动、新增测试、依赖或分支；实际迁移及新增行为测试未运行。设计基线 [b2a4ab3](https://github.com/kunlong-luo/monster-apartment/commit/b2a4ab364afaf8dfe0f5d5f7b3430da22270b4c6) 同 SHA [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49042886345)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49042965196) 均 success；原定 I05 设计范围已通过并关闭。 I06 必须按冻结矩阵完成实现与实际验证；保留原有 I04 视觉欠账与临时分支待用户清理状态，不因设计验收通过而宣称迁移完成。
 
 **I04 最终验收：** [第三轮候选 d593050](https://github.com/kunlong-luo/monster-apartment/commit/d593050cf0e9a90f40e9b9603f7c3b4a0eb7cb65) 同 SHA [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48909974858)、[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/48909974856)、[Gameplay full](https://github.com/kunlong-luo/monster-apartment/actions/runs/48909974845)、[Pixel](https://github.com/kunlong-luo/monster-apartment/actions/runs/48909974837) 均 success；63/63 文件、331/331 Vitest、30/30 桌面四场景、281 browser passed/3 skipped/0 failed/0 flaky。 [PR #67](https://github.com/kunlong-luo/monster-apartment/pull/67) 保留祖先合并为 [9281a4b](https://github.com/kunlong-luo/monster-apartment/commit/9281a4b28c7e0b7c9f7d1ddd9429ca88589da443)，候选与主线完整 Git tree 均为 f46e7609c1703ff027c9bf56e3d8e86c78cb6fcb。主线 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48953229429)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/48953312620) 同 SHA success；额外主线 [Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/48953229395) success、[Gameplay](https://github.com/kunlong-luo/monster-apartment/actions/runs/48953229417) in_progress，不冒称通过。线上实时无缓存读取七路由 /、/apartment/、/workshop/、/town/、/orders/、/characters/、/warehouse/ 均 HTTP 200 且有实际游戏正文；五个经营/人物页面及仓库显示新档 100 星币/0 晶核，图鉴 0/5，召唤 [正式入口](https://kunlong-luo.github.io/monster-apartment/characters/#summon-screen) 同样 HTTP 200，V3.109.0、3+0旧0旧、单次 ×1/十连 ×10、五卡概率 1/5/17/31/46%、0/5 收录，证实本次 I04 展示已部署。线上内容核验不等于在线交易或完整交互试玩。
 
@@ -55,7 +55,7 @@
 | U15 | 完整回归 | U14 | 同 SHA Quality、Desktop、Pixel、Gameplay full 全通过，0 flaky | 通过（33287e6 同 SHA 四项 CI，324/324 Vitest；275/278 browser，3 skipped、0 failed、0 flaky） |
 | U16 | 合并发布 | U15 | PR 合并，main 同 SHA Quality/Pages 与线上核验 | 通过（5146909 四项 CI；6369958 合并/Quality/Pages、线上七路由 HTTP 200 + 内容核验；仅 main） |
 
-### I · 人物与成长统一（I01–I04 已关闭；当前 I05 设计冻结待文档验收）
+### I · 人物与成长统一（I01–I05 已关闭；下一唯一待办 I06，未启动）
 
 | ID | 任务 | 前置 | 验收 |
 | --- | --- | --- | --- |
@@ -63,8 +63,8 @@
 | I02 | 收敛重复角色定义（通过，已关闭） | I01 | 公寓/大厅/图鉴/派工同源名称、身份与肖像；20 文件、PR #66 合并 d4a01d7，正式 326/326 Vitest、275 浏览器通过/3 跳过、主线六项 CI 成功；临时分支已清理 |
 | I03 | 明确剧情访问与契约拥有规则（通过，已关闭） | I02 | 四私室无卡访问、月纱单/双卡同人、装备/旧档/经济/召唤不回归；c1f3df0 四项 CI 成功，327/327 Vitest，277 passed/3 skipped/0 failed/0 flaky；两类断言问题已正式复验通过 |
 | I04 | 明确星币、晶核、召唤券、碎片来源及用途（通过，已发布并关闭） | I03 | 290 份字面审计；d593050 四项 CI 成功，331 Vitest、281 浏览器通过/3 跳过；双端实际像素与截图验收；9281a4b Quality/Pages/线上七路由和召唤内容核验通过；早帧视觉欠账独立保留，临时分支待用户清理 |
-| I05 | 设计共同事务与旧专项存档迁移（设计冻结、文档验收待核） | I04 | 现行四域权威/旧键版本、共同锁、V1 双键日志状态机、缺失域/失败/重试/幂等/原档保留与旧客户端限制，I06 冻结验证矩阵；仅文档设计，未实施 |
-| I06 | 实现迁移验证与事务边界 | I05 | 旧档、损坏、重复执行、跨标签测试通过 |
+| I05 | 设计共同事务与旧专项存档迁移（设计通过、已关闭） | I04 | 现行四域权威/旧键版本、共同锁、V1 双键日志状态机、缺失域/失败/重试/幂等/原档保留与旧客户端限制，I06 冻结验证矩阵；b2a4ab3 Quality/Pages 成功，仅设计通过，未实施迁移 |
+| I06 | 实现迁移验证与事务边界（下一唯一待办，未启动） | I05 | 旧档、损坏、重复执行、跨标签测试通过 |
 | I07 | 连接真实经营奖励与人物成长 | I06 | 一次合法交付触发一次真实奖励 |
 | I08 | 连接召唤结算与收藏 | I06 | 保留概率、保底、十连、扣费和重复卡奖励 |
 | I09 | 连接装备打造与人物属性 | I07–08 | 真实材料扣除、装备归属和属性计算 |
