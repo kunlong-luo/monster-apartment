@@ -85,6 +85,12 @@
 
 历史候选、两类旧断言失败、早期网络阻塞及第三轮绘制诊断设计见[固定合并时架构记录](https://github.com/kunlong-luo/monster-apartment/blob/9281a4b28c7e0b7c9f7d1ddd9429ca88589da443/docs/CURRENT_ARCHITECTURE.md#i04--经济资源来源用途与权威账本2026-12-11阶段性源码核查阻塞未关闭)及 [PR 验收记录](https://github.com/kunlong-luo/monster-apartment/pull/67#issuecomment-7648403339)，不重复复制历史状态或重新开任务。
 
+## I06 · 迁移验证与事务边界（2026-12-12，前置通过／实施阻塞）
+
+固定 [1184bd3](https://github.com/kunlong-luo/monster-apartment/commit/1184bd3dacefab185260426f73dce844b3d48863) 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49043223565)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49043298525) 同 SHA success，I05 文档收口通过。分支实查 main 与 i04-resource-acceptance（d593050）；Compare 确认 main 领先4、落后0，旧分支无独有未合并提交，仍待用户通过 [Branches](https://github.com/kunlong-luo/monster-apartment/branches) 删除；不复用旧分支、不重开 I04。
+
+已核对 package.json、Quality 工作流、workshop-save-transaction.ts、summon-transaction.ts、storage-service.ts 与 I05 冻结合同：现有共锁与各领域入口可复用；日志业务内容验证与缺失/访问异常区别仍待 I06 实现。此为定向回读，未完成触及路径的调用审计。实际容器 Node v22.16.0、Chromium 可见，但无仓库工作树、pnpm/bun 可执行入口，`git ls-remote` 失败（Could not resolve host: github.com），未取得锁定依赖及提交前运行验证环境。Quality 仅 main push / PR 触发，main Quality 成功自动发布 Pages，不能以直接主线提交替代高风险验收。按 AGENTS、迭代手册和 I05.5 停止运行改动：不修改生产源码、测试、存档、CI 工作流或依赖，不创建/复用临时分支。未运行迁移、故障注入、定向/完整浏览器或 I06 发布，不计为通过。恢复条件：提供可执行固定仓库与锁定依赖环境，或另获仅 I06 一次性验收分支/PR 授权；先补触及写入路径审计，再按 I05.5 完成验证、同 SHA Quality/Desktop/Gameplay full 零失败零 flaky、必要双端证据与正式主线发布核对。原架构及矩阵不变，I06 为唯一阻塞任务，I07 不启动；不重评产品。此次仅两份现有 Markdown 状态更新，新 SHA 常规 Quality/Pages 另核。
+
 ## I05 · 共同事务与旧专项存档迁移设计（2026-12-12，已通过并关闭）
 
 **范围与事实基线。** 固定 [619d6a9](https://github.com/kunlong-luo/monster-apartment/commit/619d6a9aefe00cf7f7aa6c483cecaae0b63eaa98)，其 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954109900)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954181561) 均成功；I04 合并 9281a4b 的额外 [Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/48953229395)、[Gameplay full](https://github.com/kunlong-luo/monster-apartment/actions/runs/48953229417) 亦已 success。I05 仅设计，不实施 I06，不改变存档/运行代码/价格/概率/奖励/装备/剧情/原画/路由。分支实查 main 与已合并的 i04-resource-acceptance（d593050，main 祖先），本轮不创建或复用临时验收分支；仍由用户删除。已读取 AGENTS、PRODUCT、DESIGN、docs/README、迭代手册、风险台账及下列现行实现和专项测试；完整 Git 树未截断。本轮为职责与风险定向源码核查，非所有动态读写调用的全仓证明；I06 实施前须补齐触及路径的调用审计。
