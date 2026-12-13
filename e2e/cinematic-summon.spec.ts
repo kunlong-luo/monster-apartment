@@ -685,3 +685,27 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     }
   }
 }
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`I06 missing historical collection refuses settlement at ${viewport.width}px`,async({page,context})=>{
+    await page.setViewportSize(viewport);
+    await page.goto('/characters/#summon-screen');
+    await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
+    const raw=JSON.stringify({...INITIAL_GACHA_STATE,tickets:2,totalSummons:1,ownedIds:['brook-tide'],moonstones:7});
+    await page.evaluate(({keys,raw})=>localStorage.setItem(keys.gacha,raw),{keys:u10SummonKeys,raw});
+    await page.reload();
+    const peer=await context.newPage();
+    try{
+      await peer.setViewportSize(viewport);
+      await peer.goto('/characters/#summon-screen');
+      for(const tab of [page,peer]){
+        await expect(tab.getByTestId('collection-tickets')).toHaveText('2');
+        await tab.getByTestId('collection-summon').click();
+        await expect(tab.getByText(/召唤与收藏存档存在缺失冲突/)).toBeVisible();
+        expect(await u10SummonRaw(tab)).toEqual({gacha:raw,collection:null,journal:null});
+      }
+      await page.reload();
+      expect(await u10SummonRaw(page)).toEqual({gacha:raw,collection:null,journal:null});
+    }finally{await peer.close();}
+  });
+}

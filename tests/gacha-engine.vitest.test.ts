@@ -1,6 +1,6 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {GACHA_STATE_KEY,INITIAL_GACHA_STATE,claimProgressTickets,executeSummon,
-  readGachaState,rollSingleGacha,claimTrialTicket,validGachaState,gachaSaveStatus} from '../src/lib/summon/gacha-engine';
+  readGachaState,rollSingleGacha,claimTrialTicket,validGachaState,gachaSaveStatus,selectGachaPool} from '../src/lib/summon/gacha-engine';
 import {decodeGachaSnapshot} from '../src/lib/summon/use-gacha';
 import {COLLECTION_KEY,commitCollection} from '../src/lib/game/character-collection-store';
 import {characterPotentialTier,validCharacterCollection} from '../src/core/character-collection';
@@ -336,5 +336,75 @@ describe('a faithful functional summoning screen',()=>{
     const pity={...INITIAL_GACHA_STATE,pityCountdown:1};
     expect(rollSingleGacha(pity,'mythic-eclipse').character.rarity.startsWith('SSR')).toBe(true);
     expect(rollSingleGacha(pity,'mythic-eclipse').nextPity).toBe(90);
+  });
+});
+
+describe('I06 historical pair and journal protection',()=>{
+  const empty=JSON.stringify({version:1,draws:[],shards:0,inventory:[],equipped:{}});
+  const nonempty=JSON.stringify({version:1,draws:['brook-tide'],shards:3,inventory:[],equipped:{}});
+  it('allows confirmed empty collection with missing summon, and no-draw summon with missing collection',async()=>{
+    saved.set(COLLECTION_KEY,empty);
+    expect(await claimTrialTicket()).toBe(true);
+    expect(saved.get(COLLECTION_KEY)).toBe(empty);
+    saved.delete(COLLECTION_KEY);
+    expect((await executeSummon(1)).success).toBe(true);
+    expect(JSON.parse(saved.get(GACHA_STATE_KEY)!).tickets).toBe(3);
+  });
+  it('blocks missing summon with nonempty collection without reroll, starter grant or forge',async()=>{
+    saved.set(COLLECTION_KEY,nonempty);
+    setProgress(2,1);
+    expect(await claimTrialTicket()).toBe(false);
+    expect(await claimProgressTickets()).toBe(0);
+    expect(await selectGachaPool('bond-echo')).toBe(false);
+    expect(await commitCollection({type:'forge',id:'moon-pendant'})).toEqual({status:'unavailable'});
+    expect((await executeSummon(1)).success).toBe(false);
+    expect(Math.random).not.toHaveBeenCalled();
+    expect(saved.get(COLLECTION_KEY)).toBe(nonempty);
+    expect(saved.has(GACHA_STATE_KEY)).toBe(false);
+    expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
+  });
+  it('blocks missing collection when summon has historical draw evidence',async()=>{
+    const raw=JSON.stringify({...INITIAL_GACHA_STATE,totalSummons:1,ownedIds:['brook-tide'],moonstones:7});
+    saved.set(GACHA_STATE_KEY,raw);
+    setProgress(3,1);
+    expect(await claimTrialTicket()).toBe(false);
+    expect(await claimProgressTickets()).toBe(0);
+    expect(await selectGachaPool('bond-echo')).toBe(false);
+    expect((await executeSummon(1)).success).toBe(false);
+    expect(Math.random).not.toHaveBeenCalled();
+    expect(saved.get(GACHA_STATE_KEY)).toBe(raw);
+    expect(saved.has(COLLECTION_KEY)).toBe(false);
+    expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
+  });
+  it.each(['before-gacha','after-gacha','before-collection','after-collection'] as const)(
+    'never clears or restores a journal with invalid business bytes: %s',async side=>{
+      const before={gacha:JSON.stringify(INITIAL_GACHA_STATE),collection:empty};
+      const after={gacha:JSON.stringify({...INITIAL_GACHA_STATE,tickets:2,totalSummons:1,ownedIds:['brook-tide']}),collection:nonempty};
+      const [phase,key]=side.split('-') as ['before'|'after','gacha'|'collection'];
+      const journal={version:1,before,after};
+      journal[phase][key]='{"version":999}';
+      const raw=JSON.stringify(journal);
+      saved.set(PENDING_SUMMON_KEY,raw);
+      saved.set(GACHA_STATE_KEY,before.gacha);
+      saved.set(COLLECTION_KEY,after.collection);
+      const snapshot=[...saved];
+      expect(await recoverPendingSummon()).toBe(false);
+      expect(await recoverPendingSummon()).toBe(false);
+      expect(await claimTrialTicket()).toBe(false);
+      expect((await executeSummon(1)).success).toBe(false);
+      expect([...saved]).toEqual(snapshot);
+      expect(Math.random).not.toHaveBeenCalled();
+    });
+  it('leaves all bytes unchanged when the journal write is denied',async()=>{
+    const raw=JSON.stringify(INITIAL_GACHA_STATE);
+    saved.set(GACHA_STATE_KEY,raw);
+    vi.spyOn(window.localStorage,'setItem').mockImplementation((key:string,value:string)=>{
+      if(key===PENDING_SUMMON_KEY)throw Error('journal quota');
+      saved.set(key,value);
+    });
+    expect((await executeSummon(1)).success).toBe(false);
+    expect(saved.get(GACHA_STATE_KEY)).toBe(raw);
+    expect(saved.has(COLLECTION_KEY)).toBe(false);
+    expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
   });
 });

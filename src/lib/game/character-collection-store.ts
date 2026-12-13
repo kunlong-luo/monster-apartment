@@ -3,7 +3,7 @@ import {useSyncExternalStore} from 'react';
 import {equipEquipment,forgeEquipment,newCharacterCollection,validCharacterCollection} from '../../core/character-collection';
 import type {CollectionState,GearId} from '../../core/character-collection';
 import type {CharacterId} from '../../core/character-life';
-import {SUMMON_COLLECTION_KEY,SUMMON_COLLECTION_EVENT,readSettledSummonKey,subscribeSummonStorage,withSummonSave} from './summon-transaction';
+import {SUMMON_COLLECTION_KEY,SUMMON_COLLECTION_EVENT,readSettledSummonKey,subscribeSummonStorage,withSummonSave,summonPairStatus} from './summon-transaction';
 
 export const COLLECTION_KEY=SUMMON_COLLECTION_KEY;
 const UNAVAILABLE='__collection-no-storage__';
@@ -35,6 +35,7 @@ export function commitCollection(action:CollectionAction):Promise<CollectionResu
   return withSummonSave<CollectionResult>(()=>{
     const current=decodeCollection(snapshot());
     if(current.status!=='ok')return {status:current.status};
+    if(summonPairStatus()!=='ok')return {status:'unavailable'};
     const s=current.collection;
     const next=action.type==='forge'?forgeEquipment(s,action.id):equipEquipment(s,action.character,action.id);
     if(next===s)return {status:'duplicate'};

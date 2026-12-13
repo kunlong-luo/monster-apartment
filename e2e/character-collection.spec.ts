@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {INITIAL_GACHA_STATE} from '../src/lib/summon/gacha-engine';
 
 test('A05 character gallery displays five human contracts and opens the real summon scene',async({page})=>{
   test.setTimeout(90_000);
@@ -63,9 +64,12 @@ test('incomplete gacha storage blocks summoning without breaking the character s
 test('canonical summon archive forges and equips a real item without a duplicate gacha',async({page})=>{
   await page.goto('/characters/#summon-screen');
   await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
-  await page.evaluate(()=>localStorage.setItem('monster-apartment:character-collection:v1',JSON.stringify({
-    version:1,draws:['brook-tide'],shards:3,inventory:[],equipped:{}
-  })));
+  await page.evaluate(gacha=>{
+    localStorage.setItem('monster-apartment:gacha-v2',JSON.stringify(gacha));
+    localStorage.setItem('monster-apartment:character-collection:v1',JSON.stringify({
+      version:1,draws:['brook-tide'],shards:3,inventory:[],equipped:{}
+    }));
+  },{...INITIAL_GACHA_STATE,totalSummons:2,ownedIds:['brook-tide']});
   await page.reload();
   await page.getByRole('button',{name:'查看已收录契约、首饰和装备'}).click();
   const archive=page.getByRole('dialog',{name:'角色契约图鉴与装备锻造'});

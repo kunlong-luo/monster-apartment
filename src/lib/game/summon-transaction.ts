@@ -10,6 +10,8 @@
  * protects crashes between individual localStorage writes.
  */
 import {withWorkshopSaveLock,subscribeSaveNotifications} from '../../../engine/src/workshop-save-transaction';
+import {validGachaState} from '../summon/gacha-model';
+import {validCharacterCollection} from '../../core/character-collection';
 export const SUMMON_GACHA_KEY='monster-apartment:gacha-v2';
 export const SUMMON_COLLECTION_KEY='monster-apartment:character-collection:v1';
 export const PENDING_SUMMON_KEY='monster-apartment:summon-settlement:v1';
@@ -25,12 +27,32 @@ export type SettlementOutcome='applied'|'failed'|'pending';
 function rawOrNull(value:unknown):value is string|null{
   return value===null||typeof value==='string';
 }
+/** Decode without rewriting historical bytes. Missing is distinct from invalid. */
+function decodeRaw<T>(raw:string|null,guard:(v:unknown)=>v is T):T|null{
+  if(raw===null)return null;
+  try{const value:unknown=JSON.parse(raw);return guard(value)?value:null;}
+  catch{return null;}
+}
+function pairStatus(pair:SummonStoragePair):'ok'|'corrupt'|'conflict'{
+  const gacha=decodeRaw(pair.gacha,validGachaState);
+  const collection=decodeRaw(pair.collection,validCharacterCollection);
+  if((pair.gacha!==null&&!gacha)||(pair.collection!==null&&!collection))return 'corrupt';
+  if(gacha&&!collection&&(gacha.totalSummons>0||gacha.history.length>0||gacha.ownedIds.length>0))return 'conflict';
+  if(collection&&!gacha&&(collection.draws.length>0||collection.shards>0||collection.inventory.length>0||Object.keys(collection.equipped).length>0))return 'conflict';
+  return 'ok';
+}
+/** Call inside the common lock for mutations. Storage exceptions propagate
+ * to the existing fail-closed transaction entry; never synthesize a new save. */
+export function summonPairStatus(pair:SummonStoragePair=readPair()):'ok'|'corrupt'|'conflict'{
+  return pairStatus(pair);
+}
 function validSettlement(value:unknown):value is StoredSettlement{
   if(value===null||typeof value!=='object')return false;
   const s=value as Partial<StoredSettlement>;
   if(s.version!==1||!s.before||!s.after)return false;
   return rawOrNull(s.before.gacha)&&rawOrNull(s.before.collection)&&
-    typeof s.after.gacha==='string'&&typeof s.after.collection==='string';
+    typeof s.after.gacha==='string'&&typeof s.after.collection==='string'&&
+    pairStatus(s.before)==='ok'&&pairStatus(s.after)==='ok';
 }
 function readPair():SummonStoragePair{
   return {
@@ -84,13 +106,16 @@ function recoverPendingSummonLocked():boolean{
 export function commitSummonTransaction(
   before:SummonStoragePair,after:{gacha:string;collection:string},
 ):SettlementOutcome{
-  if(typeof window==='undefined'||window.localStorage.getItem(PENDING_SUMMON_KEY)!==null)return 'pending';
+  if(typeof window==='undefined')return 'pending';
   try{
+    if(window.localStorage.getItem(PENDING_SUMMON_KEY)!==null)return 'pending';
     if(!equals(readPair(),before))return 'failed'; // stale state, retry with fresh state
     const pending:StoredSettlement={version:1,before,after};
+    if(!validSettlement(pending))return 'failed';
     window.localStorage.setItem(PENDING_SUMMON_KEY,JSON.stringify(pending));
     window.localStorage.setItem(SUMMON_COLLECTION_KEY,after.collection);
     window.localStorage.setItem(SUMMON_GACHA_KEY,after.gacha);
+    if(!equals(readPair(),after))return 'pending';
     window.localStorage.removeItem(PENDING_SUMMON_KEY);
     return 'applied';
   }catch{
