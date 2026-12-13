@@ -2,6 +2,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {GACHA_STATE_KEY,INITIAL_GACHA_STATE,claimProgressTickets,executeSummon,
   readGachaState,rollSingleGacha,claimTrialTicket,validGachaState,gachaSaveStatus,selectGachaPool,claimTrialTicketResult,claimProgressTicketsResult,selectGachaPoolResult} from '../src/lib/summon/gacha-engine';
 import {decodeGachaSnapshot} from '../src/lib/summon/use-gacha';
+import {workshopStorage,collectionStorage,gachaStateStorage,characterLifeStorage,welcomeEnteredStorage,gothicMotionStorage} from '../src/lib/game/storage-service';
 import {COLLECTION_KEY,commitCollection} from '../src/lib/game/character-collection-store';
 import {characterPotentialTier,validCharacterCollection} from '../src/core/character-collection';
 import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
@@ -172,10 +173,12 @@ describe('a faithful functional summoning screen',()=>{
       if(key===COLLECTION_KEY&&val===pristine&&failRollback)throw Error('rollback failed');
       saved.set(key,val);
     });
-    expect((await executeSummon(1)).success).toBe(false);
+    expect(await executeSummon(1)).toMatchObject({success:false,pending:true,characters:[]});
     expect(saved.has(PENDING_SUMMON_KEY)).toBe(true);
     expect(gachaSaveStatus()).toBe('unavailable');
-    expect((await executeSummon(1)).success).toBe(false);
+    expect(await executeSummon(1)).toMatchObject({success:false,pending:true,characters:[]});
+    expect(await claimTrialTicketResult()).toBe('pending');
+    expect(await commitCollection({type:'forge',id:'moon-pendant'})).toEqual({status:'pending'});
     failSecond=false;failRollback=false;
     expect(await recoverPendingSummon()).toBe(true);
     expect(saved.get(GACHA_STATE_KEY)).toBe(original);
@@ -195,7 +198,7 @@ describe('a faithful functional summoning screen',()=>{
       if(key===PENDING_SUMMON_KEY&&refuseCleanup)throw Error('journal cleanup blocked');
       saved.delete(key);
     });
-    expect((await executeSummon(1)).success).toBe(false);
+    expect(await executeSummon(1)).toMatchObject({success:false,pending:true,characters:[]});
     expect(saved.has(PENDING_SUMMON_KEY)).toBe(true);
     const committedGacha=saved.get(GACHA_STATE_KEY);
     const committedCollection=saved.get(COLLECTION_KEY);
@@ -454,5 +457,71 @@ describe('I06 historical pair and journal protection',()=>{
     expect(saved.get(GACHA_STATE_KEY)).toBe(raw);
     expect(saved.has(COLLECTION_KEY)).toBe(false);
     expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
+  });
+});
+
+
+describe('I06 read-only access and historical domain isolation',()=>{
+  it('exposes only original-byte reads for business keys and retains preference writes',()=>{
+    const domains=[[WORKSHOP_SAVE_KEY,workshopStorage],[CHARACTER_LIFE_KEY,characterLifeStorage],
+      [GACHA_STATE_KEY,gachaStateStorage],[COLLECTION_KEY,collectionStorage]] as const;
+    for(const [key,access] of domains){
+      saved.set(key,'{original bytes');
+      expect(access.readRaw()).toBe('{original bytes');
+      expect(Object.keys(access)).toEqual(['readRaw']);
+      expect(Object.isFrozen(access)).toBe(true);
+    }
+    const before=[...saved];
+    expect(welcomeEnteredStorage.writeRaw('1')).toBe(true);
+    expect(gothicMotionStorage.writeRaw('1')).toBe(true);
+    for(const [key,raw] of before)expect(saved.get(key)).toBe(raw);
+  });
+  it('keeps valid historical differences, extensions, equipment and lore across legitimate writes',async()=>{
+    // Schema-based fixture, not a claim to possess every historical player save.
+    const history={id:'rec-1700000000000-0',timestamp:1700000000000,poolId:'mythic-eclipse',
+      poolName:'历史卡池',characterId:'yuesha-vow',name:'月纱',title:'月下誓约',
+      rarity:'SSR-Legend',rarityZh:'SSR 传说',legacyRecord:'retain'};
+    const gacha={...INITIAL_GACHA_STATE,tickets:2,crystals:160,moonstones:7,totalSummons:3,
+      ownedIds:['yuesha-vow'],history:[history],claimedProgressRewards:[-1,-2,2],
+      legacyGacha:{keep:true}};
+    const collection={version:1,draws:['yuesha-vow','yuesha-eclipse'],shards:5,
+      inventory:['moon-pendant'],equipped:{yuesha:{jewelry:'moon-pendant'}},legacyCollection:['retain']};
+    const life={version:1,visited:['yuesha'],decisions:{'yuesha-first-visit':'careful'},legacyLife:{keep:true}};
+    const workshop=JSON.stringify({...newWorkshop(),completed:3,legacyWorld:{keep:true}});
+    for(const [key,value] of [[GACHA_STATE_KEY,gacha],[COLLECTION_KEY,collection],[CHARACTER_LIFE_KEY,life]] as const)
+      saved.set(key,JSON.stringify(value));
+    saved.set(WORKSHOP_SAVE_KEY,workshop);
+    const original=[...saved];
+    for(let i=0;i<3;i++){
+      expect(gachaSaveStatus()).toBe('ok');
+      expect(readSettledSummonKey(COLLECTION_KEY)).toBe(JSON.stringify(collection));
+      expect(await recoverPendingSummon()).toBe(true);
+    }
+    expect([...saved]).toEqual(original);
+    expect(await claimProgressTicketsResult()).toEqual({status:'applied',granted:2});
+    expect(JSON.parse(saved.get(GACHA_STATE_KEY)!)).toMatchObject({...gacha,tickets:4,claimedProgressRewards:[-1,-2,4]});
+    expect(saved.get(COLLECTION_KEY)).toBe(JSON.stringify(collection));
+    expect(await commitCharacterLife({type:'visit',id:'fern'})).toBe('applied');
+    expect(JSON.parse(saved.get(CHARACTER_LIFE_KEY)!)).toMatchObject({...life,visited:['yuesha','fern']});
+    expect(await commitCollection({type:'forge',id:'swift-boots'})).toEqual({status:'applied'});
+    expect(JSON.parse(saved.get(COLLECTION_KEY)!)).toMatchObject({...collection,shards:3,inventory:['moon-pendant','swift-boots']});
+    expect((await executeSummon(1)).success).toBe(true);
+    expect(JSON.parse(saved.get(GACHA_STATE_KEY)!)).toMatchObject({tickets:3,crystals:160,moonstones:7,legacyGacha:{keep:true},claimedProgressRewards:[-1,-2,4]});
+    expect(JSON.parse(saved.get(GACHA_STATE_KEY)!).history[1]).toEqual(history);
+    expect(JSON.parse(saved.get(COLLECTION_KEY)!)).toMatchObject({legacyCollection:['retain'],equipped:collection.equipped});
+    expect(saved.get(WORKSHOP_SAVE_KEY)).toBe(workshop);
+    expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
+  });
+  it('isolates unrelated broken domains without falling back to invented rewards',async()=>{
+    const bad='{broken world';
+    saved.set(WORKSHOP_SAVE_KEY,bad);
+    expect(await claimProgressTicketsResult()).toEqual({status:'unavailable',granted:0});
+    expect(await claimTrialTicketResult()).toBe('applied');
+    expect(await commitCharacterLife({type:'visit',id:'yuesha'})).toBe('applied');
+    saved.set(GACHA_STATE_KEY,'{"version":999}');
+    expect(await commitCharacterLife({type:'visit',id:'brook'})).toBe('applied');
+    expect(saved.get(GACHA_STATE_KEY)).toBe('{"version":999}');
+    expect(saved.get(WORKSHOP_SAVE_KEY)).toBe(bad);
+    expect(JSON.parse(saved.get(CHARACTER_LIFE_KEY)!).visited).toEqual(['yuesha','brook']);
   });
 });

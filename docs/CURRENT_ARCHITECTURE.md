@@ -93,6 +93,8 @@
 
 **I06 第三轮候选增量及前一候选证据（未通过最终验收）：** 前一固定候选 `9a7db94` 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49045759489) 63/63 文件、342/342 Vitest（事务专项五文件 74/74），[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/49045759488) 两 job success、[桌面截图归档](https://github.com/kunlong-luo/monster-apartment/actions/runs/49045759488/artifacts/16647263724) 已上传，未人工逐图审阅；[Gameplay full](https://github.com/kunlong-luo/monster-apartment/actions/runs/49045759455) 在准备本增量时仍运行，不推断终态。新增量修复单侧缺档而另一侧业务值无效时不展示起始余额，剧情／锻造／装备及发券／选池传播写后未确认 pending，试炼领取阻止同一窗口内重复点击，保留既有成功接口及领取 marker；新增双侧缺档保护、单域写后确认故障与双视口未知余额／原字节测试。新候选须独立取得同 SHA 正式门禁，未执行本地测试，不用前一 SHA 成功替代。待完成 GameStorage 实际消费者及动态引用审计、完整历史 fixture／冻结故障矩阵与浏览器／人工验收。I06 未合并、未发布、I07 未启动。
 
+**I06 第四轮全仓调用审计及增量（未完成最终验收）：** 固定准备候选 `e0323fe` 的未截断 Git 树，11 批实际读取 app/src/engine/src 全部 157/157 运行 TS/TSX/JS 文件（0 失败），另核查 20 份定向测试和审计脚本。识别 storage-service 真实消费者：欢迎页仅四业务键 readRaw，entry/motion 仅固定偏好键读写，工坊视觉入口仅 motion readRaw；未发现运行消费者使用任意 getStorage、GameStorage 构造器或业务键 write/remove。移除通用构造/工厂/任意业务写删能力，四键仅保留冻结的 readRaw facade，两个偏好键保留固定 writeRaw；不移除欢迎页识别能力、不变更键。运行源码字面扫描与定向消费者核查不等于外部旧 bundle 或任意动态代码的证明。现有共同锁/事务入口保留；恢复无法确认时显式 pending，当前召唤界面锁住再次抽取直到重新读取，故障提示明确不重复召唤。新增业务只读接口、合法双键历史差异／扩展字段／月纱双卡装备／历史血晶月光石／marker／独立坏域测试（基于既有 schema 的合成 fixture，非全版本真实玩家样本），双端真实 Chromium 日志清理失败及刷新确认测试和截图；尚未运行新增测试。前一正式 `9a7db94` Quality/Desktop success，Gameplay full 准备时尚运行，保留原 SHA 证据、不以其通过冒充下一候选。仍须核对历史真实生产器样本、完整冻结矩阵、同 SHA CI、人工双端与主线发布；不降低验收条件，不启动 I07。
+
 此前环境核查：无仓库工作树、pnpm/bun 可执行入口，`git ls-remote` DNS 失败；未取得本地锁定依赖运行环境。用户已另行授权一次性候选分支，不以 main 自动部署替代验收。I05 冻结合同及矩阵保留原文。
 
 ## I05 · 共同事务与旧专项存档迁移设计（2026-12-12，已通过并关闭）

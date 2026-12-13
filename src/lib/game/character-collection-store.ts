@@ -44,5 +44,5 @@ export function commitCollection(action:CollectionAction):Promise<CollectionResu
     try{window.dispatchEvent(new Event(SUMMON_COLLECTION_EVENT));}
     catch{/* The committed save is authoritative. */}
     return {status:'applied'};
-  },{status:'unavailable'});
+  },{status:'unavailable'},{status:'pending'});
 }

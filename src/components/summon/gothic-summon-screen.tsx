@@ -68,6 +68,7 @@ export function GothicSummonScreen() {
   const [utilityModal, setUtilityModal] = useState<'bag' | 'mail' | 'notice' | 'settings' | null>(null);
   const [summonError, setSummonError] = useState('');
   const [summonPending,setSummonPending]=useState(false);
+  const [summonUnconfirmed,setSummonUnconfirmed]=useState(false);
   const summonInFlight=useRef(false);
   const [showGalleryTab, setShowGalleryTab] = useState(false);
   const [currentQuote, setCurrentQuote] = useState('「……你也想，成为我的所有物吗？」');
@@ -93,7 +94,7 @@ export function GothicSummonScreen() {
     else setSummonError('');
   };
   const performSummon=async(count:1|10)=>{
-    if(summonInFlight.current)return;
+    if(summonInFlight.current||summonUnconfirmed)return;
     summonInFlight.current=true;
     setSummonPending(true);
     setSummonError('');
@@ -101,7 +102,10 @@ export function GothicSummonScreen() {
       const result=await summon(count);
       if(result.success&&result.characters.length)
         setRitualModal(previous=>({open:true,characters:result.characters,sequence:previous.sequence+1}));
-      else setSummonError(result.error??'召唤未完成，请检查资源。');
+      else{
+        if(result.pending)setSummonUnconfirmed(true);
+        setSummonError(result.error??'召唤未完成，请检查资源。');
+      }
     }finally{summonInFlight.current=false;setSummonPending(false);}
   };
   const handleSingleSummon=()=>performSummon(1);
@@ -168,7 +172,7 @@ export function GothicSummonScreen() {
             summonError={summonError}
           />
   
-          <SummonActionBar disabled={saveStatus!=='ok'||ritualModal.open||summonPending}
+          <SummonActionBar disabled={saveStatus!=='ok'||ritualModal.open||summonPending||summonUnconfirmed}
             pityCountdown={saveStatus==='ok'?state.pityCountdown:null} hasLegacyCrystals={saveStatus==='ok'&&state.crystals>0} onHistory={()=>setShowHistory(true)}
             onSingle={handleSingleSummon} onTen={handleTenSummon}/>
         </div>
@@ -193,7 +197,7 @@ export function GothicSummonScreen() {
           characters={ritualModal.characters}
           onClose={() => setRitualModal(previous=>({...previous,open:false,characters:[]}))}
           onSummonAgain={state.tickets+Math.floor(state.crystals/160)>=ritualModal.characters.length
-            &&collectionStatus==='ok'&&saveStatus==='ok'&&!summonPending
+            &&collectionStatus==='ok'&&saveStatus==='ok'&&!summonPending&&!summonUnconfirmed
             ?()=>performSummon(ritualModal.characters.length===10?10:1):undefined}
           onViewCollection={()=>{
             setRitualModal(previous=>({...previous,open:false,characters:[]}));

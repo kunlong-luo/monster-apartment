@@ -48,7 +48,7 @@ export function claimProgressTicketsResult():Promise<ProgressTicketResult>{
     const status=saveGachaStateLocked({...current,tickets:current.tickets+grant,
       claimedProgressRewards:[...markers,eligible]},raw);
     return {status,granted:status==='applied'?grant:0};
-  },{status:'unavailable',granted:0});
+  },{status:'unavailable',granted:0},{status:'pending',granted:0});
 }
 export async function claimProgressTickets():Promise<number>{
   return (await claimProgressTicketsResult()).granted;
@@ -62,7 +62,7 @@ export function claimTrialTicketResult():Promise<GachaWriteOutcome>{
     if(state.claimedProgressRewards.includes(-1))return 'duplicate';
     return saveGachaStateLocked({...state,tickets:state.tickets+1,
       claimedProgressRewards:[...state.claimedProgressRewards,-1]},raw);
-  },'unavailable');
+  },'unavailable','pending');
 }
 export async function claimTrialTicket():Promise<boolean>{
   return (await claimTrialTicketResult())==='applied';
@@ -88,7 +88,7 @@ export function selectGachaPoolResult(id:string):Promise<GachaWriteOutcome>{
     const current=readValidGacha(raw);
     if(!current||summonPairStatus()!=='ok')return 'unavailable';
     return current.activePoolId===id?'duplicate':saveGachaStateLocked({...current,activePoolId:id},raw);
-  },'unavailable');
+  },'unavailable','pending');
 }
 export async function selectGachaPool(id:string):Promise<boolean>{
   const status=await selectGachaPoolResult(id);
@@ -157,10 +157,11 @@ export function rollSingleGacha(
 /**
  * Perform a 1-pull or 10-pull and return the updated state & generated records.
  */
-type SummonResult={success:boolean;characters:SummonableCharacter[];error?:string;newState?:GachaState};
+type SummonResult={success:boolean;characters:SummonableCharacter[];error?:string;newState?:GachaState;pending?:true};
+const PENDING_DRAW:SummonResult={success:false,characters:[],pending:true,error:'召唤结算暂未确认；请刷新核对余额与历史，不要重复召唤。'};
 export function executeSummon(count:1|10,poolId='mythic-eclipse'):Promise<SummonResult>{
   return withSummonSave<SummonResult>(()=>executeSummonLocked(count,poolId),
-    {success:false,characters:[],error:'召唤存档暂不可用，或浏览器不支持安全事务；请检查存储后重试。'});
+    {success:false,characters:[],error:'召唤存档暂不可用，或浏览器不支持安全事务；请检查存储。'},PENDING_DRAW);
 }
 function executeSummonLocked(count:1|10,poolId:string):SummonResult{
   if(gachaSaveStatus()!=='ok')return {success:false,characters:[],error:'召唤存档不可读取；为保护已有进度，操作已停止。'};
@@ -276,7 +277,7 @@ function executeSummonLocked(count:1|10,poolId:string):SummonResult{
     {gacha:JSON.stringify(nextState),collection:JSON.stringify(nextCollection)}
   );
   if(settled==='pending')
-    return {success:false,characters:[],error:'召唤结算暂未恢复一致；为保护资源和契约已暂停操作，请检查浏览器存储并重新打开页面。'};
+    return PENDING_DRAW;
   if(settled==='failed')
     return {success:false,characters:[],error:'本地存储写入失败或存档已更新；未确认召唤，请检查存储空间后重试。'};
   try{

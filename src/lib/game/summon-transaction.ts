@@ -152,11 +152,11 @@ function notifySummonStores(){
 
 /** No independent mutex or unlocked fallback. All reducers are synchronous
  * inside the same existing cross-tab lock as workshop and character lore. */
-export async function withSummonSave<T>(action:()=>T,fallback:T):Promise<T>{
+export async function withSummonSave<T>(action:()=>T,fallback:T,pendingFallback:T=fallback):Promise<T>{
   if(typeof window==='undefined')return fallback;
   const result=await withWorkshopSaveLock(navigator.locks,()=>{
     const hadJournal=window.localStorage.getItem(PENDING_SUMMON_KEY)!==null;
-    if(!recoverPendingSummonLocked())return fallback;
+    if(!recoverPendingSummonLocked())return pendingFallback;
     try{return action();}
     finally{
       // A failed notification or subsequent read cannot undo a committed write.
