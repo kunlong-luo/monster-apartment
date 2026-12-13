@@ -11,7 +11,7 @@ import './summon-screen.css';
 import summonHall from '../../../public/art/world-scenes/workshop-gothic-hall.webp';
 import {useCharacterLife} from '@/lib/game/character-life-store';
 import {useWorkshopWorld} from '@/components/moonwork/world-save-react';
-import {claimProgressTickets,claimTrialTicket,GACHA_CHARACTERS} from '@/lib/summon/gacha-engine';
+import {claimProgressTicketsResult,claimTrialTicketResult,GACHA_CHARACTERS} from '@/lib/summon/gacha-engine';
 import {ReliableImage as Image} from '@/components/game/reliable-image';
 import Link from 'next/link';
 import { useGacha } from '@/lib/summon/use-gacha';
@@ -68,6 +68,7 @@ export function GothicSummonScreen() {
   const [utilityModal, setUtilityModal] = useState<'bag' | 'mail' | 'notice' | 'settings' | null>(null);
   const [summonError, setSummonError] = useState('');
   const [summonPending,setSummonPending]=useState(false);
+  const [summonUnconfirmed,setSummonUnconfirmed]=useState(false);
   const summonInFlight=useRef(false);
   const [showGalleryTab, setShowGalleryTab] = useState(false);
   const [currentQuote, setCurrentQuote] = useState('「……你也想，成为我的所有物吗？」');
@@ -76,11 +77,24 @@ export function GothicSummonScreen() {
 
   const workshop=useWorkshopWorld();
   const life=useCharacterLife();
+  const progressUnconfirmed=useRef(false);
   useEffect(()=>{
-    if(workshop&&life.status==='ok'&&saveStatus==='ok')void claimProgressTickets();
+    if(workshop&&life.status==='ok'&&saveStatus==='ok'&&!progressUnconfirmed.current)
+      void claimProgressTicketsResult().then(result=>{
+        if(result.status==='pending'){
+          progressUnconfirmed.current=true;
+          setSummonError('进度奖励结果暂未确认，请刷新核对余额，不要重复领取。');
+        }
+      });
   },[workshop,life.status,life.progress.visited.length,saveStatus]);
+  const choosePool=async(id:string)=>{
+    const result=await setActivePoolId(id);
+    if(result==='pending')setSummonError('卡池切换结果暂未确认，请刷新核对当前卡池。');
+    else if(result!=='applied'&&result!=='duplicate')setSummonError('卡池切换未完成，请检查存档。');
+    else setSummonError('');
+  };
   const performSummon=async(count:1|10)=>{
-    if(summonInFlight.current)return;
+    if(summonInFlight.current||summonUnconfirmed)return;
     summonInFlight.current=true;
     setSummonPending(true);
     setSummonError('');
@@ -88,7 +102,10 @@ export function GothicSummonScreen() {
       const result=await summon(count);
       if(result.success&&result.characters.length)
         setRitualModal(previous=>({open:true,characters:result.characters,sequence:previous.sequence+1}));
-      else setSummonError(result.error??'召唤未完成，请检查资源。');
+      else{
+        if(result.pending)setSummonUnconfirmed(true);
+        setSummonError(result.error??'召唤未完成，请检查资源。');
+      }
     }finally{summonInFlight.current=false;setSummonPending(false);}
   };
   const handleSingleSummon=()=>performSummon(1);
@@ -132,7 +149,7 @@ export function GothicSummonScreen() {
         {/* LEFT COLUMN: 5 GACHA POOLS TABS                             */}
         {/* ----------------------------------------------------------- */}
         <SummonPoolRail activePoolId={activePoolId} featuredWorkers={featuredWorkers}
-          disabled={saveStatus!=='ok'} onSelectPool={setActivePoolId}/>
+          disabled={saveStatus!=='ok'} onSelectPool={id=>{void choosePool(id);}}/>
 
         {/* ----------------------------------------------------------- */}
         {/* CENTER STAGE: HEROINE, TITLE, QUOTE & SUMMON BUTTONS       */}
@@ -155,7 +172,7 @@ export function GothicSummonScreen() {
             summonError={summonError}
           />
   
-          <SummonActionBar disabled={saveStatus!=='ok'||ritualModal.open||summonPending}
+          <SummonActionBar disabled={saveStatus!=='ok'||ritualModal.open||summonPending||summonUnconfirmed}
             pityCountdown={saveStatus==='ok'?state.pityCountdown:null} hasLegacyCrystals={saveStatus==='ok'&&state.crystals>0} onHistory={()=>setShowHistory(true)}
             onSingle={handleSingleSummon} onTen={handleTenSummon}/>
         </div>
@@ -180,7 +197,7 @@ export function GothicSummonScreen() {
           characters={ritualModal.characters}
           onClose={() => setRitualModal(previous=>({...previous,open:false,characters:[]}))}
           onSummonAgain={state.tickets+Math.floor(state.crystals/160)>=ritualModal.characters.length
-            &&collectionStatus==='ok'&&saveStatus==='ok'&&!summonPending
+            &&collectionStatus==='ok'&&saveStatus==='ok'&&!summonPending&&!summonUnconfirmed
             ?()=>performSummon(ritualModal.characters.length===10?10:1):undefined}
           onViewCollection={()=>{
             setRitualModal(previous=>({...previous,open:false,characters:[]}));
@@ -200,7 +217,7 @@ export function GothicSummonScreen() {
 
       {showTrial && (
         <CharacterTrialModal
-          onRewardClaimed={()=>claimTrialTicket()}
+          onRewardClaimed={claimTrialTicketResult}
           alreadyClaimed={state.claimedProgressRewards.includes(-1)}
           onClose={() => setShowTrial(false)}
         />

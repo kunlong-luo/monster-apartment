@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {INITIAL_GACHA_STATE} from '../src/lib/summon/gacha-engine';
 
 test('A05 character gallery displays five human contracts and opens the real summon scene',async({page})=>{
   test.setTimeout(90_000);
@@ -63,9 +64,12 @@ test('incomplete gacha storage blocks summoning without breaking the character s
 test('canonical summon archive forges and equips a real item without a duplicate gacha',async({page})=>{
   await page.goto('/characters/#summon-screen');
   await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
-  await page.evaluate(()=>localStorage.setItem('monster-apartment:character-collection:v1',JSON.stringify({
-    version:1,draws:['brook-tide'],shards:3,inventory:[],equipped:{}
-  })));
+  await page.evaluate(gacha=>{
+    localStorage.setItem('monster-apartment:gacha-v2',JSON.stringify(gacha));
+    localStorage.setItem('monster-apartment:character-collection:v1',JSON.stringify({
+      version:1,draws:['brook-tide'],shards:3,inventory:[],equipped:{}
+    }));
+  },{...INITIAL_GACHA_STATE,totalSummons:2,ownedIds:['brook-tide']});
   await page.reload();
   await page.getByRole('button',{name:'查看已收录契约、首饰和装备'}).click();
   const archive=page.getByRole('dialog',{name:'角色契约图鉴与装备锻造'});
@@ -199,7 +203,12 @@ test('PC Web room deep links stay in sync across in-app route changes and browse
 test('corrupt collections remain untouched and cannot award cards',async({page})=>{
   await page.goto('/characters/#summon-screen');
   await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
-  await page.evaluate(()=>localStorage.setItem('monster-apartment:character-collection:v1','{bad-original'));
+  // Keep a valid no-draw summon save to exercise the existing explicit
+  // collection-error path separately from the missing-peer guard.
+  await page.evaluate(gacha=>{
+    localStorage.setItem('monster-apartment:gacha-v2',JSON.stringify(gacha));
+    localStorage.setItem('monster-apartment:character-collection:v1','{bad-original');
+  },INITIAL_GACHA_STATE);
   await page.reload();
   await page.getByTestId('collection-summon').click();
   await expect(page.getByText(/角色收藏存档已损坏或不可用/)).toBeVisible();
@@ -268,5 +277,69 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       await expect.poll(readVisits).toEqual(visited);
       expect(await readCollection()).toBe(raw);
     }
+  });
+}
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`I06 invalid collection cannot present missing summon as starter at ${viewport.width}px`,async({page})=>{
+    await page.setViewportSize(viewport);
+    await page.addInitScript(()=>{
+      localStorage.removeItem('monster-apartment:gacha-v2');
+      localStorage.setItem('monster-apartment:character-collection:v1','{"version":999}');
+    });
+    await page.goto('/characters/#summon-screen');
+    await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
+    await expect(page.getByTestId('summon-save-error')).toBeVisible();
+    await expect(page.getByTestId('collection-tickets')).toHaveText('—');
+    await expect(page.getByTestId('collection-summon')).toBeDisabled();
+    await expect(page.getByTestId('collection-summon-ten')).toBeDisabled();
+    expect(await page.evaluate(()=>[
+      localStorage.getItem('monster-apartment:gacha-v2'),
+      localStorage.getItem('monster-apartment:character-collection:v1'),
+      localStorage.getItem('monster-apartment:summon-settlement:v1'),
+    ])).toEqual([null,'{"version":999}',null]);
+    await page.screenshot({path:`test-results/i06-invalid-collection-${viewport.width}.png`,animations:'disabled'});
+  });
+}
+
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`I06 committed summon with denied journal cleanup cannot be repeated at ${viewport.width}px`,async({page})=>{
+    test.setTimeout(90_000);
+    await page.setViewportSize(viewport);
+    await page.goto('/characters/#summon-screen');
+    await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
+    await page.evaluate(gacha=>{
+      localStorage.setItem('monster-apartment:gacha-v2',JSON.stringify(gacha));
+      localStorage.setItem('monster-apartment:character-collection:v1',JSON.stringify({version:1,draws:[],shards:0,inventory:[],equipped:{}}));
+    },INITIAL_GACHA_STATE);
+    await page.reload();
+    await expect(page.getByTestId('collection-tickets')).toHaveText('3');
+    await page.evaluate(()=>{
+      const remove=Storage.prototype.removeItem;
+      Storage.prototype.removeItem=function(key){
+        if(key==='monster-apartment:summon-settlement:v1')throw Error('I06 fault: cleanup denied');
+        return remove.call(this,key);
+      };
+    });
+    await page.getByTestId('collection-summon').click();
+    await expect(page.getByText('召唤结算暂未确认；请刷新核对余额与历史，不要重复召唤。')).toBeVisible();
+    await expect(page.getByTestId('collection-summon')).toBeDisabled();
+    await expect(page.getByTestId('collection-summon-ten')).toBeDisabled();
+    const snapshot=()=>page.evaluate(()=>({
+      gacha:localStorage.getItem('monster-apartment:gacha-v2'),
+      collection:localStorage.getItem('monster-apartment:character-collection:v1'),
+      journal:localStorage.getItem('monster-apartment:summon-settlement:v1'),
+    }));
+    const committed=await snapshot();
+    expect(committed.journal).not.toBeNull();
+    expect(JSON.parse(committed.gacha!)).toMatchObject({tickets:2,totalSummons:1});
+    expect(JSON.parse(committed.collection!).draws).toHaveLength(1);
+    await page.screenshot({path:`test-results/i06-summon-pending-${viewport.width}.png`,animations:'disabled'});
+    // Reload removes the injected exception; recovery confirms the already
+    // committed pair and cleans the journal without rerolling the draw.
+    await page.reload();
+    await expect(page.getByTestId('collection-tickets')).toHaveText('2');
+    await expect.poll(snapshot).toEqual({...committed,journal:null});
   });
 }

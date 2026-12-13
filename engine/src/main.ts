@@ -60,13 +60,15 @@ function apply(next:WorkshopState,feedback:string,tone:typeof effect='normal'):b
   // blindly from a scene snapshot captured before the clock tick.
   const outcome=writeWorkshopSnapshot(localStorage,expectedRaw,next);
   if(outcome!=='applied'){
-    message=outcome==='conflict'?'存档刚刚更新，请重试操作。':
-      '保存失败，当前操作未写入存档。';
+    message=outcome==='pending'?'存档结果暂未确认，请重新读取当前进度，不要重复操作。':
+      outcome==='conflict'?'存档刚刚更新，请重试操作。':
+      outcome==='unchanged'?'当前操作没有改变存档。':'保存失败，当前操作未写入存档。';
     effect='bad';return false;
   }
   world=next;expectedRaw=JSON.stringify(next);observedRaw=expectedRaw;invalidObserved=false;
   message=feedback;effect=tone;
-  window.dispatchEvent(new Event(WORKSHOP_CHANGE_EVENT));
+  try{window.dispatchEvent(new Event(WORKSHOP_CHANGE_EVENT));}
+  catch{/* The committed primary is authoritative, even if an observer fails. */}
   return true;
 }
 function clearChoice(){chosenWorker=null;chosenMachine=null;movingFrom=null;movingTarget=null;}

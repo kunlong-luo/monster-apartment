@@ -1,7 +1,7 @@
 'use client';
 
 import {useMemo,useSyncExternalStore} from 'react';
-import {GACHA_STATE_KEY,INITIAL_GACHA_STATE,validGachaState,selectGachaPool,executeSummon} from './gacha-engine';
+import {GACHA_STATE_KEY,INITIAL_GACHA_STATE,validGachaState,selectGachaPoolResult,executeSummon} from './gacha-engine';
 import type {GachaState} from './gacha-engine';
 import {readSettledSummonKey,subscribeSummonStorage} from '../game/summon-transaction';
 
@@ -26,7 +26,7 @@ export function useGacha(){
   const {state,saveStatus}=useMemo(()=>decodeGachaSnapshot(raw),[raw]);
   return {
     state,saveStatus,activePoolId:state.activePoolId,
-    setActivePoolId:(id:string)=>{void selectGachaPool(id);},
+    setActivePoolId:selectGachaPoolResult,
     summon:(count:1|10)=>executeSummon(count,state.activePoolId),
   };
 }

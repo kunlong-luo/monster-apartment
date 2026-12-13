@@ -8,14 +8,51 @@ export const WORKSHOP_SAVE_LOCK='monster-apartment:realtime-workshop-v1';
 
 export type WorkshopStorage=Pick<Storage,'getItem'|'setItem'>;
 export type WorkshopWriteStatus=
-  'applied'|'unchanged'|'missing'|'unavailable'|'conflict'|'busy'|'error';
+  'applied'|'unchanged'|'missing'|'corrupt'|'unsupported-version'|'unavailable'|'conflict'|'pending'|'busy'|'error';
 
-export function parseWorkshopSnapshot(raw:string|null):WorkshopState|null{
-  if(!raw)return null;
+/** Compatible decoding, never rewriting or inventing default bytes. */
+export type DomainSaveRead<T>=
+  |{status:'valid';raw:string;value:T}
+  |{status:'confirmed-missing';raw:null}
+  |{status:'corrupt'|'unsupported-version';raw:string}
+  |{status:'unavailable';raw:undefined};
+export function decodeDomainSave<T>(raw:string|null|undefined,version:number,guard:(value:unknown)=>value is T):DomainSaveRead<T>{
+  if(raw===undefined)return {status:'unavailable',raw};
+  if(raw===null)return {status:'confirmed-missing',raw};
   try{
     const value:unknown=JSON.parse(raw);
-    return validWorkshop(value)?value:null;
-  }catch{return null;}
+    if(value&&typeof value==='object'&&'version' in value&&
+      Number.isSafeInteger(value.version)&&value.version!==version)return {status:'unsupported-version',raw};
+    return guard(value)?{status:'valid',raw,value}:{status:'corrupt',raw};
+  }catch{return {status:'corrupt',raw};}
+}
+export function readDomainSave<T>(storage:Pick<Storage,'getItem'>,key:string,version:number,guard:(value:unknown)=>value is T):DomainSaveRead<T>{
+  try{return decodeDomainSave(storage.getItem(key),version,guard);}
+  catch{return {status:'unavailable',raw:undefined};}
+}
+export type DomainWriteStatus='applied'|'unchanged'|'stale'|'corrupt'|'unavailable'|'failed'|'pending';
+/** Caller owns the existing lock and has validated the old domain, or
+ * authorized explicit recovery. Classify by verified bytes, not exceptions. */
+export function writeDomainSaveLocked<T>(storage:WorkshopStorage,key:string,expectedRaw:string|null,next:T,
+  guard:(value:unknown)=>value is T):DomainWriteStatus{
+  let after:string;
+  try{
+    if(!guard(next))return 'corrupt';
+    after=JSON.stringify(next);
+    if(typeof after!=='string'||!guard(JSON.parse(after)))return 'corrupt';
+  }catch{return 'corrupt';}
+  try{if(storage.getItem(key)!==expectedRaw)return 'stale';}
+  catch{return 'unavailable';}
+  if(after===expectedRaw)return 'unchanged';
+  try{storage.setItem(key,after);}catch{/* Classify by actual stored bytes below. */}
+  try{
+    const actual=storage.getItem(key);
+    return actual===after?'applied':actual===expectedRaw?'failed':'pending';
+  }catch{return 'pending';}
+}
+export function parseWorkshopSnapshot(raw:string|null):WorkshopState|null{
+  const decoded=decodeDomainSave(raw,2,validWorkshop);
+  return decoded.status==='valid'?decoded.value:null;
 }
 
 /** A new identity namespace prevents a restored high-water mark from
@@ -32,14 +69,10 @@ export function beginWorkshopDeviceEpoch(world:WorkshopState,epoch:string=crypto
 /** Call while holding WORKSHOP_SAVE_LOCK, never with a stale snapshot. */
 export function writeWorkshopSnapshot(
   storage:WorkshopStorage,expectedRaw:string|null,next:WorkshopState
-):'applied'|'missing'|'conflict'|'error'{
+):'applied'|'unchanged'|'missing'|'conflict'|'pending'|'unavailable'|'error'{
   if(expectedRaw===null)return 'missing';
-  if(!validWorkshop(next))return 'error';
-  try{
-    if(storage.getItem(WORKSHOP_SAVE_KEY)!==expectedRaw)return 'conflict';
-    storage.setItem(WORKSHOP_SAVE_KEY,JSON.stringify(next));
-    return 'applied';
-  }catch{return 'error';}
+  const status=writeDomainSaveLocked(storage,WORKSHOP_SAVE_KEY,expectedRaw,next,validWorkshop);
+  return status==='stale'?'conflict':status==='corrupt'||status==='failed'?'error':status;
 }
 
 type LockedResult<T>=
@@ -71,14 +104,11 @@ export async function transactWorkshopSave(
   onApplied?:()=>void,options:{ifAvailable?:boolean}={}
 ):Promise<WorkshopWriteStatus>{
   const result=await withWorkshopSaveLock(locks,()=>{
-    let raw:string|null;
-    try{raw=storage.getItem(WORKSHOP_SAVE_KEY);}
-    catch{return 'error' as const;}
-    const current=parseWorkshopSnapshot(raw);
-    if(!current)return 'missing' as const;
-    const next=reducer(current);
-    if(next===current)return 'unchanged' as const;
-    const status=writeWorkshopSnapshot(storage,raw,next);
+    const read=readDomainSave(storage,WORKSHOP_SAVE_KEY,2,validWorkshop);
+    if(read.status!=='valid')return read.status==='confirmed-missing'?'missing':read.status;
+    const next=reducer(read.value);
+    if(next===read.value)return 'unchanged' as const;
+    const status=writeWorkshopSnapshot(storage,read.raw,next);
     if(status==='applied'){
       try{onApplied?.();}catch{/* A notification cannot undo a write. */}
     }

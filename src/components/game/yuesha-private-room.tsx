@@ -55,12 +55,12 @@ function YueshaPrivateRoomView({completed,reviewEnabled}:YueshaRoomProps&{review
     setReaction(roomSceneReaction('yuesha',item));
     setPose(roomObjectPose('yuesha',item));
     const result=await commitCharacterLife({type:'inspect',id:'yuesha',item});
-    setFeedback(result==='applied'?'你记下了这段细节。':result==='duplicate'?'这个物品你已经仔细看过了。':'人物观察记录暂时无法保存。');
+    setFeedback(result==='applied'?'你记下了这段细节。':result==='duplicate'?'这个物品你已经仔细看过了。':result==='pending'?'保存结果暂未确认，请刷新核对人物档案，不要重复操作。':'人物观察记录暂时无法保存。');
   };
   const discuss=async(value:YueshaChoice)=>{
     setPose(value==='transparent'?'warm':'attentive');
     const result=await commitCharacterLife({type:'yuesha-choice',choice:value});
-    setFeedback(result==='applied'?'月纱记住了你的选择。':result==='duplicate'?'这段初次谈话已经记录。':'人物档案无法写入，原存档未被覆盖。');
+    setFeedback(result==='applied'?'月纱记住了你的选择。':result==='duplicate'?'这段初次谈话已经记录。':result==='pending'?'保存结果暂未确认，请刷新核对人物档案，不要重复操作。':'人物档案无法写入，原存档未被覆盖。');
   };
   const revisit=(item:Hotspot)=>{
     // A replay is a presentation action, not another write to the lore save.

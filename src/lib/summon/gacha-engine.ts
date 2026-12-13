@@ -4,142 +4,17 @@
  * pity counter, currency exchange, history logging, and apartment resident sync.
  */
 
-import type { CardKey } from '../../core/character-collection';
 import { COLLECTION_KEY, decodeCollection } from '../game/character-collection-store';
-import {SUMMON_GACHA_KEY,SUMMON_GACHA_EVENT,SUMMON_COLLECTION_EVENT,commitSummonTransaction,readSettledSummonKey,withSummonSave} from '../game/summon-transaction';
+import {SUMMON_GACHA_KEY,SUMMON_GACHA_EVENT,SUMMON_COLLECTION_EVENT,commitSummonTransaction,readSettledSummonKey,withSummonSave,summonPairStatus} from '../game/summon-transaction';
 import {decodeCharacterLife,readLifeSnapshot} from '../game/character-life-store';
-import {WORKSHOP_SAVE_KEY,parseWorkshopSnapshot} from '../../../engine/src/workshop-save-transaction';
+import {WORKSHOP_SAVE_KEY,parseWorkshopSnapshot,writeDomainSaveLocked} from '../../../engine/src/workshop-save-transaction';
 import {CHARACTER_CARDS,validCharacterCollection} from '../../core/character-collection';
-import {CHARACTER_NAMES} from '../../core/character-life';
 
-export type GachaRarity = 'SSR-Mythic' | 'SSR-Legend' | 'SR' | 'R' | 'N';
-
-export interface SummonableCharacter {
-  id: string;
-  name: string;
-  title: string;
-  epithet: string;
-  rarity: GachaRarity;
-  rarityZh: string;
-  rate: number; // percentage (e.g. 1.00)
-  avatar: string;
-  quote: string;
-  bio: string;
-  isUp?: boolean;
-  baseCardKey?: CardKey;
-  /** Per-draw information returned only after saving, not on catalog entries. */
-  firstAcquired?: boolean;
-  awardedShards?: number;
-}
-
-const CARD_PRESENTATION = {
-  'yuesha-eclipse': {epithet:'神话 · 月蚀',
-    rarity:'SSR-Mythic',rarityZh:'SSR 神话',avatar:'/art/characters/yuesha/yuesha-avatar-v3.webp',
-    quote:'沉入永夜吧—— 这一次，换我来拥抱你。',
-    bio:'月夜魔女的珍藏契约，拥有红色神话品阶。' },
-  'yuesha-vow': {epithet:'传说 · 誓约',
-    rarity:'SSR-Legend',rarityZh:'SSR 传说',avatar:'/art/characters/yuesha/yuesha-portrait-v3.webp',
-    quote:'契约已成，星月为证。',bio:'月纱与旅人相遇时的誓约。' },
-  'cinder-ember': {epithet:'史诗 · 锻造',
-    rarity:'SR',rarityZh:'SR 精英',avatar:'/art/characters/cinder/face.webp',
-    quote:'炉膛里的火还热着！',bio:'工坊的晶核锻造大师。' },
-  'fern-spring': {epithet:'稀有 · 园艺',
-    rarity:'R',rarityZh:'R 稀有',avatar:'/art/characters/fern/face.webp',
-    quote:'植物是不会说谎的。',bio:'能听懂植物低语的园艺师。' },
-  'brook-tide': {epithet:'普通 · 水汽',
-    rarity:'N',rarityZh:'N 常规',avatar:'/art/characters/brook/face.webp',
-    quote:'水汽管道今天一切正常！',bio:'活泼的水汽工匠。' },
-} satisfies Record<CardKey,Pick<SummonableCharacter,'epithet'|'rarity'|'rarityZh'|'avatar'|'quote'|'bio'>>;
-
-/** Preserve the original high-to-low presentation order; settlement is unchanged. */
-export const GACHA_CHARACTERS: readonly SummonableCharacter[] = [...CHARACTER_CARDS].reverse().map(card=>({
-  id:card.key,baseCardKey:card.key,name:CHARACTER_NAMES[card.character],title:card.title,rate:card.weight,
-  ...CARD_PRESENTATION[card.key],
-}));
-
-export interface SummonRecord {
-  id: string;
-  timestamp: number;
-  poolId: string;
-  poolName: string;
-  characterId: string;
-  name: string;
-  title: string;
-  rarity: GachaRarity;
-  rarityZh: string;
-}
-
-export interface GachaPool {
-  id: string;
-  name: string;
-  badge: string;
-  subname: string;
-  remainingDays: number;
-  bgQuote: string;
-  bannerTitle: string;
-  bannerSub: string;
-  dateRange: string;
-  avatar: string;
-}
-
-/** Five distinct visual themes share one disclosed probability table. Neither
- * dates nor rate-ups are simulated without an actual event backend. */
-export const GACHA_POOLS: readonly GachaPool[] = [
-  {id:'mythic-eclipse',name:'神话 · 月蚀',badge:'常驻',subname:'月纱 · 红色神话',
-    remainingDays:0,bgQuote:'月影之下，古老的誓约苏醒。',
-    bannerTitle:'神话 · 月蚀',bannerSub:'当月光被吞噬，唯有你仍在我眼中。',
-    dateRange:'长期开放 · 基础神话概率 1%',avatar:CARD_PRESENTATION['yuesha-eclipse'].avatar},
-  {id:'red-moon-invitation',name:'红月之邀',badge:'主题',subname:'红月契约展示',
-    remainingDays:0,bgQuote:'沉入永夜吧——换我来拥抱你。',
-    bannerTitle:'红月 · 晚宴之邀',bannerSub:'玫瑰为夜色而盛放。',
-    dateRange:'长期开放 · 概率同主池',avatar:'/art/characters/yuesha/yuesha-bust-v3.webp'},
-  {id:'eternal-struggle',name:'赤焰工坊',badge:'主题',subname:'炽角 · 炉火余烬',
-    remainingDays:0,bgQuote:'每一抹微光都是恩赐。',
-    bannerTitle:'赤焰 · 熔炉誓约',bannerSub:'炽角与赤焰铠兽的古老盟约。',
-    dateRange:'长期开放 · 概率同主池',avatar:CARD_PRESENTATION['cinder-ember'].avatar},
-  {id:'bond-echo',name:'荆棘回响',badge:'主题',subname:'青枝 · 春芽誓约',
-    remainingDays:0,bgQuote:'月光仍记得你的声音。',
-    bannerTitle:'荆棘 · 春芽誓约',bannerSub:'青枝与花木古灵守护月光温室。',
-    dateRange:'长期开放 · 无自选概率提升',avatar:CARD_PRESENTATION['fern-spring'].avatar},
-  {id:'memory-remnant',name:'潮汐来信',badge:'主题',subname:'泉泡 · 水汽调谐',
-    remainingDays:0,bgQuote:'尘封的记忆再次苏醒。',
-    bannerTitle:'潮汐 · 皎月来信',bannerSub:'泉泡在银月之下听见霜狼的低语。',
-    dateRange:'长期开放 · 概率同主池',avatar:CARD_PRESENTATION['brook-tide'].avatar},
-];
-
-export interface GachaState {
-  version: 2;
-  tickets: number; // 召唤券（契约信物），新档 3
-  crystals: number; // 历史血晶，新档 0；保留旧余额与原支付规则
-  moonstones: number; // 历史月光石，新档 0；保留旧余额
-  pityCountdown: number; // 距离必得 SSR 剩余次数（新档 90）
-  totalSummons: number; // 累计召唤次数
-  history: SummonRecord[]; // 召唤记录
-  ownedIds: string[]; // 已获得的角色 ID
-  claimedProgressRewards: number[]; // 已领取的收集进度奖励节点
-  activePoolId: string;
-}
-
+import {GACHA_CHARACTERS,GACHA_POOLS,INITIAL_GACHA_STATE,validGachaState} from './gacha-model';
+import type {GachaState,SummonableCharacter,SummonRecord} from './gacha-model';
+export * from './gacha-model';
 export const GACHA_STATE_KEY = SUMMON_GACHA_KEY;
 
-/** New accounts begin at the actual first-time grant, not screenshot mock data. */
-export const INITIAL_GACHA_STATE: GachaState = {
-  version:2,tickets:3,crystals:0,moonstones:0,
-  pityCountdown:90,totalSummons:0,history:[],ownedIds:[],
-  claimedProgressRewards:[],activePoolId:'mythic-eclipse',
-};
-export function validGachaState(value:unknown):value is GachaState{
-  if(!value||typeof value!=='object')return false;
-  const s=value as Partial<GachaState>;
-  return s.version===2 &&
-    [s.tickets,s.crystals,s.moonstones,s.pityCountdown,s.totalSummons]
-      .every(n=>Number.isSafeInteger(n)&&Number(n)>=0) &&
-    Number(s.pityCountdown)>=1 && Number(s.pityCountdown)<=90 &&
-    Array.isArray(s.history) && s.history.length<=100 &&
-    Array.isArray(s.ownedIds) && s.ownedIds.every(id=>typeof id==='string') &&
-    Array.isArray(s.claimedProgressRewards) &&
-    GACHA_POOLS.some(p=>p.id===s.activePoolId);
-}
 export function gachaSaveStatus(): 'ok'|'corrupt'|'unavailable'{
   if(typeof window==='undefined')return 'unavailable';
   let raw:string|null;
@@ -149,57 +24,75 @@ export function gachaSaveStatus(): 'ok'|'corrupt'|'unavailable'{
   try{return validGachaState(JSON.parse(raw))?'ok':'corrupt';}
   catch{return 'corrupt';}
 }
-function readValidGacha():GachaState|null{
-  const raw=readSettledSummonKey(GACHA_STATE_KEY);
+function readValidGacha(raw=readSettledSummonKey(GACHA_STATE_KEY)):GachaState|null{
   if(raw===null)return INITIAL_GACHA_STATE;
   const parsed:unknown=JSON.parse(raw);
   return validGachaState(parsed)?parsed:null;
 }
 /** Re-read both authoritative progress sources under the existing shared lock.
  * Neither a stale render nor a competing claimant can manufacture a reward. */
-export function claimProgressTickets():Promise<number>{
-  return withSummonSave(()=>{
-    const current=readValidGacha();
+export type GachaWriteOutcome='applied'|'duplicate'|'unavailable'|'pending'|'failed'|'stale'|'corrupt';
+type ProgressTicketResult={status:GachaWriteOutcome;granted:number};
+export function claimProgressTicketsResult():Promise<ProgressTicketResult>{
+  return withSummonSave<ProgressTicketResult>(()=>{
+    const raw=readSettledSummonKey(GACHA_STATE_KEY);
+    const current=readValidGacha(raw);
     const workshop=parseWorkshopSnapshot(window.localStorage.getItem(WORKSHOP_SAVE_KEY));
     const life=decodeCharacterLife(readLifeSnapshot());
-    if(!current||!workshop||life.status!=='ok')return 0;
+    if(!current||!workshop||life.status!=='ok')return {status:'unavailable',granted:0};
     const eligible=Math.min(1000,workshop.completed+Math.min(4,life.progress.visited.length));
     const credited=Math.max(0,...current.claimedProgressRewards.filter(n=>Number.isSafeInteger(n)));
-    if(eligible<=credited)return 0;
+    if(eligible<=credited)return {status:'duplicate',granted:0};
     const grant=eligible-credited;
     const markers=current.claimedProgressRewards.filter(n=>Number.isSafeInteger(n)&&n<0);
-    return saveGachaStateLocked({...current,tickets:current.tickets+grant,
-      claimedProgressRewards:[...markers,eligible]})?grant:0;
-  },0);
+    const status=saveGachaStateLocked({...current,tickets:current.tickets+grant,
+      claimedProgressRewards:[...markers,eligible]},raw);
+    return {status,granted:status==='applied'?grant:0};
+  },{status:'unavailable',granted:0},{status:'pending',granted:0});
+}
+export async function claimProgressTickets():Promise<number>{
+  return (await claimProgressTicketsResult()).granted;
 }
 
-export function claimTrialTicket():Promise<boolean>{
-  return withSummonSave(()=>{
-    const state=readValidGacha();
-    if(!state||state.claimedProgressRewards.includes(-1))return false;
+export function claimTrialTicketResult():Promise<GachaWriteOutcome>{
+  return withSummonSave<GachaWriteOutcome>(()=>{
+    const raw=readSettledSummonKey(GACHA_STATE_KEY);
+    const state=readValidGacha(raw);
+    if(!state)return 'corrupt';
+    if(state.claimedProgressRewards.includes(-1))return 'duplicate';
     return saveGachaStateLocked({...state,tickets:state.tickets+1,
-      claimedProgressRewards:[...state.claimedProgressRewards,-1]});
-  },false);
+      claimedProgressRewards:[...state.claimedProgressRewards,-1]},raw);
+  },'unavailable','pending');
+}
+export async function claimTrialTicket():Promise<boolean>{
+  return (await claimTrialTicketResult())==='applied';
 }
 export function readGachaState():GachaState{
   if(typeof window==='undefined')return INITIAL_GACHA_STATE;
   try{return readValidGacha()??INITIAL_GACHA_STATE;}
   catch{return INITIAL_GACHA_STATE;}
 }
-function saveGachaStateLocked(state:GachaState):boolean{
-  if(!validGachaState(state))return false;
-  try{window.localStorage.setItem(GACHA_STATE_KEY,JSON.stringify(state));}
-  catch{return false;}
+function saveGachaStateLocked(state:GachaState,raw:string|null):GachaWriteOutcome{
+  if(summonPairStatus()!=='ok')return 'unavailable';
+  const write=writeDomainSaveLocked(window.localStorage,GACHA_STATE_KEY,raw,state,validGachaState);
+  if(write==='unchanged')return 'duplicate';
+  if(write!=='applied')return write;
   try{window.dispatchEvent(new Event(SUMMON_GACHA_EVENT));}
   catch{/* The save succeeded even if a UI observer failed. */}
-  return true;
+  return 'applied';
 }
-export function selectGachaPool(id:string):Promise<boolean>{
-  if(!GACHA_POOLS.some(pool=>pool.id===id))return Promise.resolve(false);
-  return withSummonSave(()=>{
-    const current=readValidGacha();
-    return !!current&&(current.activePoolId===id||saveGachaStateLocked({...current,activePoolId:id}));
-  },false);
+export function selectGachaPoolResult(id:string):Promise<GachaWriteOutcome>{
+  if(!GACHA_POOLS.some(pool=>pool.id===id))return Promise.resolve('failed');
+  return withSummonSave<GachaWriteOutcome>(()=>{
+    const raw=readSettledSummonKey(GACHA_STATE_KEY);
+    const current=readValidGacha(raw);
+    if(!current||summonPairStatus()!=='ok')return 'unavailable';
+    return current.activePoolId===id?'duplicate':saveGachaStateLocked({...current,activePoolId:id},raw);
+  },'unavailable','pending');
+}
+export async function selectGachaPool(id:string):Promise<boolean>{
+  const status=await selectGachaPoolResult(id);
+  return status==='applied'||status==='duplicate';
 }
 
 /**
@@ -264,10 +157,11 @@ export function rollSingleGacha(
 /**
  * Perform a 1-pull or 10-pull and return the updated state & generated records.
  */
-type SummonResult={success:boolean;characters:SummonableCharacter[];error?:string;newState?:GachaState};
+type SummonResult={success:boolean;characters:SummonableCharacter[];error?:string;newState?:GachaState;pending?:true};
+const PENDING_DRAW:SummonResult={success:false,characters:[],pending:true,error:'召唤结算暂未确认；请刷新核对余额与历史，不要重复召唤。'};
 export function executeSummon(count:1|10,poolId='mythic-eclipse'):Promise<SummonResult>{
   return withSummonSave<SummonResult>(()=>executeSummonLocked(count,poolId),
-    {success:false,characters:[],error:'召唤存档暂不可用，或浏览器不支持安全事务；请检查存储后重试。'});
+    {success:false,characters:[],error:'召唤存档暂不可用，或浏览器不支持安全事务；请检查存储。'},PENDING_DRAW);
 }
 function executeSummonLocked(count:1|10,poolId:string):SummonResult{
   if(gachaSaveStatus()!=='ok')return {success:false,characters:[],error:'召唤存档不可读取；为保护已有进度，操作已停止。'};
@@ -286,6 +180,8 @@ function executeSummonLocked(count:1|10,poolId:string):SummonResult{
   catch{return {success:false,characters:[],error:'召唤存档无法解析，结算已停止。'};}
   if(!validGachaState(parsed))
     return {success:false,characters:[],error:'召唤存档校验失败，结算已停止。'};
+  if(summonPairStatus({gacha:previousGacha,collection:previousCollection})!=='ok')
+    return {success:false,characters:[],error:'召唤与收藏存档存在缺失冲突，已暂停结算以保护原始进度。'};
   const current=parsed;
   const pool = GACHA_POOLS.find((p) => p.id === poolId) || GACHA_POOLS[0];
 
@@ -381,7 +277,7 @@ function executeSummonLocked(count:1|10,poolId:string):SummonResult{
     {gacha:JSON.stringify(nextState),collection:JSON.stringify(nextCollection)}
   );
   if(settled==='pending')
-    return {success:false,characters:[],error:'召唤结算暂未恢复一致；为保护资源和契约已暂停操作，请检查浏览器存储并重新打开页面。'};
+    return PENDING_DRAW;
   if(settled==='failed')
     return {success:false,characters:[],error:'本地存储写入失败或存档已更新；未确认召唤，请检查存储空间后重试。'};
   try{

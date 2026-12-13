@@ -46,6 +46,9 @@ export function Action({type,world,children,disabled=false,testId,onApplied}:{
     if(outcome==='applied')onApplied?.();
     setMessage(({applied:'操作完成，工坊存档已更新。',
       missing:'没有可用的工坊存档。',
+      corrupt:'工坊存档已损坏，原始内容已保留。',
+      'unsupported-version':'工坊存档版本不受支持，原始内容已保留。',
+      pending:'存档结果暂未确认，请刷新并核对当前进度，不要重复操作。',
       unavailable:'此浏览器不支持跨标签安全存档，请使用支持 Web Locks 的浏览器。',
       stale:'日期或委托已更新，本次操作未执行。请确认最新信息后重试。',
       blocked:'当前交易或委托已不可用，未扣除资源。',

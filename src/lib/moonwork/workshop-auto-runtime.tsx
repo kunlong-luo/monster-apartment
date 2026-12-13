@@ -6,12 +6,13 @@ import {CHANGE_EVENT} from './world-store';
 import {WORKSHOP_SAVE_LOCK,transactWorkshopSave} from '../../../engine/src/workshop-save-transaction';
 
 export const WORKSHOP_AUTO_LOCK=WORKSHOP_SAVE_LOCK;
-export type AutoCommandResult='enabled'|'paused'|'unavailable'|'missing'|'stale'|'error';
+export type AutoCommandResult='enabled'|'paused'|'unavailable'|'missing'|'corrupt'|'unsupported-version'|'pending'|'stale'|'error';
 
 function commandOutcome(result:string,accepted:boolean,enabled:boolean):AutoCommandResult{
   if(result==='applied'||result==='unchanged')
     return accepted?(enabled?'enabled':'paused'):'unavailable';
-  return result==='missing'?'missing':result==='unavailable'?'unavailable':'error';
+  return result==='missing'||result==='unavailable'||result==='corrupt'||result==='unsupported-version'||result==='pending'?result:
+    result==='conflict'?'stale':'error';
 }
 
 /** Use the target that the player clicked, not a toggle of later state. */
