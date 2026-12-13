@@ -170,6 +170,7 @@ export function WorkshopClient() {
       if(result.value!=='applied'){
         setError(result.value==='pending'?'存档恢复结果暂未确认，请刷新并核对当前进度，不要重复恢复。':
           result.value==='stale'?'存档恢复未完成：存档已在其它标签页更新，请刷新后检查。':
+          result.value==='failed'?'存档恢复未完成：安全存档事务失败，请检查本地存储权限或可用空间。':
           '存档恢复未完成，请检查原档及存储权限。');
         return;
       }
@@ -200,7 +201,8 @@ export function WorkshopClient() {
       if(result.value!=='applied'){
         setError(result.value==='pending'?'重置结果暂未确认，请刷新并核对当前进度，不要重复重置。':
           result.value==='stale'?'重新开始未执行：存档可能已在其它标签页更新。请刷新后检查。':
-          '重新开始未完成，请检查原档及存储权限。');
+          result.value==='failed'?'重新开始未执行：安全存档事务失败，请检查本地存储权限或可用空间。':
+          '重新开始未执行，请检查原档及存储权限。');
         return;
       }
       invalidSaveRawRef.current=null;
