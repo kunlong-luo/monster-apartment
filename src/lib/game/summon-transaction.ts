@@ -52,7 +52,7 @@ function validSettlement(value:unknown):value is StoredSettlement{
   if(s.version!==1||!s.before||!s.after)return false;
   return rawOrNull(s.before.gacha)&&rawOrNull(s.before.collection)&&
     typeof s.after.gacha==='string'&&typeof s.after.collection==='string'&&
-    pairStatus(s.before)==='ok'&&pairStatus(s.after)==='ok';
+    pairStatus(s.before)!=='corrupt'&&pairStatus(s.after)==='ok';
 }
 function readPair():SummonStoragePair{
   return {
@@ -93,7 +93,7 @@ function recoverPendingSummonLocked():boolean{
       if(!equals(readPair(),before))return false;
     }
     window.localStorage.removeItem(PENDING_SUMMON_KEY);
-    return true;
+    return window.localStorage.getItem(PENDING_SUMMON_KEY)===null;
   }catch{return false;}
 }
 
@@ -111,20 +111,23 @@ export function commitSummonTransaction(
     if(window.localStorage.getItem(PENDING_SUMMON_KEY)!==null)return 'pending';
     if(!equals(readPair(),before))return 'failed'; // stale state, retry with fresh state
     const pending:StoredSettlement={version:1,before,after};
-    if(!validSettlement(pending))return 'failed';
-    window.localStorage.setItem(PENDING_SUMMON_KEY,JSON.stringify(pending));
+    if(!validSettlement(pending)||pairStatus(before)!=='ok')return 'failed';
+    const journal=JSON.stringify(pending);
+    window.localStorage.setItem(PENDING_SUMMON_KEY,journal);
+    if(window.localStorage.getItem(PENDING_SUMMON_KEY)!==journal)return 'pending';
     window.localStorage.setItem(SUMMON_COLLECTION_KEY,after.collection);
     window.localStorage.setItem(SUMMON_GACHA_KEY,after.gacha);
     if(!equals(readPair(),after))return 'pending';
     window.localStorage.removeItem(PENDING_SUMMON_KEY);
-    return 'applied';
+    return window.localStorage.getItem(PENDING_SUMMON_KEY)===null?'applied':'pending';
   }catch{
     // Marker removal can fail AFTER both keys were committed. Preserve that
     // result rather than reporting a false failure and risking a duplicate draw.
-    let committed=false;
-    try{committed=equals(readPair(),after);}catch{/* recovery will block */}
     if(!recoverPendingSummonLocked())return 'pending';
-    return committed?'applied':'failed';
+    try{
+      const actual=readPair();
+      return equals(actual,after)?'applied':equals(actual,before)?'failed':'pending';
+    }catch{return 'pending';}
   }
 }
 
@@ -134,6 +137,7 @@ export function readSettledSummonKey(key:string):string|null{
   const storage=window.localStorage;
   if(storage.getItem(PENDING_SUMMON_KEY)!==null)throw Error('Summon settlement pending');
   const raw=storage.getItem(key);
+  if(raw===null&&pairStatus(readPair())==='conflict')throw Error('Summon save pair conflicts');
   if(storage.getItem(PENDING_SUMMON_KEY)!==null)throw Error('Summon settlement pending');
   return raw;
 }

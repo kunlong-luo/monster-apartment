@@ -2,21 +2,17 @@
 import {useSyncExternalStore} from 'react';
 import {decideWorker,decideYuesha,inspectCharacterRoom,newCharacterLife,recordWorkerStoryChapter,validCharacterLife,visitCharacter} from '../../core/character-life';
 import type {CharacterId,CharacterLifeState,RoomObjectId,WorkerCharacterId,WorkerChoice,YueshaChoice} from '../../core/character-life';
-import {characterLifeStorage} from './storage-service';
 import {SAVE_KEY,parseSavedWorld} from '../moonwork/world-store';
-import {withWorkshopSaveLock,subscribeSaveNotifications} from '../../../engine/src/workshop-save-transaction';
+import {withWorkshopSaveLock,subscribeSaveNotifications,decodeDomainSave,writeDomainSaveLocked} from '../../../engine/src/workshop-save-transaction';
 export const CHARACTER_LIFE_KEY='monster-apartment:character-life:v1';
 export const CHARACTER_LIFE_EVENT='monster-apartment:character-life-change';
 const UNAVAILABLE='__character-life-unavailable__';
 type ReadResult={status:'ok'|'corrupt'|'unavailable';progress:CharacterLifeState};
 export function decodeCharacterLife(raw:string|null):ReadResult{
   if(raw===UNAVAILABLE)return {status:'unavailable',progress:newCharacterLife()};
-  if(raw===null)return {status:'ok',progress:newCharacterLife()};
-  try{
-    const value:unknown=JSON.parse(raw);
-    return validCharacterLife(value)?{status:'ok',progress:value}:
-      {status:'corrupt',progress:newCharacterLife()};
-  }catch{return {status:'corrupt',progress:newCharacterLife()};}
+  const decoded=decodeDomainSave(raw,1,validCharacterLife);
+  return decoded.status==='valid'?{status:'ok',progress:decoded.value}:
+    {status:decoded.status==='confirmed-missing'?'ok':decoded.status==='unavailable'?'unavailable':'corrupt',progress:newCharacterLife()};
 }
 export function readLifeSnapshot():string|null{
   if(typeof window==='undefined')return null;
@@ -43,7 +39,8 @@ export type LifeActionStatus='applied'|'duplicate'|'corrupt'|'unavailable';
 export async function commitCharacterLife(action:Action):Promise<LifeActionStatus>{
   if(typeof window==='undefined')return 'unavailable';
   const result=await withWorkshopSaveLock<LifeActionStatus>(navigator.locks,()=>{
-    const snapshot=decodeCharacterLife(readLifeSnapshot());
+    const raw=readLifeSnapshot();
+    const snapshot=decodeCharacterLife(raw);
     if(snapshot.status!=='ok')return snapshot.status;
     const previous=snapshot.progress;
     let next;
@@ -58,7 +55,8 @@ export async function commitCharacterLife(action:Action):Promise<LifeActionStatu
         inspectCharacterRoom(previous,action.id,action.item);
     }
     if(next===previous)return 'duplicate';
-    if(!characterLifeStorage.writeRaw(JSON.stringify(next)))return 'unavailable';
+    const write=writeDomainSaveLocked(window.localStorage,CHARACTER_LIFE_KEY,raw,next,validCharacterLife);
+    if(write!=='applied')return write==='unchanged'?'duplicate':write==='corrupt'?'corrupt':'unavailable';
     try{window.dispatchEvent(new Event(CHARACTER_LIFE_EVENT));}
     catch{/* A notification failure cannot undo a successful save. */}
     return 'applied';

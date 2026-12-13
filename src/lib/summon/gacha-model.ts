@@ -124,8 +124,10 @@ export function validGachaState(value:unknown):value is GachaState{
     [s.tickets,s.crystals,s.moonstones,s.pityCountdown,s.totalSummons]
       .every(n=>Number.isSafeInteger(n)&&Number(n)>=0) &&
     Number(s.pityCountdown)>=1 && Number(s.pityCountdown)<=90 &&
-    Array.isArray(s.history) && s.history.length<=100 &&
+    Array.isArray(s.history) && s.history.length<=100 && s.history.every(record=>record!==null&&typeof record==='object'&&
+      Number.isSafeInteger(record.timestamp)&&record.timestamp>=0&&
+      [record.id,record.poolId,record.poolName,record.characterId,record.name,record.title,record.rarity,record.rarityZh].every(v=>typeof v==='string')) &&
     Array.isArray(s.ownedIds) && s.ownedIds.every(id=>typeof id==='string') &&
-    Array.isArray(s.claimedProgressRewards) &&
+    Array.isArray(s.claimedProgressRewards) && s.claimedProgressRewards.every(n=>Number.isSafeInteger(n)) &&
     GACHA_POOLS.some(p=>p.id===s.activePoolId);
 }

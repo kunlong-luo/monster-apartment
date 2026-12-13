@@ -7,7 +7,7 @@
 import { COLLECTION_KEY, decodeCollection } from '../game/character-collection-store';
 import {SUMMON_GACHA_KEY,SUMMON_GACHA_EVENT,SUMMON_COLLECTION_EVENT,commitSummonTransaction,readSettledSummonKey,withSummonSave,summonPairStatus} from '../game/summon-transaction';
 import {decodeCharacterLife,readLifeSnapshot} from '../game/character-life-store';
-import {WORKSHOP_SAVE_KEY,parseWorkshopSnapshot} from '../../../engine/src/workshop-save-transaction';
+import {WORKSHOP_SAVE_KEY,parseWorkshopSnapshot,writeDomainSaveLocked} from '../../../engine/src/workshop-save-transaction';
 import {CHARACTER_CARDS,validCharacterCollection} from '../../core/character-collection';
 
 import {GACHA_CHARACTERS,GACHA_POOLS,INITIAL_GACHA_STATE,validGachaState} from './gacha-model';
@@ -24,8 +24,7 @@ export function gachaSaveStatus(): 'ok'|'corrupt'|'unavailable'{
   try{return validGachaState(JSON.parse(raw))?'ok':'corrupt';}
   catch{return 'corrupt';}
 }
-function readValidGacha():GachaState|null{
-  const raw=readSettledSummonKey(GACHA_STATE_KEY);
+function readValidGacha(raw=readSettledSummonKey(GACHA_STATE_KEY)):GachaState|null{
   if(raw===null)return INITIAL_GACHA_STATE;
   const parsed:unknown=JSON.parse(raw);
   return validGachaState(parsed)?parsed:null;
@@ -34,7 +33,8 @@ function readValidGacha():GachaState|null{
  * Neither a stale render nor a competing claimant can manufacture a reward. */
 export function claimProgressTickets():Promise<number>{
   return withSummonSave(()=>{
-    const current=readValidGacha();
+    const raw=readSettledSummonKey(GACHA_STATE_KEY);
+    const current=readValidGacha(raw);
     const workshop=parseWorkshopSnapshot(window.localStorage.getItem(WORKSHOP_SAVE_KEY));
     const life=decodeCharacterLife(readLifeSnapshot());
     if(!current||!workshop||life.status!=='ok')return 0;
@@ -44,16 +44,17 @@ export function claimProgressTickets():Promise<number>{
     const grant=eligible-credited;
     const markers=current.claimedProgressRewards.filter(n=>Number.isSafeInteger(n)&&n<0);
     return saveGachaStateLocked({...current,tickets:current.tickets+grant,
-      claimedProgressRewards:[...markers,eligible]})?grant:0;
+      claimedProgressRewards:[...markers,eligible]},raw)?grant:0;
   },0);
 }
 
 export function claimTrialTicket():Promise<boolean>{
   return withSummonSave(()=>{
-    const state=readValidGacha();
+    const raw=readSettledSummonKey(GACHA_STATE_KEY);
+    const state=readValidGacha(raw);
     if(!state||state.claimedProgressRewards.includes(-1))return false;
     return saveGachaStateLocked({...state,tickets:state.tickets+1,
-      claimedProgressRewards:[...state.claimedProgressRewards,-1]});
+      claimedProgressRewards:[...state.claimedProgressRewards,-1]},raw);
   },false);
 }
 export function readGachaState():GachaState{
@@ -61,13 +62,11 @@ export function readGachaState():GachaState{
   try{return readValidGacha()??INITIAL_GACHA_STATE;}
   catch{return INITIAL_GACHA_STATE;}
 }
-function saveGachaStateLocked(state:GachaState):boolean{
-  if(!validGachaState(state))return false;
-  try{
-    if(summonPairStatus()!=='ok')return false;
-    window.localStorage.setItem(GACHA_STATE_KEY,JSON.stringify(state));
-  }
-  catch{return false;}
+function saveGachaStateLocked(state:GachaState,raw:string|null):boolean{
+  if(summonPairStatus()!=='ok')return false;
+  const write=writeDomainSaveLocked(window.localStorage,GACHA_STATE_KEY,raw,state,validGachaState);
+  if(write==='unchanged')return true;
+  if(write!=='applied')return false;
   try{window.dispatchEvent(new Event(SUMMON_GACHA_EVENT));}
   catch{/* The save succeeded even if a UI observer failed. */}
   return true;
@@ -75,8 +74,9 @@ function saveGachaStateLocked(state:GachaState):boolean{
 export function selectGachaPool(id:string):Promise<boolean>{
   if(!GACHA_POOLS.some(pool=>pool.id===id))return Promise.resolve(false);
   return withSummonSave(()=>{
-    const current=readValidGacha();
-    return !!current&&(current.activePoolId===id||saveGachaStateLocked({...current,activePoolId:id}));
+    const raw=readSettledSummonKey(GACHA_STATE_KEY);
+    const current=readValidGacha(raw);
+    return !!current&&summonPairStatus()==='ok'&&(current.activePoolId===id||saveGachaStateLocked({...current,activePoolId:id},raw));
   },false);
 }
 
