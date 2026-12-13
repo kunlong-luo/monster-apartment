@@ -137,7 +137,7 @@ export function readSettledSummonKey(key:string):string|null{
   const storage=window.localStorage;
   if(storage.getItem(PENDING_SUMMON_KEY)!==null)throw Error('Summon settlement pending');
   const raw=storage.getItem(key);
-  if(raw===null&&pairStatus(readPair())==='conflict')throw Error('Summon save pair conflicts');
+  if(raw===null&&pairStatus(readPair())!=='ok')throw Error('Summon save pair cannot prove a new save');
   if(storage.getItem(PENDING_SUMMON_KEY)!==null)throw Error('Summon settlement pending');
   return raw;
 }

@@ -1,6 +1,6 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {GACHA_STATE_KEY,INITIAL_GACHA_STATE,claimProgressTickets,executeSummon,
-  readGachaState,rollSingleGacha,claimTrialTicket,validGachaState,gachaSaveStatus,selectGachaPool} from '../src/lib/summon/gacha-engine';
+  readGachaState,rollSingleGacha,claimTrialTicket,validGachaState,gachaSaveStatus,selectGachaPool,claimTrialTicketResult,claimProgressTicketsResult,selectGachaPoolResult} from '../src/lib/summon/gacha-engine';
 import {decodeGachaSnapshot} from '../src/lib/summon/use-gacha';
 import {COLLECTION_KEY,commitCollection} from '../src/lib/game/character-collection-store';
 import {characterPotentialTier,validCharacterCollection} from '../src/core/character-collection';
@@ -8,8 +8,8 @@ import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-
 import {newWorkshop} from '../engine/src/workshop-engine';
 import {newCharacterLife,visitCharacter} from '../src/core/character-life';
 import type {CharacterId} from '../src/core/character-life';
-import {CHARACTER_LIFE_KEY} from '../src/lib/game/character-life-store';
-import {PENDING_SUMMON_KEY,recoverPendingSummon} from '../src/lib/game/summon-transaction';
+import {CHARACTER_LIFE_KEY,commitCharacterLife} from '../src/lib/game/character-life-store';
+import {PENDING_SUMMON_KEY,recoverPendingSummon,readSettledSummonKey} from '../src/lib/game/summon-transaction';
 
 const saved=new Map<string,string>();
 const lockNames:string[]=[];
@@ -342,6 +342,54 @@ describe('a faithful functional summoning screen',()=>{
 describe('I06 historical pair and journal protection',()=>{
   const empty=JSON.stringify({version:1,draws:[],shards:0,inventory:[],equipped:{}});
   const nonempty=JSON.stringify({version:1,draws:['brook-tide'],shards:3,inventory:[],equipped:{}});
+  it.each([GACHA_STATE_KEY,COLLECTION_KEY])('does not present a missing peer as new when %s is invalid',async key=>{
+    const raw='{"version":999}';
+    saved.set(key,raw);
+    const missing=key===GACHA_STATE_KEY?COLLECTION_KEY:GACHA_STATE_KEY;
+    expect(()=>readSettledSummonKey(missing)).toThrow();
+    expect(await claimTrialTicketResult()).toBe(key===GACHA_STATE_KEY?'corrupt':'unavailable');
+    expect((await executeSummon(1)).success).toBe(false);
+    expect(Math.random).not.toHaveBeenCalled();
+    expect(saved.get(key)).toBe(raw);
+    expect(saved.has(missing)).toBe(false);
+    expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
+  });
+  it('distinguishes unknown write acknowledgement from a denied trial reward, then honours its durable marker',async()=>{
+    let unreadable=false;
+    const read=vi.spyOn(window.localStorage,'getItem').mockImplementation(key=>{
+      if(unreadable&&key===GACHA_STATE_KEY)throw Error('confirmation unavailable');
+      return saved.get(key)??null;
+    });
+    const write=vi.spyOn(window.localStorage,'setItem').mockImplementation((key,value)=>{
+      saved.set(key,value);
+      if(key===GACHA_STATE_KEY)unreadable=true;
+    });
+    expect(await claimTrialTicketResult()).toBe('pending');
+    expect(JSON.parse(saved.get(GACHA_STATE_KEY)!).tickets).toBe(4);
+    unreadable=false;read.mockRestore();write.mockRestore();
+    expect(await claimTrialTicketResult()).toBe('duplicate');
+    expect(JSON.parse(saved.get(GACHA_STATE_KEY)!).tickets).toBe(4);
+  });
+  it('reports pending for each single-domain writer when post-write confirmation fails',async()=>{
+    setProgress(2,1);
+    saved.set(GACHA_STATE_KEY,JSON.stringify({...INITIAL_GACHA_STATE,totalSummons:1,ownedIds:['brook-tide']}));
+    saved.set(COLLECTION_KEY,nonempty);
+    const read=vi.spyOn(window.localStorage,'getItem');
+    const write=vi.spyOn(window.localStorage,'setItem');
+    const fault=async(key:string,action:()=>Promise<unknown>)=>{
+      let unreadable=false;
+      read.mockImplementation(k=>{if(unreadable&&k===key)throw Error('confirmation unavailable');return saved.get(k)??null;});
+      write.mockImplementation((k,v)=>{saved.set(k,v);if(k===key)unreadable=true;});
+      return action();
+    };
+    expect(await fault(GACHA_STATE_KEY,claimProgressTicketsResult)).toEqual({status:'pending',granted:0});
+    expect(await fault(GACHA_STATE_KEY,()=>selectGachaPoolResult('bond-echo'))).toBe('pending');
+    expect(await fault(COLLECTION_KEY,()=>commitCollection({type:'forge',id:'moon-pendant'}))).toEqual({status:'pending'});
+    expect(await fault(CHARACTER_LIFE_KEY,()=>commitCharacterLife({type:'visit',id:'fern'}))).toBe('pending');
+    read.mockRestore();write.mockRestore();
+    expect(JSON.parse(saved.get(COLLECTION_KEY)!)).toMatchObject({shards:1,inventory:['moon-pendant']});
+    expect(JSON.parse(saved.get(CHARACTER_LIFE_KEY)!)).toMatchObject({visited:['yuesha','fern']});
+  });
   it('allows confirmed empty collection with missing summon, and no-draw summon with missing collection',async()=>{
     saved.set(COLLECTION_KEY,empty);
     expect(await claimTrialTicket()).toBe(true);

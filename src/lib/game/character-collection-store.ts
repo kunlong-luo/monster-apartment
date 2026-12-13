@@ -27,7 +27,7 @@ export function useCharacterCollection(){
 export type CollectionAction=
   |{type:'forge';id:GearId}
   |{type:'equip';character:CharacterId;id:GearId};
-export type CollectionResult={status:'applied'|'duplicate'|'corrupt'|'unavailable'};
+export type CollectionResult={status:'applied'|'duplicate'|'corrupt'|'unavailable'|'pending'};
 /** Cards are awarded only by the journaled gacha settlement. Forge/equip
  * read the latest collection after acquiring that same shared lock. */
 export function commitCollection(action:CollectionAction):Promise<CollectionResult>{
@@ -40,7 +40,7 @@ export function commitCollection(action:CollectionAction):Promise<CollectionResu
     const next=action.type==='forge'?forgeEquipment(s,action.id):equipEquipment(s,action.character,action.id);
     if(next===s)return {status:'duplicate'};
     const write=writeDomainSaveLocked(window.localStorage,COLLECTION_KEY,raw,next,validCharacterCollection);
-    if(write!=='applied')return {status:write==='unchanged'?'duplicate':write==='corrupt'?'corrupt':'unavailable'};
+    if(write!=='applied')return {status:write==='unchanged'?'duplicate':write==='corrupt'?'corrupt':write==='pending'?'pending':'unavailable'};
     try{window.dispatchEvent(new Event(SUMMON_COLLECTION_EVENT));}
     catch{/* The committed save is authoritative. */}
     return {status:'applied'};

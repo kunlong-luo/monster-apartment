@@ -31,53 +31,68 @@ function readValidGacha(raw=readSettledSummonKey(GACHA_STATE_KEY)):GachaState|nu
 }
 /** Re-read both authoritative progress sources under the existing shared lock.
  * Neither a stale render nor a competing claimant can manufacture a reward. */
-export function claimProgressTickets():Promise<number>{
-  return withSummonSave(()=>{
+export type GachaWriteOutcome='applied'|'duplicate'|'unavailable'|'pending'|'failed'|'stale'|'corrupt';
+type ProgressTicketResult={status:GachaWriteOutcome;granted:number};
+export function claimProgressTicketsResult():Promise<ProgressTicketResult>{
+  return withSummonSave<ProgressTicketResult>(()=>{
     const raw=readSettledSummonKey(GACHA_STATE_KEY);
     const current=readValidGacha(raw);
     const workshop=parseWorkshopSnapshot(window.localStorage.getItem(WORKSHOP_SAVE_KEY));
     const life=decodeCharacterLife(readLifeSnapshot());
-    if(!current||!workshop||life.status!=='ok')return 0;
+    if(!current||!workshop||life.status!=='ok')return {status:'unavailable',granted:0};
     const eligible=Math.min(1000,workshop.completed+Math.min(4,life.progress.visited.length));
     const credited=Math.max(0,...current.claimedProgressRewards.filter(n=>Number.isSafeInteger(n)));
-    if(eligible<=credited)return 0;
+    if(eligible<=credited)return {status:'duplicate',granted:0};
     const grant=eligible-credited;
     const markers=current.claimedProgressRewards.filter(n=>Number.isSafeInteger(n)&&n<0);
-    return saveGachaStateLocked({...current,tickets:current.tickets+grant,
-      claimedProgressRewards:[...markers,eligible]},raw)?grant:0;
-  },0);
+    const status=saveGachaStateLocked({...current,tickets:current.tickets+grant,
+      claimedProgressRewards:[...markers,eligible]},raw);
+    return {status,granted:status==='applied'?grant:0};
+  },{status:'unavailable',granted:0});
+}
+export async function claimProgressTickets():Promise<number>{
+  return (await claimProgressTicketsResult()).granted;
 }
 
-export function claimTrialTicket():Promise<boolean>{
-  return withSummonSave(()=>{
+export function claimTrialTicketResult():Promise<GachaWriteOutcome>{
+  return withSummonSave<GachaWriteOutcome>(()=>{
     const raw=readSettledSummonKey(GACHA_STATE_KEY);
     const state=readValidGacha(raw);
-    if(!state||state.claimedProgressRewards.includes(-1))return false;
+    if(!state)return 'corrupt';
+    if(state.claimedProgressRewards.includes(-1))return 'duplicate';
     return saveGachaStateLocked({...state,tickets:state.tickets+1,
       claimedProgressRewards:[...state.claimedProgressRewards,-1]},raw);
-  },false);
+  },'unavailable');
+}
+export async function claimTrialTicket():Promise<boolean>{
+  return (await claimTrialTicketResult())==='applied';
 }
 export function readGachaState():GachaState{
   if(typeof window==='undefined')return INITIAL_GACHA_STATE;
   try{return readValidGacha()??INITIAL_GACHA_STATE;}
   catch{return INITIAL_GACHA_STATE;}
 }
-function saveGachaStateLocked(state:GachaState,raw:string|null):boolean{
-  if(summonPairStatus()!=='ok')return false;
+function saveGachaStateLocked(state:GachaState,raw:string|null):GachaWriteOutcome{
+  if(summonPairStatus()!=='ok')return 'unavailable';
   const write=writeDomainSaveLocked(window.localStorage,GACHA_STATE_KEY,raw,state,validGachaState);
-  if(write==='unchanged')return true;
-  if(write!=='applied')return false;
+  if(write==='unchanged')return 'duplicate';
+  if(write!=='applied')return write;
   try{window.dispatchEvent(new Event(SUMMON_GACHA_EVENT));}
   catch{/* The save succeeded even if a UI observer failed. */}
-  return true;
+  return 'applied';
 }
-export function selectGachaPool(id:string):Promise<boolean>{
-  if(!GACHA_POOLS.some(pool=>pool.id===id))return Promise.resolve(false);
-  return withSummonSave(()=>{
+export function selectGachaPoolResult(id:string):Promise<GachaWriteOutcome>{
+  if(!GACHA_POOLS.some(pool=>pool.id===id))return Promise.resolve('failed');
+  return withSummonSave<GachaWriteOutcome>(()=>{
     const raw=readSettledSummonKey(GACHA_STATE_KEY);
     const current=readValidGacha(raw);
-    return !!current&&summonPairStatus()==='ok'&&(current.activePoolId===id||saveGachaStateLocked({...current,activePoolId:id},raw));
-  },false);
+    if(!current||summonPairStatus()!=='ok')return 'unavailable';
+    return current.activePoolId===id?'duplicate':saveGachaStateLocked({...current,activePoolId:id},raw);
+  },'unavailable');
+}
+export async function selectGachaPool(id:string):Promise<boolean>{
+  const status=await selectGachaPoolResult(id);
+  return status==='applied'||status==='duplicate';
 }
 
 /**

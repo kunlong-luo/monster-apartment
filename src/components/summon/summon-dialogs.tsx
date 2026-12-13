@@ -236,13 +236,14 @@ export function CharacterTrialModal({
   onClose,
   alreadyClaimed=false,
 }: {
-  onRewardClaimed: () => Promise<boolean>;
+  onRewardClaimed: () => Promise<import('@/lib/summon/gacha-engine').GachaWriteOutcome>;
   onClose: () => void;
   alreadyClaimed?: boolean;
 }) {
   const [battleState, setBattleState] = useState<'intro' | 'action' | 'cleared'>('intro');
   const [rewardError, setRewardError] = useState('');
   const [rewardPending,setRewardPending]=useState(false);
+  const [rewardUnconfirmed,setRewardUnconfirmed]=useState(false);
 
   return (
     <div
@@ -311,14 +312,18 @@ export function CharacterTrialModal({
             </p>
             <button
               type="button"
-              disabled={alreadyClaimed||rewardPending}
+              disabled={alreadyClaimed||rewardPending||rewardUnconfirmed}
               onClick={async() => {
-                if(rewardPending)return;
+                if(rewardPending||rewardUnconfirmed)return;
                 setRewardPending(true);
                 setRewardError('');
                 try{
-                  if(await onRewardClaimed())onClose();
-                  else setRewardError("奖励已领取或暂未写入存档，请检查领取状态与存储空间。");
+                  const result=await onRewardClaimed();
+                  if(result==='applied')onClose();
+                  else if(result==='pending'){
+                    setRewardUnconfirmed(true);
+                    setRewardError('奖励结果暂未确认，请刷新核对余额和领取状态，不要重复领取。');
+                  }else setRewardError("奖励已领取或暂未写入存档，请检查领取状态与存储空间。");
                 }finally{setRewardPending(false);}
               }}
               className="min-h-10 rounded-lg border border-[#c49a62] bg-[#2e1929] px-6 py-2 text-xs font-semibold text-[#ffe3bd] hover:bg-[#48223d] disabled:opacity-50"

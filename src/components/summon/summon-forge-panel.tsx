@@ -48,7 +48,7 @@ export function SummonForgePanel({
                           disabled={collectionStatus!=='ok'||collection.inventory.includes(recipe.id)||collection.shards<recipe.cost}
                           onClick={async()=>{
                             const result=await commitCollection({type:'forge',id:recipe.id});
-                            onForgeNotice(result.status==='applied'?recipe.name+'已打造，可以选择人物穿戴。':'打造未完成，请检查碎片或存档。');
+                            onForgeNotice(result.status==='applied'?recipe.name+'已打造，可以选择人物穿戴。':result.status==='pending'?'打造结果暂未确认，请刷新核对碎片与装备，不要重复操作。':'打造未完成，请检查碎片或存档。');
                           }}
                           className="min-h-9 rounded border border-[#c49a62] bg-[#3f1f33] px-2 py-1 text-[11px] text-[#ffe2be] hover:bg-[#522542] disabled:cursor-not-allowed disabled:opacity-50">
                           {collection.inventory.includes(recipe.id)?'已打造':'打造 ('+recipe.cost+' 碎片)'}
@@ -59,7 +59,7 @@ export function SummonForgePanel({
                           onClick={async()=>{
                             if(!selectedEquipTarget)return;
                             const result=await commitCollection({type:'equip',character:selectedEquipTarget,id:recipe.id});
-                            onForgeNotice(result.status==='applied'?'装备已穿戴，人物属性已更新。':'穿戴未完成，请检查是否已获得该人物的契约。');
+                            onForgeNotice(result.status==='applied'?'装备已穿戴，人物属性已更新。':result.status==='pending'?'穿戴结果暂未确认，请刷新核对装备，不要重复操作。':'穿戴未完成，请检查是否已获得该人物的契约。');
                           }}
                           className="min-h-9 rounded border border-[#d8ab78] bg-[#722844] px-2 py-1 text-[11px] text-[#ffe4c1] hover:brightness-110 disabled:opacity-50">
                           {selectedEquipTarget&&collection.equipped[selectedEquipTarget]?.[recipe.slot]===recipe.id?'已穿戴':'穿戴'}

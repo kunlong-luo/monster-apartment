@@ -32,7 +32,7 @@ type Action=
   |{type:'worker-choice';id:WorkerCharacterId;choice:WorkerChoice}
   |{type:'inspect';id:CharacterId;item:RoomObjectId}
   |{type:'worker-chapter';id:WorkerCharacterId;chapter:1|2};
-export type LifeActionStatus='applied'|'duplicate'|'corrupt'|'unavailable';
+export type LifeActionStatus='applied'|'duplicate'|'corrupt'|'unavailable'|'pending';
 /** The lore record remains separate, but every mutation uses the existing
  * world lock so chapter eligibility and the latest lore are read together.
  * Never use a render snapshot or a missing-lock fallback for player writes. */
@@ -56,7 +56,7 @@ export async function commitCharacterLife(action:Action):Promise<LifeActionStatu
     }
     if(next===previous)return 'duplicate';
     const write=writeDomainSaveLocked(window.localStorage,CHARACTER_LIFE_KEY,raw,next,validCharacterLife);
-    if(write!=='applied')return write==='unchanged'?'duplicate':write==='corrupt'?'corrupt':'unavailable';
+    if(write!=='applied')return write==='unchanged'?'duplicate':write==='corrupt'?'corrupt':write==='pending'?'pending':'unavailable';
     try{window.dispatchEvent(new Event(CHARACTER_LIFE_EVENT));}
     catch{/* A notification failure cannot undo a successful save. */}
     return 'applied';

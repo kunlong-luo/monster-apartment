@@ -203,7 +203,12 @@ test('PC Web room deep links stay in sync across in-app route changes and browse
 test('corrupt collections remain untouched and cannot award cards',async({page})=>{
   await page.goto('/characters/#summon-screen');
   await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
-  await page.evaluate(()=>localStorage.setItem('monster-apartment:character-collection:v1','{bad-original'));
+  // Keep a valid no-draw summon save to exercise the existing explicit
+  // collection-error path separately from the missing-peer guard.
+  await page.evaluate(gacha=>{
+    localStorage.setItem('monster-apartment:gacha-v2',JSON.stringify(gacha));
+    localStorage.setItem('monster-apartment:character-collection:v1','{bad-original');
+  },INITIAL_GACHA_STATE);
   await page.reload();
   await page.getByTestId('collection-summon').click();
   await expect(page.getByText(/角色收藏存档已损坏或不可用/)).toBeVisible();
@@ -272,5 +277,26 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       await expect.poll(readVisits).toEqual(visited);
       expect(await readCollection()).toBe(raw);
     }
+  });
+}
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`I06 invalid collection cannot present missing summon as starter at ${viewport.width}px`,async({page})=>{
+    await page.setViewportSize(viewport);
+    await page.addInitScript(()=>{
+      localStorage.removeItem('monster-apartment:gacha-v2');
+      localStorage.setItem('monster-apartment:character-collection:v1','{"version":999}');
+    });
+    await page.goto('/characters/#summon-screen');
+    await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
+    await expect(page.getByTestId('summon-save-error')).toBeVisible();
+    await expect(page.getByTestId('collection-tickets')).toHaveText('—');
+    await expect(page.getByTestId('collection-summon')).toBeDisabled();
+    await expect(page.getByTestId('collection-summon-ten')).toBeDisabled();
+    expect(await page.evaluate(()=>[
+      localStorage.getItem('monster-apartment:gacha-v2'),
+      localStorage.getItem('monster-apartment:character-collection:v1'),
+      localStorage.getItem('monster-apartment:summon-settlement:v1'),
+    ])).toEqual([null,'{"version":999}',null]);
   });
 }

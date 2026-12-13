@@ -11,7 +11,7 @@ import './summon-screen.css';
 import summonHall from '../../../public/art/world-scenes/workshop-gothic-hall.webp';
 import {useCharacterLife} from '@/lib/game/character-life-store';
 import {useWorkshopWorld} from '@/components/moonwork/world-save-react';
-import {claimProgressTickets,claimTrialTicket,GACHA_CHARACTERS} from '@/lib/summon/gacha-engine';
+import {claimProgressTicketsResult,claimTrialTicketResult,GACHA_CHARACTERS} from '@/lib/summon/gacha-engine';
 import {ReliableImage as Image} from '@/components/game/reliable-image';
 import Link from 'next/link';
 import { useGacha } from '@/lib/summon/use-gacha';
@@ -76,9 +76,22 @@ export function GothicSummonScreen() {
 
   const workshop=useWorkshopWorld();
   const life=useCharacterLife();
+  const progressUnconfirmed=useRef(false);
   useEffect(()=>{
-    if(workshop&&life.status==='ok'&&saveStatus==='ok')void claimProgressTickets();
+    if(workshop&&life.status==='ok'&&saveStatus==='ok'&&!progressUnconfirmed.current)
+      void claimProgressTicketsResult().then(result=>{
+        if(result.status==='pending'){
+          progressUnconfirmed.current=true;
+          setSummonError('进度奖励结果暂未确认，请刷新核对余额，不要重复领取。');
+        }
+      });
   },[workshop,life.status,life.progress.visited.length,saveStatus]);
+  const choosePool=async(id:string)=>{
+    const result=await setActivePoolId(id);
+    if(result==='pending')setSummonError('卡池切换结果暂未确认，请刷新核对当前卡池。');
+    else if(result!=='applied'&&result!=='duplicate')setSummonError('卡池切换未完成，请检查存档。');
+    else setSummonError('');
+  };
   const performSummon=async(count:1|10)=>{
     if(summonInFlight.current)return;
     summonInFlight.current=true;
@@ -132,7 +145,7 @@ export function GothicSummonScreen() {
         {/* LEFT COLUMN: 5 GACHA POOLS TABS                             */}
         {/* ----------------------------------------------------------- */}
         <SummonPoolRail activePoolId={activePoolId} featuredWorkers={featuredWorkers}
-          disabled={saveStatus!=='ok'} onSelectPool={setActivePoolId}/>
+          disabled={saveStatus!=='ok'} onSelectPool={id=>{void choosePool(id);}}/>
 
         {/* ----------------------------------------------------------- */}
         {/* CENTER STAGE: HEROINE, TITLE, QUOTE & SUMMON BUTTONS       */}
@@ -200,7 +213,7 @@ export function GothicSummonScreen() {
 
       {showTrial && (
         <CharacterTrialModal
-          onRewardClaimed={()=>claimTrialTicket()}
+          onRewardClaimed={claimTrialTicketResult}
           alreadyClaimed={state.claimedProgressRewards.includes(-1)}
           onClose={() => setShowTrial(false)}
         />
