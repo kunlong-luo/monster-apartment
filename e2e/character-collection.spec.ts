@@ -298,6 +298,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       localStorage.getItem('monster-apartment:character-collection:v1'),
       localStorage.getItem('monster-apartment:summon-settlement:v1'),
     ])).toEqual([null,'{"version":999}',null]);
+    await page.screenshot({path:`test-results/i06-invalid-collection-${viewport.width}.png`,animations:'disabled'});
   });
 }
 

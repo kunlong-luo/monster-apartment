@@ -101,6 +101,14 @@ jobs:
         # The milestone includes real foreground tabs and software WebGL.
         # Isolate unrelated cases; each multi-tab test still competes for real locks.
         run: pnpm e2e --workers=1
+      - name: Verify I06 abnormal-state screenshots
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.suite == 'full' }}
+        run: |
+          for width in 1440 390; do
+            for state in summon-pending invalid-collection workshop-quota-restore workshop-quota-reset; do
+              test -s "test-results/i06-${state}-${width}.png" || { echo "Missing I06 screenshot: ${state}-${width}"; exit 1; }
+            done
+          done
       - name: Upload milestone screenshots
         if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'full') }}
         uses: actions/upload-artifact@v4
@@ -110,6 +118,7 @@ jobs:
             test-results/welcome-desktop.png
             test-results/welcome-mobile.png
             test-results/summon-*.png
+            test-results/i06-*.png
             test-results/gothic-lobby-desktop.png
             test-results/gothic-lobby-mobile.png
             test-results/gothic-apartment-desktop.png

@@ -715,7 +715,11 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         await expect(recovery).toBeVisible();
         expect(await readRaw()).toBe(damaged);
         expect(await readU12Backup(page)).toEqual(original);
-        if(fault==='quota')await expect(page.locator('html')).toHaveAttribute('data-u12-quota-failures',String(i+1));
+        if(fault==='quota'){
+          await expect(page.locator('html')).toHaveAttribute('data-u12-quota-failures',String(i+1));
+          const action=i===0?'restore':'reset';
+          await page.screenshot({path:`test-results/i06-workshop-quota-${action}-${viewport.width}.png`,animations:'disabled'});
+        }
       }
       // Reload clears only the injected browser fault. No repair is made
       // by the test; the old bytes and real mirror must still be present.
