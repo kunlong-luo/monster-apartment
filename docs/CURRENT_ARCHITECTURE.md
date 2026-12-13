@@ -1,6 +1,6 @@
 # 当前架构（R12.91 复审）
 
-> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01–I03 原定范围已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，I03 修复基线 c1f3df0 四项 CI 全绿（327 Vitest、277 浏览器通过/3 跳过），I04 原定范围已通过并关闭（PR #67 合并 9281a4b，Quality/Pages 成功，线上七路由核验通过；临时分支清理待用户执行），I05 共同事务与旧专项存档迁移设计已通过并关闭，下一唯一待办 I06（尚未启动），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
+> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01–I03 原定范围已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，I03 修复基线 c1f3df0 四项 CI 全绿（327 Vitest、277 浏览器通过/3 跳过），I04 原定范围已通过并关闭（PR #67 合并 9281a4b，Quality/Pages 成功，线上七路由核验通过；临时分支清理待用户执行），I05 共同事务与旧专项存档迁移设计已通过并关闭，下一唯一待办 I06（临时分支候选开发／验收未完成），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
 
 现行架构以 V3.109.0、R12.90 主线 `ef5aa5bc01c2d54d52ab7a666ebe3dcafaff7132` 为证据基线。实际 Quality 92/92 组件及样式可达、19 份 CSS、321/321 Vitest；历史实现记录不用于推断当前资产或数量。评分及后续重构优先级见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。
 
@@ -85,11 +85,13 @@
 
 历史候选、两类旧断言失败、早期网络阻塞及第三轮绘制诊断设计见[固定合并时架构记录](https://github.com/kunlong-luo/monster-apartment/blob/9281a4b28c7e0b7c9f7d1ddd9429ca88589da443/docs/CURRENT_ARCHITECTURE.md#i04--经济资源来源用途与权威账本2026-12-11阶段性源码核查阻塞未关闭)及 [PR 验收记录](https://github.com/kunlong-luo/monster-apartment/pull/67#issuecomment-7648403339)，不重复复制历史状态或重新开任务。
 
-## I06 · 迁移验证与事务边界（2026-12-12，前置通过／实施阻塞）
+## I06 · 迁移验证与事务边界（2026-12-12，临时分支候选开发／验收未完成）
 
 固定 [1184bd3](https://github.com/kunlong-luo/monster-apartment/commit/1184bd3dacefab185260426f73dce844b3d48863) 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49043223565)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49043298525) 同 SHA success，I05 文档收口通过。分支实查 main 与 i04-resource-acceptance（d593050）；Compare 确认 main 领先4、落后0，旧分支无独有未合并提交，仍待用户通过 [Branches](https://github.com/kunlong-luo/monster-apartment/branches) 删除；不复用旧分支、不重开 I04。
 
-已核对 package.json、Quality 工作流、workshop-save-transaction.ts、summon-transaction.ts、storage-service.ts 与 I05 冻结合同：现有共锁与各领域入口可复用；日志业务内容验证与缺失/访问异常区别仍待 I06 实现。此为定向回读，未完成触及路径的调用审计。实际容器 Node v22.16.0、Chromium 可见，但无仓库工作树、pnpm/bun 可执行入口，`git ls-remote` 失败（Could not resolve host: github.com），未取得锁定依赖及提交前运行验证环境。Quality 仅 main push / PR 触发，main Quality 成功自动发布 Pages，不能以直接主线提交替代高风险验收。按 AGENTS、迭代手册和 I05.5 停止运行改动：不修改生产源码、测试、存档、CI 工作流或依赖，不创建/复用临时分支。未运行迁移、故障注入、定向/完整浏览器或 I06 发布，不计为通过。恢复条件：提供可执行固定仓库与锁定依赖环境，或另获仅 I06 一次性验收分支/PR 授权；先补触及写入路径审计，再按 I05.5 完成验证、同 SHA Quality/Desktop/Gameplay full 零失败零 flaky、必要双端证据与正式主线发布核对。原架构及矩阵不变，I06 为唯一阻塞任务，I07 不启动；不重评产品。此次仅两份现有 Markdown 状态更新，新 SHA 常规 Quality/Pages 另核。
+**候选状态（覆盖此前启动阻塞记录）：** 2026-12-12 用户仅授权 I06 一次性临时分支 `i06-transaction-acceptance` 及 PR。主线固定 [7eb1a8e](https://github.com/kunlong-luo/monster-apartment/commit/7eb1a8e47a2fc1c5f650ea218779d2460255c1be) 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49044788503)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49044873562) 均 success。候选代码 [53e4e90](https://github.com/kunlong-luo/monster-apartment/commit/53e4e90d9b1d56ee03f49d64d9262d2164b07b79)、[ae0452a](https://github.com/kunlong-luo/monster-apartment/commit/ae0452a724a0db9bc4e35e37abed8187fa3fde67)、[9e7fb42](https://github.com/kunlong-luo/monster-apartment/commit/9e7fb42fb7cbcc75bce77c6c4fc7f5a1b3b7272f) 实际提交：共锁下领域兼容解码、原字节前置条件及写后确认；召唤缺失冲突保护、V1 日志业务内容和恢复确认；经营/Pixi/自动生产/显式恢复、剧情、召唤发券与选池、收藏锻造装备接入。新增缺档组合、非法日志、写入拒绝、状态分类、写后异常和双端跨标签用例，保留已有完整回归。未更改工作流、依赖、原键/版本、概率或经济定义。当前为开发候选，尚未取得同 SHA 正式 CI、实际故障注入与双端截图证据；既有返回接口对部分内部状态仍作兼容映射，完整调用审计、历史 fixture 覆盖、异常结果呈现与 I05.5 全矩阵仍需验证，不得视为 I06 通过。此前本地固定依赖环境不可用的限制仍保留。仅在同 SHA Quality/Desktop/Gameplay full 及冻结验收门槛全部满足后允许合并，随后核对 main Quality/Pages、线上发布及临时分支清理。I04 已合并旧分支仍待用户清理，不纳入此次授权；I07 不启动。
+
+此前环境核查：无仓库工作树、pnpm/bun 可执行入口，`git ls-remote` DNS 失败；未取得本地锁定依赖运行环境。用户已另行授权一次性候选分支，不以 main 自动部署替代验收。I05 冻结合同及矩阵保留原文。
 
 ## I05 · 共同事务与旧专项存档迁移设计（2026-12-12，已通过并关闭）
 
