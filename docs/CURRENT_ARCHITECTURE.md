@@ -1,6 +1,6 @@
 # 当前架构（R12.91 复审）
 
-> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01–I03 原定范围已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，I03 修复基线 c1f3df0 四项 CI 全绿（327 Vitest、277 浏览器通过/3 跳过），I04 原定范围已通过并关闭（PR #67 合并 9281a4b，Quality/Pages 成功，线上七路由核验通过；临时分支清理待用户执行），I05–I06 原定范围已通过并关闭（I06 PR #68 合并 6d57caf，主线四项 CI 成功、线上七路由核验通过；临时分支待用户清理），下一唯一待办 I07（连接真实经营奖励与人物成长，尚未启动），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
+> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01–I03 原定范围已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，I03 修复基线 c1f3df0 四项 CI 全绿（327 Vitest、277 浏览器通过/3 跳过），I04 原定范围已通过并关闭（PR #67 合并 9281a4b，Quality/Pages 成功，线上七路由核验通过；临时分支清理待用户执行），I05–I06 原定范围已通过并关闭（I06 PR #68 合并 6d57caf，主线四项 CI 成功、线上七路由核验通过；临时分支待用户清理），下一唯一待办 I07（连接真实经营奖励与人物成长，定向审计已启动、运行实施阻塞），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
 
 现行架构以 V3.109.0、R12.90 主线 `ef5aa5bc01c2d54d52ab7a666ebe3dcafaff7132` 为证据基线。实际 Quality 92/92 组件及样式可达、19 份 CSS、321/321 Vitest；历史实现记录不用于推断当前资产或数量。评分及后续重构优先级见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。
 
@@ -108,6 +108,20 @@
 **收口与治理：** I06 原冻结验收及发布范围完成，关闭；不重开历史已修复问题，不提高商业发行评分。GitHub 实查 main、i06-transaction-acceptance（93300df，main 相比 ahead 0/behind 1）和 i04-resource-acceptance（d593050，ahead 0/behind 14）；两临时分支都是 main 祖先且无独有未合并提交。接口不支持删除 ref，需用户在 [Branches](https://github.com/kunlong-luo/monster-apartment/branches) 清理，不把 PR closed 当成分支已删除，不改变仓库全局设置；依迭代手册，分支治理欠账单列，不重开 I04/I06。下一唯一研发任务 I07（连接真实经营奖励与人物成长），尚未启动，另会话实施，不提前执行 I08。I04 早帧视觉、未审批 CG、工匠原画及旧客户端限制继续保留。本次仅两份原有 Markdown 收口，未修改运行代码、依赖、测试或工作流；新文档 SHA 的常规 Quality/Pages 独立核验。
 
 历史环境限制：无仓库工作树、pnpm/bun 可执行入口，`git ls-remote` DNS 失败；经用户授权使用一次性候选分支取得正式 CI，不以 main 自动部署替代验收。I05 冻结合同及矩阵保留原文。
+
+## I07 · 真实经营奖励与人物成长（2026-12-13，定向审计已启动，运行实施阻塞）
+
+固定前置 [235fd0d](https://github.com/kunlong-luo/monster-apartment/commit/235fd0d22af6a17230428e94cc7e7792fc357422) 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49204751121) 与 [Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49204856100) 均 success。实际分支 main、i04-resource-acceptance（ahead 0/behind 15）、i06-transaction-acceptance（ahead 0/behind 2）；开放 PR 列表为空。两个旧分支是主线祖先，仍由用户清理；不复用，不重开 I04/I06。
+
+**定向现行源码核对（非全仓调用审计）：** [workshop-production.ts](../engine/src/workshop-production.ts) 的 settleWorkshopDay 同时服务 runShift 与 advanceSafeAutoContractDay；普通/高额合法交付实际扣晶核、加星币、completed++，失败仅增加 failed 并扣罚款，第3/5单原里程碑70/160星币；特别委托成功为 patron.status=completed，不增加普通 completed；[workshop-town.ts](../engine/src/workshop-town.ts) 居民合法交付消耗对应物资、支付原星币奖励、residentsHelped++ 并占用当天市场槽。last 仅记录手动轮班报告，不可作自动交付通用凭证。预测/报价、自动生产本身、失约、过期或重复市场槽不等于成功交付。
+
+[character-life.ts](../src/core/character-life.ts) 三工匠剧情章节1/2需真实 completed≥1/3、已拜访、首次选择及2/3物件线索；workerChapters 按人物保存，指定章节防止排队旧点击变成下一章。[character-life-store.ts](../src/lib/game/character-life-store.ts) commitCharacterLife 在共同锁内重读有效剧情及经营快照并使用 writeDomainSaveLocked。月纱私室现有 completed 展示及历史 moonveilFirstChapter 特别委托结果引导；[character-collection.ts](../src/core/character-collection.ts) 人物属性由档案、最高持有契约阶、装备推导，非经营经验值，不提前触及 I08/I09。
+
+[gacha-engine.ts](../src/lib/summon/gacha-engine.ts) claimProgressTicketsResult 在 withSummonSave 内读取有效经营、剧情及召唤，eligible=min(1000,completed+min(4,visited.length))；最高正领取 marker 与 tickets 同一召唤键写入，保留负 marker（-1 试炼独立）。[gothic-summon-screen.tsx](../src/components/summon/gothic-summon-screen.tsx) 已有领取调用和 pending 提示。该高水位是累计资格不是永久逐笔收据；经营恢复/重置后的领取抑制、跨标签、ACK 丢失及上层 UI 实际调用仍须验证，不能用时间戳/last/内存 flag 代替持久化幂等，也不把现有机制直接宣称任意跨域 exactly-once。
+
+**I07 待实施验收边界：** 优先复用现有 completed、patron、residentsHelped、workerChapters、claimedProgressRewards 及共同事务合同；保留普通/高额计数、原进度券公式/上限、试炼、剧情门槛、星币/晶核/概率/装备规则。不擅自赋予居民或特别委托额外进度券，不虚构 XP、羁绊值或属性加成。先完整清点实际 UI/自动履约/恢复调用、历史标记及真实玩家可见因果，明确最小修复；如需新增跨域奖励，必须遵守 I05.2 的稳定业务事件 ID 与同一原子提交持久收据合同及旧客户端边界，不建立第二账本/锁/日志体系、不自行物理迁移。验收须证明真实手动/自动合法交付只增加对应资格一次，失败/不足/过期/预测/重复点击无额外奖励，重复领取、跨标签争锁、刷新/丢 ACK、写入拒绝/写后未确认、历史有效旧档/坏档/未知版本、经营回退与现有 marker 保留；用既有定向测试及1440×900/390×844真实浏览器、必要截图人工复核、同 SHA Quality/Desktop/Gameplay full 零失败零 flaky，合并后 main Quality/Pages 和线上核验。不得把 fixture 初始化当真实交付，不降低既有门槛。
+
+**当前阻塞及停止点：** 本轮实际执行 git ls-remote 失败（Could not resolve host: github.com）；当前无仓库工作树、pnpm/bun 可执行入口，只有 Node/npm/git，无法取得提交前锁定依赖编译、测试及双端浏览器环境。AGENTS/执行手册要求高风险改动先验，main 自动发布不是替代；I06 一次性授权已耗尽，本轮未获 I07 临时候选授权。仅提交两份现有 Markdown 的定向审计、边界、前置证据及阻塞；未修改运行代码/测试/工作流、未新建文件/目录/依赖/分支、未执行新测试或发布 I07。新文档 SHA 常规 Quality/Pages 另核。I07 保持唯一任务且未关闭，待获得可执行验证环境或用户明确授权仅 I07 的一次性临时验收分支及 PR；不启动 I08，不重评商业发行。
 
 ## I05 · 共同事务与旧专项存档迁移设计（2026-12-12，已通过并关闭）
 
