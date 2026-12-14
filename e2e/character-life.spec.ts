@@ -365,7 +365,7 @@ test(`real UI delivery unlocks worker story and summon reward once at ${viewport
   const rewardButton=page.getByTestId('delivery-growth-claim');
   await expect(page.getByTestId('delivery-growth-tickets')).toContainText('待领取 1 张');
   await expect(page.getByTestId('delivery-growth-stories')).toContainText('泉泡 0/2 幕（可收录）');
-  await expect(page.getByTestId('delivery-growth-room')).toHaveAttribute('href',/\/characters\/\?visit=brook$/);
+  await expect(page.getByTestId('delivery-growth-room')).toHaveAttribute('href',/\/characters\/?\?visit=brook$/);
   // Reject only the actual reward write; the delivered workshop is unchanged.
   await page.evaluate(()=>{
     const set=Storage.prototype.setItem;
@@ -400,6 +400,8 @@ test(`real UI delivery unlocks worker story and summon reward once at ${viewport
   await page.screenshot({path:`test-results/i07-delivery-growth-${viewport.width}.png`,animations:'disabled'});
   // Use the real new navigation link, not a direct URL fixture.
   await page.getByTestId('delivery-growth-room').click();
+  await expect(page).toHaveURL(/\/characters\/?\?visit=brook$/);
+  await expect(page.getByTestId('worker-private-room-brook')).toBeVisible();
   await expect(page.getByTestId('worker-story-collect-brook')).toBeVisible();
   await page.goto('/characters/#summon-screen');
   await expect(page.getByTestId('collection-tickets')).toHaveText('5');
