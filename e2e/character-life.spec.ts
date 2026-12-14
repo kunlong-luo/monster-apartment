@@ -361,6 +361,43 @@ test(`real UI delivery unlocks worker story and summon reward once at ${viewport
   await expect(page.getByTestId('v2-completed')).toHaveText('1');
   const delivered=await raw();
   expect(JSON.parse(delivered!)).toEqual(runShift(world));
+  await page.goto('/orders/');
+  const rewardButton=page.getByTestId('delivery-growth-claim');
+  await expect(page.getByTestId('delivery-growth-tickets')).toContainText('待领取 1 张');
+  await expect(page.getByTestId('delivery-growth-stories')).toContainText('泉泡 0/2 幕（可收录）');
+  await expect(page.getByTestId('delivery-growth-room')).toHaveAttribute('href',/\/characters\/\?visit=brook$/);
+  // Reject only the actual reward write; the delivered workshop is unchanged.
+  await page.evaluate(()=>{
+    const set=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(name,value){
+      if(name==='monster-apartment:gacha-v2')throw new DOMException('Test reward failure','QuotaExceededError');
+      set.call(this,name,value);
+    };
+  });
+  await rewardButton.click();
+  await expect(page.getByTestId('delivery-growth-notice')).toContainText('领取未完成');
+  expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe(initialReward);
+  expect(await raw()).toBe(delivered);
+  await page.reload();
+  await expect(rewardButton).toBeEnabled();
+  const rewardPeer=await context.newPage();
+  try{
+    await rewardPeer.setViewportSize(viewport);
+    await rewardPeer.goto('/orders/');
+    await expect(rewardPeer.getByTestId('delivery-growth-claim')).toBeEnabled();
+    await holdLifeTestLock(page);
+    try{
+      await Promise.all([page,rewardPeer].map(tab=>tab.getByTestId('delivery-growth-claim').click()));
+      await waitForLifeContenders(page);
+      expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe(initialReward);
+    }finally{await releaseLifeTestLock(page);}
+    await expect(page.getByTestId('delivery-growth-tickets')).toContainText('待领取 0 张');
+    await expect(rewardPeer.getByTestId('delivery-growth-tickets')).toContainText('待领取 0 张');
+    await expect(rewardButton).toBeDisabled();
+    expect(await raw()).toBe(delivered);
+  }finally{await rewardPeer.close();}
+  await page.getByTestId('delivery-growth').scrollIntoViewIfNeeded();
+  await page.screenshot({path:`test-results/i07-delivery-growth-${viewport.width}.png`,animations:'disabled'});
   await page.goto('/characters/#summon-screen');
   await expect(page.getByTestId('collection-tickets')).toHaveText('5');
   const rewarded=await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'));

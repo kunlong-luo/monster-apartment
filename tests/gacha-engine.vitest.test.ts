@@ -1,12 +1,13 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {GACHA_STATE_KEY,INITIAL_GACHA_STATE,claimProgressTickets,executeSummon,
-  readGachaState,rollSingleGacha,claimTrialTicket,validGachaState,gachaSaveStatus,selectGachaPool,claimTrialTicketResult,claimProgressTicketsResult,selectGachaPoolResult} from '../src/lib/summon/gacha-engine';
+  readGachaState,rollSingleGacha,claimTrialTicket,validGachaState,gachaSaveStatus,selectGachaPool,claimTrialTicketResult,claimProgressTicketsResult,progressTicketEligibility,selectGachaPoolResult} from '../src/lib/summon/gacha-engine';
 import {decodeGachaSnapshot} from '../src/lib/summon/use-gacha';
 import {workshopStorage,collectionStorage,gachaStateStorage,characterLifeStorage,welcomeEnteredStorage,gothicMotionStorage} from '../src/lib/game/storage-service';
 import {COLLECTION_KEY,commitCollection} from '../src/lib/game/character-collection-store';
 import {characterPotentialTier,validCharacterCollection} from '../src/core/character-collection';
 import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
-import {newWorkshop} from '../engine/src/workshop-engine';
+import {newWorkshop,runShift} from '../engine/src/workshop-engine';
+import {advanceSafeAutoContractDay} from '../engine/src/workshop-production';
 import {newCharacterLife,visitCharacter} from '../src/core/character-life';
 import type {CharacterId} from '../src/core/character-life';
 import {CHARACTER_LIFE_KEY,commitCharacterLife} from '../src/lib/game/character-life-store';
@@ -257,6 +258,36 @@ describe('a faithful functional summoning screen',()=>{
     expect(readGachaState().tickets).toBe(8);
     expect(await claimProgress(3,4)).toBe(2);
     expect(readGachaState().tickets).toBe(10);
+  });
+  it('projects only real manual/automatic formal deliveries and preserves the historical high-water mark',async()=>{
+    setProgress(0,1);
+    expect(await claimProgressTickets()).toBe(1);
+    expect(await claimTrialTicket()).toBe(true);
+    const original=JSON.parse(saved.get(WORKSHOP_SAVE_KEY)!);
+    const due={...original,day:original.order.due,warehouse:{core:original.order.cores}};
+    const missed=runShift({...due,warehouse:{core:0}});
+    expect(missed.completed).toBe(0);
+    expect(missed.failed).toBe(1);
+    saved.set(WORKSHOP_SAVE_KEY,JSON.stringify(missed));
+    expect(await claimProgressTickets()).toBe(0);
+    expect(advanceSafeAutoContractDay({...due,warehouse:{core:0}}).completed).toBe(0);
+    const manual=runShift(due);
+    expect(manual.completed).toBe(1);
+    saved.set(WORKSHOP_SAVE_KEY,JSON.stringify(manual));
+    expect(progressTicketEligibility(manual.completed,1,readGachaState())).toEqual({eligible:2,credited:1,available:1});
+    expect(await Promise.all([claimProgressTickets(),claimProgressTickets()])).toEqual([1,0]);
+    const automatic=advanceSafeAutoContractDay({...manual,day:manual.order.due,warehouse:{core:manual.order.cores}});
+    expect(automatic.completed).toBe(2);
+    saved.set(WORKSHOP_SAVE_KEY,JSON.stringify(automatic));
+    expect(await claimProgressTickets()).toBe(1);
+    expect(readGachaState()).toMatchObject({tickets:7,claimedProgressRewards:[-1,3]});
+    const rewarded=saved.get(GACHA_STATE_KEY);
+    saved.set(WORKSHOP_SAVE_KEY,JSON.stringify(original));
+    expect(await claimProgressTickets()).toBe(0);
+    saved.set(WORKSHOP_SAVE_KEY,JSON.stringify(automatic));
+    expect(await claimProgressTickets()).toBe(0);
+    expect(saved.get(GACHA_STATE_KEY)).toBe(rewarded);
+    expect(progressTicketEligibility(1000,4,readGachaState())).toEqual({eligible:1000,credited:3,available:997});
   });
   it('does not claim a reward if local storage rejects the write',async()=>{
     vi.spyOn(window.localStorage,'setItem').mockImplementation(()=>{throw Error('quota exceeded');});

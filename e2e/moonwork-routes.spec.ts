@@ -578,6 +578,14 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     });
     await navigateScene(page,'/orders/');
     await expect(page.getByTestId('world-day')).toHaveText('7');
+    // Initial one completed order is a fixture; the second is the actual
+    // automatic settlement above. Both use the original cumulative marker.
+    await expect(page.getByTestId('delivery-growth-tickets')).toContainText('待领取 2 张');
+    await page.getByTestId('delivery-growth-claim').click();
+    await expect(page.getByTestId('delivery-growth-tickets')).toContainText('待领取 0 张');
+    const rewardRaw=await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'));
+    expect(JSON.parse(rewardRaw!)).toMatchObject({tickets:5,claimedProgressRewards:[2]});
+    await expect(page.getByTestId('delivery-growth-claim')).toBeDisabled();
     await navigateScene(page,'/workshop/');
     await expect(contract).toHaveAttribute('aria-pressed','true');
     await contract.click();
