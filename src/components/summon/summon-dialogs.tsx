@@ -25,12 +25,12 @@ export function SummonHistoryModal({
   records,
   onClose,
 }: {
-  records: SummonRecord[];
+  records: SummonRecord[]|null;
   onClose: () => void;
 }) {
   const [filterRarity, setFilterRarity] = useState<string>('all');
 
-  const filtered = records.filter((r) => {
+  const filtered = (records??[]).filter((r) => {
     if (filterRarity === 'all') return true;
     if (filterRarity === 'SSR') return r.rarity.startsWith('SSR');
     if (filterRarity === 'SR') return r.rarity === 'SR';
@@ -78,12 +78,14 @@ export function SummonHistoryModal({
               {rarity === 'all' ? '全部记录' : rarity}
             </button>
           ))}
-          <span className="ml-auto text-[11px] text-[#aa8669]">共 {filtered.length} 条</span>
+          <span className="ml-auto text-[11px] text-[#aa8669]">{records===null?'记录暂不可用':`共 ${filtered.length} 条`}</span>
         </div>
 
         {/* List Content */}
         <div className="flex-1 space-y-2 overflow-y-auto pr-1">
-          {filtered.length === 0 ? (
+          {records===null ? (
+            <div className="py-12 text-center text-sm text-[#aa8669]">召唤历史暂不可用，请检查存档或刷新核对。</div>
+          ) : filtered.length === 0 ? (
             <div className="py-12 text-center text-sm text-[#aa8669]">暂无符合条件的召唤记录</div>
           ) : (
             filtered.map((record) => {

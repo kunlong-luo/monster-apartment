@@ -2,6 +2,7 @@ import {expect,test,type Page} from '@playwright/test';
 import {GAME_UI_RELEASE} from '../src/core/game-release';
 import {WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
 import {INITIAL_GACHA_STATE} from '../src/lib/summon/gacha-engine';
+import {CHARACTER_CARDS} from '../src/core/character-collection';
 
 // Image load/DOM opacity are not proof of compositor output. Use a real
 // screenshot and a negative control with only the featured image hidden.
@@ -700,12 +701,95 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       await peer.goto('/characters/#summon-screen');
       for(const tab of [page,peer]){
         await expect(tab.getByTestId('collection-tickets')).toHaveText('2');
-        await tab.getByTestId('collection-summon').click();
-        await expect(tab.getByText(/召唤与收藏存档存在缺失冲突/)).toBeVisible();
+        await expect(tab.getByTestId('collection-summon')).toBeDisabled();
+        await expect(tab.getByTestId('collection-summon-ten')).toBeDisabled();
+        await expect(tab.getByText(/角色收藏存档已损坏或不可用/)).toBeVisible();
+        await expect(tab.getByTestId('collection-reveal')).toHaveCount(0);
         expect(await u10SummonRaw(tab)).toEqual({gacha:raw,collection:null,journal:null});
       }
       await page.reload();
       expect(await u10SummonRaw(page)).toEqual({gacha:raw,collection:null,journal:null});
     }finally{await peer.close();}
+  });
+}
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`I08 two real ten-pulls settle one batch and show the same collection at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const initial=JSON.stringify({...INITIAL_GACHA_STATE,tickets:10,pityCountdown:1});
+    await page.addInitScript(({keys,initial})=>{
+      if(localStorage.getItem(keys.gacha)===null)localStorage.setItem(keys.gacha,initial);
+      localStorage.setItem('monster-apartment:gothic-motion-reduced','1');
+    },{keys:u10SummonKeys,initial});
+    await page.goto('/characters/#summon-screen');
+    const peer=await context.newPage();
+    try{
+      await peer.setViewportSize(viewport);
+      await peer.goto('/characters/#summon-screen');
+      for(const tab of [page,peer]){
+        await expect(tab.getByTestId('collection-tickets')).toHaveText('10');
+        await expect(tab.getByTestId('collection-summon-ten')).toBeEnabled();
+      }
+      await page.evaluate(lock=>new Promise<void>((ready,reject)=>{
+        void navigator.locks.request(lock,()=>new Promise<void>(release=>{
+          window.addEventListener('i08-release-summon-lock',()=>release(),{once:true});
+          ready();
+        })).catch(reject);
+      }),WORKSHOP_SAVE_LOCK);
+      try{
+        await Promise.all([page,peer].map(tab=>tab.getByTestId('collection-summon-ten').click()));
+        await expect.poll(()=>page.evaluate(async lock=>
+          (await navigator.locks.query()).pending?.filter(entry=>entry.name===lock).length??0,WORKSHOP_SAVE_LOCK)).toBeGreaterThanOrEqual(2);
+        expect(await u10SummonRaw(page)).toEqual({gacha:initial,collection:null,journal:null});
+      }finally{await page.evaluate(()=>window.dispatchEvent(new Event('i08-release-summon-lock')));}
+      await expect.poll(async()=>Number(await page.getByTestId('collection-reveal').isVisible())+
+        Number(await peer.getByTestId('collection-reveal').isVisible()),{timeout:25000}).toBe(1);
+      const winner=await page.getByTestId('collection-reveal').isVisible()?page:peer;
+      const loser=winner===page?peer:page;
+      await expect(loser.getByText(/契约信物与血晶不足/)).toBeVisible();
+      await expect(winner.getByTestId('collection-reveal-award')).toHaveCount(10);
+      const settled=await u10SummonRaw(winner);
+      const gacha=JSON.parse(settled.gacha!),collection=JSON.parse(settled.collection!);
+      expect(gacha).toMatchObject({tickets:0,totalSummons:10});
+      expect(gacha.history).toHaveLength(10);
+      expect(gacha.history[0].rarity).toMatch(/^SSR/);
+      expect(collection.draws).toEqual(gacha.history.map((r:{characterId:string})=>r.characterId));
+      const seen=new Set<string>();
+      let shards=0;
+      for(let i=0;i<10;i++){
+        const id=collection.draws[i];
+        const tier=CHARACTER_CARDS.find(c=>c.key===id)!.tier;
+        const duplicate=seen.has(id),award=1+(duplicate?tier:0);
+        const displayed=winner.getByTestId('collection-reveal-award').nth(i);
+        await expect(displayed).toContainText(duplicate?'重复契约':'首次收录');
+        await expect(displayed).toContainText('+'+award);
+        seen.add(id);shards+=award;
+      }
+      expect(collection.shards).toBe(shards);
+      expect(settled.journal).toBeNull();
+      await winner.screenshot({path:`test-results/i08-ten-result-${viewport.width}.png`,animations:'disabled'});
+      await winner.getByTestId('collection-reveal-view-collection').click();
+      const archive=winner.getByRole('dialog',{name:'角色契约图鉴与装备锻造'});
+      await expect(archive).toBeVisible();
+      await expect(archive.getByTestId('collection-shards')).toHaveText(String(shards));
+      await winner.screenshot({path:`test-results/i08-ten-archive-${viewport.width}.png`,animations:'disabled'});
+      expect(await u10SummonRaw(winner)).toEqual(settled);
+      expect(await u10SummonRaw(loser)).toEqual(settled);
+      await page.reload();
+      await expect(page.getByTestId('collection-tickets')).toHaveText('0');
+      expect(await u10SummonRaw(page)).toEqual(settled);
+    }finally{await peer.close();}
+  });
+  test(`I08 unavailable history is not an empty history at ${viewport.width}px`,async({page})=>{
+    await page.setViewportSize(viewport);
+    await page.goto('/characters/#summon-screen');
+    await page.evaluate(key=>localStorage.setItem(key,'{bad-history-original'),u10SummonKeys.gacha);
+    await page.reload();
+    await expect(page.getByTestId('collection-summon')).toBeDisabled();
+    await page.getByRole('button',{name:'召唤记录'}).click();
+    await expect(page.getByText('召唤历史暂不可用，请检查存档或刷新核对。')).toBeVisible();
+    await expect(page.getByText('暂无符合条件的召唤记录')).toHaveCount(0);
+    expect(await u10SummonRaw(page)).toEqual({gacha:'{bad-history-original',collection:null,journal:null});
   });
 }

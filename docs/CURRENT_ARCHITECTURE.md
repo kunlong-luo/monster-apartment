@@ -133,7 +133,9 @@
 
 **收口与分支治理：** 2026-12-14 实查 main 5383144，开放 PR 0；i04-resource-acceptance ahead 0/behind 20、i06-transaction-acceptance ahead 0/behind 7、i07-delivery-growth-acceptance ahead 0/behind 1，均为 main 祖先，无独有未合并变更。现有接口未提供删除 ref，依执行手册由用户在 [Branches](https://github.com/kunlong-luo/monster-apartment/branches) 清理三条已合并临时分支；单列治理欠账，不虚称已删除，不改变全局设置或重开已验收任务。I07 原定代码、验收、发布、线上核查完成，关闭；下一唯一待办 I08（连接召唤结算与收藏），另会话开始，尚未实施。此次仅两份现有 Markdown 收口，新的纯文档 SHA 常规 Quality/Pages 另核，不重复已通过的完整玩法验收。
 
-## I08 · 召唤结算与收藏（2026-12-14，启动审计；提交前验收环境阻塞）
+## I08 · 召唤结算与收藏（2026-12-14，授权候选实施，待正式验收）
+
+**I08 授权候选实施（待验）：** 用户明确授权唯一临时分支 i08-summon-collection-acceptance 及 PR。现有引擎入口拒绝非法次数/主题，拒绝缺失或错配卡牌映射，校验新增批次长度、顺序和碎片增量，不回填历史差异。主召唤按钮同步两域有效状态，历史不可读明确展示非空状态；原事务恢复、概率、经济和装备/剧情不变。既有 Vitest 增加6项批次、非法命令、主题、保底、历史截断、并发及故障测试，既有 E2E 增加双端十连争锁/实际结果奖励/收藏/刷新及坏历史，保留原坏档原字节断言；新增四张双端结果与收藏截图归档门禁。尚未取得新SHA CI或人工阅图，未合并、未发布；全仓剩余符号审计与正式回归仍待完成。I09 不启动。
 
 - **基线与范围：** 固定 [3126723](https://github.com/kunlong-luo/monster-apartment/commit/3126723f93f14e21b8c4e7150561702ed1689969) 同 SHA [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49419230596)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49419377882) 均 success；I07 不重开。完整 Git 树未截断，app/src/engine/src 共157份 TS/TSX/JS；本轮定向回读召唤/收藏领域、事务、hook、结果/动画、图鉴/大厅以及既有 gacha 与三份专项 E2E 源码；GitHub 符号搜索无返回，不作为全仓无其他消费者的证明，尚未逐份扫完157份运行文件。
 - **已有权威调用链（继承而非重做）：** [gothic-summon-screen.tsx](../src/components/summon/gothic-summon-screen.tsx) 单抽/十连/再抽 → [use-gacha.ts](../src/lib/summon/use-gacha.ts) → [gacha-engine.ts](../src/lib/summon/gacha-engine.ts) executeSummon → [summon-transaction.ts](../src/lib/game/summon-transaction.ts) withSummonSave，共用原经营 Web Lock，锁内恢复、读取两原档、验证、扣费计算、同批 RNG、历史/ownedIds、收藏 draws/shards、原 V1 journal 双键确认；仅 applied 返回真实结果，失败/未确认不发结果卡。动画、回看与图鉴是展示消费，不应再次 RNG/授卡。大厅/图鉴/召唤档案以 [character-collection-store.ts](../src/lib/game/character-collection-store.ts) 的 collection.draws 为契约权威；ownedIds 和 history 为保留历史字段，不可据此反向补发卡或重复发碎片。

@@ -94,7 +94,7 @@ export function GothicSummonScreen() {
     else setSummonError('');
   };
   const performSummon=async(count:1|10)=>{
-    if(summonInFlight.current||summonUnconfirmed)return;
+    if(summonInFlight.current||summonUnconfirmed||saveStatus!=='ok'||collectionStatus!=='ok')return;
     summonInFlight.current=true;
     setSummonPending(true);
     setSummonError('');
@@ -169,10 +169,10 @@ export function GothicSummonScreen() {
             onQuoteChange={(quote) => setCurrentQuote(quote)}
             saveStatus={saveStatus}
             onShowDetails={() => setShowDetails(true)}
-            summonError={summonError}
+            summonError={summonError||(collectionStatus!=='ok'?'角色收藏存档已损坏或不可用；不会消耗资源。':'')}
           />
   
-          <SummonActionBar disabled={saveStatus!=='ok'||ritualModal.open||summonPending||summonUnconfirmed}
+          <SummonActionBar disabled={saveStatus!=='ok'||collectionStatus!=='ok'||ritualModal.open||summonPending||summonUnconfirmed}
             pityCountdown={saveStatus==='ok'?state.pityCountdown:null} hasLegacyCrystals={saveStatus==='ok'&&state.crystals>0} onHistory={()=>setShowHistory(true)}
             onSingle={handleSingleSummon} onTen={handleTenSummon}/>
         </div>
@@ -207,7 +207,7 @@ export function GothicSummonScreen() {
       )}
 
       {showHistory && (
-        <SummonHistoryModal records={state.history} onClose={() => setShowHistory(false)} />
+        <SummonHistoryModal records={saveStatus==='ok'?state.history:null} onClose={() => setShowHistory(false)} />
       )}
 
       {showDetails && (
