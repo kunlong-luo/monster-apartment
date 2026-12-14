@@ -113,7 +113,9 @@ jobs:
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.suite == 'full' }}
         run: |
           for width in 1440 390; do
-            test -s "test-results/i07-delivery-growth-${width}.png" || { echo "Missing I07 screenshot: ${width}"; exit 1; }
+            for state in delivery-growth reward-pending; do
+              test -s "test-results/i07-${state}-${width}.png" || { echo "Missing I07 screenshot: ${state}-${width}"; exit 1; }
+            done
           done
       - name: Upload milestone screenshots
         if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'full') }}

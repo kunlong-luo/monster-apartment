@@ -396,8 +396,11 @@ test(`real UI delivery unlocks worker story and summon reward once at ${viewport
     await expect(rewardButton).toBeDisabled();
     expect(await raw()).toBe(delivered);
   }finally{await rewardPeer.close();}
-  await page.getByTestId('delivery-growth').scrollIntoViewIfNeeded();
+  await page.getByTestId('delivery-growth-notice').scrollIntoViewIfNeeded();
   await page.screenshot({path:`test-results/i07-delivery-growth-${viewport.width}.png`,animations:'disabled'});
+  // Use the real new navigation link, not a direct URL fixture.
+  await page.getByTestId('delivery-growth-room').click();
+  await expect(page.getByTestId('worker-story-collect-brook')).toBeVisible();
   await page.goto('/characters/#summon-screen');
   await expect(page.getByTestId('collection-tickets')).toHaveText('5');
   const rewarded=await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'));

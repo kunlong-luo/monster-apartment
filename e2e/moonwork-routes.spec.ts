@@ -537,6 +537,14 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       window.dispatchEvent(new Event('moonwork:v2-update'));
       return {raw,due:s.auto.nextContractAt};
     },{key,blockWrite});
+    // Claim the fixture's already completed first order before the new
+    // automatic delivery. The next grant must be exactly one, not two.
+    await page.goto('/orders/');
+    await expect(page.getByTestId('delivery-growth-tickets')).toContainText('待领取 1 张');
+    await page.getByTestId('delivery-growth-claim').click();
+    await expect(page.getByTestId('delivery-growth-tickets')).toContainText('待领取 0 张');
+    const beforeAutoReward=await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'));
+    expect(JSON.parse(beforeAutoReward!)).toMatchObject({tickets:4,claimedProgressRewards:[1]});
     await page.goto('/workshop/');
     await expect(page.getByTestId('v2-stage').locator('canvas')).toBeVisible({timeout:25_000});
     const auto=page.getByTestId('workshop-auto-toggle');
@@ -555,6 +563,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     const waiting=await read();
     expect({day:waiting.day,coins:waiting.coins,cores:waiting.warehouse.core,
       completed:waiting.completed,failed:waiting.failed}).toEqual({day:6,coins:132,cores:2,completed:1,failed:0});
+    expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe(beforeAutoReward);
     await navigateScene(page,'/town/');
     await expect(page.getByTestId('world-day')).toHaveText('6');
     const purchase=page.getByTestId('town-offer-core').getByRole('button',{name:'购买本日货箱'});
@@ -565,6 +574,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     await expect(page.locator('html')).toHaveAttribute('data-u07-write-failed','true',{timeout:15000});
     expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(failed.raw);
     await expect(page.getByTestId('world-day')).toHaveText('6');
+    expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe(beforeAutoReward);
     // Reload restores storage availability, not a fabricated successful day.
     await page.reload();
     await expect(page.getByTestId('world-day')).toHaveText('7',{timeout:15000});
@@ -578,14 +588,38 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     });
     await navigateScene(page,'/orders/');
     await expect(page.getByTestId('world-day')).toHaveText('7');
-    // Initial one completed order is a fixture; the second is the actual
-    // automatic settlement above. Both use the original cumulative marker.
-    await expect(page.getByTestId('delivery-growth-tickets')).toContainText('待领取 2 张');
-    await page.getByTestId('delivery-growth-claim').click();
-    await expect(page.getByTestId('delivery-growth-tickets')).toContainText('待领取 0 张');
+    await expect(page.getByTestId('delivery-growth-tickets')).toContainText('待领取 1 张');
+    // Real single-key write succeeds, but its immediate confirmation fails.
+    // The UI must report unknown, not success, and forbid a second claim.
+    await page.evaluate(()=>{
+      const key='monster-apartment:gacha-v2';
+      const get=Storage.prototype.getItem;
+      const set=Storage.prototype.setItem;
+      let failConfirmation=false;
+      Storage.prototype.setItem=function(name,value){
+        set.call(this,name,value);
+        if(name===key)failConfirmation=true;
+      };
+      Storage.prototype.getItem=function(name){
+        if(name===key&&failConfirmation){
+          failConfirmation=false;
+          throw new DOMException('Test confirmation failure','SecurityError');
+        }
+        return get.call(this,name);
+      };
+    });
+    const claim=page.getByTestId('delivery-growth-claim');
+    await claim.click();
+    await expect(page.getByTestId('delivery-growth-notice')).toContainText('领取结果暂未确认');
+    await expect(claim).toBeDisabled();
     const rewardRaw=await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'));
     expect(JSON.parse(rewardRaw!)).toMatchObject({tickets:5,claimedProgressRewards:[2]});
-    await expect(page.getByTestId('delivery-growth-claim')).toBeDisabled();
+    await page.getByTestId('delivery-growth-notice').scrollIntoViewIfNeeded();
+    await page.screenshot({path:`test-results/i07-reward-pending-${viewport.width}.png`,animations:'disabled'});
+    await page.reload();
+    await expect(page.getByTestId('delivery-growth-tickets')).toContainText('待领取 0 张');
+    await expect(claim).toBeDisabled();
+    expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe(rewardRaw);
     await navigateScene(page,'/workshop/');
     await expect(contract).toHaveAttribute('aria-pressed','true');
     await contract.click();

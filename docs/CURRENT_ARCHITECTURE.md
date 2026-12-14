@@ -123,7 +123,7 @@
 
 **当前阻塞及停止点：** 本轮实际执行 git ls-remote 失败（Could not resolve host: github.com）；当前无仓库工作树、pnpm/bun 可执行入口，只有 Node/npm/git，无法取得提交前锁定依赖编译、测试及双端浏览器环境。AGENTS/执行手册要求高风险改动先验，main 自动发布不是替代；I06 一次性授权已耗尽，本轮未获 I07 临时候选授权。仅提交两份现有 Markdown 的定向审计、边界、前置证据及阻塞；未修改运行代码/测试/工作流、未新建文件/目录/依赖/分支、未执行新测试或发布 I07。新文档 SHA 常规 Quality/Pages 另核。I07 保持唯一任务且未关闭，待获得可执行验证环境或用户明确授权仅 I07 的一次性临时验收分支及 PR；不启动 I08，不重评商业发行。
 
-**I07 实施候选（用户已明确授权一次性分支 i07-delivery-growth-acceptance 及 PR，尚未验收）：** 主线 e00bc8e 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49205337178)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49205430696) 成功。委托既有面板新增经营成长入口，读取有效剧情、召唤及收藏，复用进度券纯资格投影和 claimProgressTicketsResult 共同锁内结算（原公式、上限、负 marker 不变）；显式领取防本地重复点击，pending 禁再次领取直至刷新核对。三工匠显示既有章节进度及可收录入口，实际收录仍走原私室事务；特别委托完成后仅引导拜访月纱，无新增奖励。原召唤入口仍按既有规则领取。复用既有单测及双端真实交付/自动履约 E2E 补充真实 reducer、失败/争锁/原字节/回退和领取断言，既有 Gameplay workflow 增加两张 I07 截图非空与归档门禁；未降低既有条件。不新增文件、依赖、账本、锁、schema 或经济规则。当前未取得正式候选 CI 或人工截图，不合并、不发布、不进入 I08。
+**I07 实施候选（用户已明确授权一次性分支 i07-delivery-growth-acceptance 及 PR，尚未验收）：** 主线 e00bc8e 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49205337178)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49205430696) 成功。委托既有面板新增经营成长入口，读取有效剧情、召唤及收藏，复用进度券纯资格投影和 claimProgressTicketsResult 共同锁内结算（原公式、上限、负 marker 不变）；显式领取防本地重复点击，pending 禁再次领取直至刷新核对。三工匠显示既有章节进度及可收录入口，实际收录仍走原私室事务；特别委托完成后仅引导拜访月纱，无新增奖励。原召唤入口仍按既有规则领取。复用既有单测及双端真实交付/自动履约 E2E 补充真实 reducer、失败/争锁/原字节/回退和领取断言，既有 Gameplay workflow 增加四张 I07 截图（双端领取与写后确认异常）非空与归档门禁；自动履约用例先真实领取历史首单资格，再验证缺货/写拒绝不增加奖励、第二单真实自动交付只新增一券、写后确认异常禁止重领并刷新核对；手动用例争锁领取后真实点击私室入口；未降低既有条件。不新增文件、依赖、账本、锁、schema 或经济规则。当前未取得正式候选 CI 或人工截图，不合并、不发布、不进入 I08。
 
 ## I05 · 共同事务与旧专项存档迁移设计（2026-12-12，已通过并关闭）
 
