@@ -195,7 +195,7 @@ test('untouched first factory is immediately accessible across all scenes',async
   await expect(page).toHaveURL(/\/characters\/?$/,{timeout:20_000});
   await expect(page.getByTestId('painted-worker-gallery')).toBeVisible({timeout:25_000});
   await navigateScene(page,'/orders/');
-  await expect(page.getByText('正式委托')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'◇ 正式委托',exact:true})).toBeVisible();
   await navigateScene(page,'/warehouse/');
   await expect(page.getByText('当前真实库存')).toBeVisible();
 });

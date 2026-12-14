@@ -33,6 +33,15 @@ function readValidGacha(raw=readSettledSummonKey(GACHA_STATE_KEY)):GachaState|nu
  * Neither a stale render nor a competing claimant can manufacture a reward. */
 export type GachaWriteOutcome='applied'|'duplicate'|'unavailable'|'pending'|'failed'|'stale'|'corrupt';
 type ProgressTicketResult={status:GachaWriteOutcome;granted:number};
+/** Read-only projection shared by the order panel and the locked claimant.
+ * The existing combined high-water mark is authoritative, including after
+ * workshop recovery. This is not a per-order ledger or a new grant rule. */
+export function progressTicketEligibility(completed:number,visited:number,state:GachaState){
+  const eligible=Math.min(1000,completed+Math.min(4,visited));
+  const credited=state.claimedProgressRewards.reduce((highest,n)=>
+    Number.isSafeInteger(n)?Math.max(highest,n):highest,0);
+  return {eligible,credited,available:Math.max(0,eligible-credited)};
+}
 export function claimProgressTicketsResult():Promise<ProgressTicketResult>{
   return withSummonSave<ProgressTicketResult>(()=>{
     const raw=readSettledSummonKey(GACHA_STATE_KEY);
@@ -40,10 +49,9 @@ export function claimProgressTicketsResult():Promise<ProgressTicketResult>{
     const workshop=parseWorkshopSnapshot(window.localStorage.getItem(WORKSHOP_SAVE_KEY));
     const life=decodeCharacterLife(readLifeSnapshot());
     if(!current||!workshop||life.status!=='ok')return {status:'unavailable',granted:0};
-    const eligible=Math.min(1000,workshop.completed+Math.min(4,life.progress.visited.length));
-    const credited=Math.max(0,...current.claimedProgressRewards.filter(n=>Number.isSafeInteger(n)));
-    if(eligible<=credited)return {status:'duplicate',granted:0};
-    const grant=eligible-credited;
+    const {eligible,available:grant}=progressTicketEligibility(workshop.completed,life.progress.visited.length,current);
+    if(grant===0)return {status:'duplicate',granted:0};
+    if(!Number.isSafeInteger(current.tickets+grant))return {status:'failed',granted:0};
     const markers=current.claimedProgressRewards.filter(n=>Number.isSafeInteger(n)&&n<0);
     const status=saveGachaStateLocked({...current,tickets:current.tickets+grant,
       claimedProgressRewards:[...markers,eligible]},raw);

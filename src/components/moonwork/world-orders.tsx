@@ -1,11 +1,69 @@
 'use client';
 import Link from 'next/link';
-import {WORLD_LINK_CLASS} from './world-primitives';
+import {useRef,useState} from 'react';
+import {WORLD_LINK_CLASS,WORLD_ACTION_CLASS} from './world-primitives';
+import {useCharacterLife} from '@/lib/game/character-life-store';
+import {useCharacterCollection} from '@/lib/game/character-collection-store';
+import {useGacha} from '@/lib/summon/use-gacha';
+import {claimProgressTicketsResult,progressTicketEligibility} from '@/lib/summon/gacha-engine';
+import {CHARACTER_NAMES,WORKER_CHARACTER_IDS,workerStoryProgress} from '@/core/character-life';
 import {R12SceneHeroPainting} from '@/components/game/r12-scene-painting';
 import {forecastPatronCommission,forecastOrderChoice,PREMIUM_EXTRA_CORES,PREMIUM_EXTRA_REWARD,PREMIUM_ORDER_PENALTY,STANDARD_ORDER_PENALTY} from '../../../engine/src/workshop-engine';
 import type {WorkshopState} from '../../../engine/src/workshop-engine';
 import {Panel,Action,WorkshopLink} from './world-primitives';
 import {workshopCalendarStatus} from '../../../engine/src/workshop-guidance';
+
+/** A player-visible connection to the existing reward and story transactions.
+ * No write on render; a click re-reads every authoritative save under the
+ * shared lock. Chapter collection still happens in the real private room. */
+function DeliveryGrowth({s}:{s:WorkshopState}){
+  const life=useCharacterLife();
+  const {status:collectionStatus}=useCharacterCollection();
+  const {state,saveStatus}=useGacha();
+  const inFlight=useRef(false);
+  const [busy,setBusy]=useState(false);
+  const [unconfirmed,setUnconfirmed]=useState(false);
+  const [notice,setNotice]=useState('');
+  const reward=life.status==='ok'&&saveStatus==='ok'&&collectionStatus==='ok'
+    ?progressTicketEligibility(s.completed,life.progress.visited.length,state):null;
+  const stories=life.status==='ok'?WORKER_CHARACTER_IDS.map(id=>({
+    id,...workerStoryProgress(life.progress,id,s.completed),
+  })):[];
+  const ready=stories.find(story=>story.ready);
+  const claim=async()=>{
+    if(inFlight.current||unconfirmed||!reward?.available)return;
+    inFlight.current=true;
+    setBusy(true);
+    try{
+      const result=await claimProgressTicketsResult();
+      if(result.status==='pending')setUnconfirmed(true);
+      setNotice(result.status==='applied'?'已领取 '+result.granted+' 张进度券。':
+        result.status==='duplicate'?'当前进度已领取，无重复奖励。':
+        result.status==='pending'?'领取结果暂未确认，请刷新核对余额，不要重复领取。':
+        '领取未完成，请检查存档后重试。');
+    }finally{inFlight.current=false;setBusy(false);}
+  };
+  return <section data-testid="delivery-growth" aria-label="经营与人物成长" className="mt-3 space-y-2 border-t border-gothic-brass/40 pt-3">
+    <h3 className="text-sm font-semibold text-gothic-gold">经营与人物成长</h3>
+    <p data-testid="delivery-growth-tickets">{reward&&!unconfirmed?
+      '进度券待领取 '+reward.available+' 张（正式委托与首次拜访共用领取记录）':
+      '进度奖励暂不可确认；已有记录保留。'}</p>
+    <p>普通及高额委托成功才计入交付成长；失败、预测和居民交易不增加此进度。</p>
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" data-testid="delivery-growth-claim" className={WORLD_ACTION_CLASS}
+        disabled={!reward?.available||busy||unconfirmed} onClick={claim}>领取进度券</button>
+      <Link href="/characters/#summon-screen" className={WORLD_LINK_CLASS}>前往契约召唤</Link>
+    </div>
+    {notice&&<p role="status" data-testid="delivery-growth-notice">{notice}</p>}
+    {life.status==='ok'?<>
+      <p data-testid="delivery-growth-stories">{stories.map(story=>
+        CHARACTER_NAMES[story.id]+' '+story.current+'/2 幕'+(story.ready?'（可收录）':'')).join(' · ')}</p>
+      <p>首单与第三单解锁工坊往事资格，仍需拜访、交谈及房间线索。</p>
+      <Link data-testid="delivery-growth-room" className={WORLD_LINK_CLASS}
+        href={ready?'/characters/?visit='+ready.id:'/characters/'}>{ready?'拜访'+CHARACTER_NAMES[ready.id]+' · 收录往事':'前往人物图鉴 · 探索往事'}</Link>
+    </>:<p>人物档案暂不可用，原记录保留。</p>}
+  </section>;
+}
 
 export function Orders({s}:{s:WorkshopState}){
   const p=s.patron;
@@ -43,6 +101,7 @@ export function Orders({s}:{s:WorkshopState}){
         </p>
         <Action world={s} type="premium">接受高额大宗订单</Action>
       </div>}
+      <DeliveryGrowth s={s}/>
     </Panel>
     <Panel title="☽ 月纱的特别委托">
       {!p?<p>首次交付普通订单之后，28 岁的魔女商人月纱才会到访。她的订单与普通订单共享真实库存。</p>:
@@ -51,6 +110,7 @@ export function Orders({s}:{s:WorkshopState}){
         <p>当前状态：{({offered:'待接受',active:'进行中',completed:'交付完成',missed:'未能如约交付',expired:'邀请已过期'} as const)[p.status]}</p>
         {forecast&&<p>按手动生产日推演 {forecast.available}/{forecast.required}，{forecast.deficit?'仍缺 '+forecast.deficit+' 枚':'有望如期完成'}。普通订单{forecast.nextNormalOrder==='missed'?'可能逾期':'仍需留意'}。</p>}
         {p.status==='offered'&&<Action world={s} type="accept">接受月纱委托</Action>}
+        {p.status==='completed'&&<Link className={WORLD_LINK_CLASS} href="/apartment/?visit=yuesha">拜访月纱 · 继续故事</Link>}
       </>}
     </Panel>
     </div>
