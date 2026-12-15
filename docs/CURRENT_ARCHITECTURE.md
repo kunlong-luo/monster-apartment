@@ -1,6 +1,6 @@
 # 当前架构（R12.91 复审）
 
-> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01–I03 原定范围已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，I03 修复基线 c1f3df0 四项 CI 全绿（327 Vitest、277 浏览器通过/3 跳过），I04 原定范围已通过并关闭（PR #67 合并 9281a4b，Quality/Pages 成功，线上七路由核验通过；临时分支清理待用户执行），I05–I06 原定范围已通过并关闭（I06 PR #68 合并 6d57caf，主线四项 CI 成功、线上七路由核验通过；临时分支待用户清理），I07 原定范围已通过并关闭（PR #69 合并 5383144，候选四项 CI、主线四项 CI、四张双端人工截图、线上七路由核验通过；三条临时分支待用户清理），I08 原定范围已通过并关闭（PR #70 合并 6ac518c，候选三项及主线四项 CI 成功、四张双端人工截图、线上七路由核验通过，I08-V01 已修复；四条已合并临时分支待用户清理），下一唯一待办 I09（连接装备打造与人物属性，尚未开始），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
+> 2026-12-05：R14.1-U01–U16 原定范围已完成。正式候选 `5146909` 四项 CI 全绿，PR #65 保留祖先合并为 [6369958](https://github.com/kunlong-luo/monster-apartment/commit/6369958f9b5f17315520a1a80773f81f73cc7a80)，主线 Quality、Pages 成功，正式七路由在线 HTTP 200 及页面内容核验通过；当时仅剩 main。线上内容核验不是完整人工交互试玩。统一经营、原存档保护与既有非阻塞风险不变，历史候选待验叙述仅供追溯。I01–I03 原定范围已通过并关闭；I02 合并发布 SHA d4a01d7 六项 CI 全绿，I03 修复基线 c1f3df0 四项 CI 全绿（327 Vitest、277 浏览器通过/3 跳过），I04 原定范围已通过并关闭（PR #67 合并 9281a4b，Quality/Pages 成功，线上七路由核验通过；临时分支清理待用户执行），I05–I06 原定范围已通过并关闭（I06 PR #68 合并 6d57caf，主线四项 CI 成功、线上七路由核验通过；临时分支待用户清理），I07 原定范围已通过并关闭（PR #69 合并 5383144，候选四项 CI、主线四项 CI、四张双端人工截图、线上七路由核验通过；三条临时分支待用户清理），I08 原定范围已通过并关闭（PR #70 合并 6ac518c，候选三项及主线四项 CI 成功、四张双端人工截图、线上七路由核验通过，I08-V01 已修复；四条已合并临时分支待用户清理），下一唯一任务 I09（连接装备打造与人物属性，已完成启动定向审计，提交前验收环境阻塞，未实施运行改动），详见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。本次文档收口不改变游戏运行代码、版本、依赖或原画审批，文档提交 SHA 的常规 Quality/Pages 另核。
 
 现行架构以 V3.109.0、R12.90 主线 `ef5aa5bc01c2d54d52ab7a666ebe3dcafaff7132` 为证据基线。实际 Quality 92/92 组件及样式可达、19 份 CSS、321/321 Vitest；历史实现记录不用于推断当前资产或数量。评分及后续重构优先级见[风险台账](engineering/GAP-REGISTER-2026-11-22.md)。
 
@@ -132,6 +132,20 @@
 **I07 验收边界与残余风险：** 保留原公式 eligible=min(1000,completed+min(4,visited.length))、原最高正 marker 与负试炼 marker，同一共同锁内重读真实经营/剧情/召唤/收藏有效状态、券余额与 marker 同键写入；只连接现有累计资格，不新增逐订单跨域奖励账本。合法手动/自动交付增加资格、拒写/缺货不增券、并发领取/刷新防重、写后确认异常停止重领及恢复后核对、原章节收录与真实跳转已由固定源码和正式双端回归验证；旧累计高水位回退后仍保留，不保证恢复前后每笔新订单永久独立 exactly-once，历史 fixture 非所有实际玩家存档，旧客户端限制仍保留。无新增 XP/属性/概率/经济数值/存档键/版本/依赖/运行系统，不改变美术审批或商业发行评分，不提前实施 I08。
 
 **收口与分支治理：** 2026-12-14 实查 main 5383144，开放 PR 0；i04-resource-acceptance ahead 0/behind 20、i06-transaction-acceptance ahead 0/behind 7、i07-delivery-growth-acceptance ahead 0/behind 1，均为 main 祖先，无独有未合并变更。现有接口未提供删除 ref，依执行手册由用户在 [Branches](https://github.com/kunlong-luo/monster-apartment/branches) 清理三条已合并临时分支；单列治理欠账，不虚称已删除，不改变全局设置或重开已验收任务。I07 原定代码、验收、发布、线上核查完成，关闭；下一唯一待办 I08（连接召唤结算与收藏），另会话开始，尚未实施。此次仅两份现有 Markdown 收口，新的纯文档 SHA 常规 Quality/Pages 另核，不重复已通过的完整玩法验收。
+
+## I09 · 装备打造与人物属性（2026-12-14，启动审计完成／实施阻塞）
+
+**固定基线与治理：** 实查 main [b6a62a5](https://github.com/kunlong-luo/monster-apartment/commit/b6a62a5411c3829ff0591649f38dcf60dd35d9fa)，I08 文档 SHA 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49449451789)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49449591882) 均 success。开放 PR 0；i04-resource-acceptance / i06-transaction-acceptance / i07-delivery-growth-acceptance / i08-summon-collection-acceptance 相对 main ahead 均0、behind 分别26/13/7/2，均仍存在；当前接口无删除 ref，用户清理，不重开前置任务。固定 Git 树未截断，逐份读取 app/src/engine/src 157/157 TS/TSX/JS，0 失败；按装备、属性、碎片、事务、存档键及消费者符号定向静态扫描，未发现第二套装备写入入口或属性算法；非任意动态调用、旧外部 bundle 或全部历史档证明。
+
+**实际调用链及冻结规则：** [character-collection.ts](../src/core/character-collection.ts) 是四配方、GearId/GearSlot、库存、人物装备归属及属性权威。I08 实际 gacha-engine 新增结算碎片（首次1、重复额外 tier），收藏 V1 保留 draws/shards/inventory/equipped。月纹吊坠2碎片（灵能+6/智慧+4）、银辉指环3（感知+6/亲和+4）、守夜外套3（体魄+6/耐力+4）、月行短靴2（速度+6/手巧+4）；唯一装备可在持契约人物间移动、同槽替换不销毁库存，打造原子扣碎片并新增库存，穿戴不扣费，未持对应契约不能穿戴；不扣经营星币/晶核/召唤券。五卡四人，月纱双 CardKey 独立但装备按 CharacterId 共用；20属性按人物基础、优势属性加最高契约 tier×2、装备加成，封顶100，不接入工坊产能或剧情收益（I10）。
+
+[召唤收藏](../src/components/summon/summon-collection-archive.tsx) 被召唤屏与人物图鉴复用，按已收录卡派生去重人物选择，[锻造面板](../src/components/summon/summon-forge-panel.tsx) 调用 [commitCollection](../src/lib/game/character-collection-store.ts)，withSummonSave 复用 I06 共同锁并先恢复日志，锁内重读收藏/检查双域状态，forgeEquipment/equipEquipment 变换后经 [writeDomainSaveLocked](../engine/src/workshop-save-transaction.ts) 校验前置原字节、完整下一状态及写后确认，成功发送收藏事件；库存、碎片、装备同键持久化。图鉴及 [人物档案肖像](../src/components/game/character-life-portrait.tsx) 用 useCharacterCollection/characterAbilities 读取同一域，欢迎页等只读业务 facade 不提供第二写入口。既有收藏单测及浏览器锻造用例已回读；既有单测含碎片扣除、重复、无契约禁止、月纱双卡及属性，浏览器用例使用预置碎片而非从真实召唤开始，不能替代 I09 新验收。
+
+**待验证/最小修复边界：** 面板目前在 pending 时显示不要重复操作的提示，但无专门在途或 pending 禁用状态；重复打造由唯一库存及共锁重读防重，仍需实际故障/争锁验证，装备转移在竞态中须核对最新归属及反馈。人物档案在不可读时退回基础属性/空装备且无显式不可读标识，图鉴虽已有存档告警仍显示基础值/空槽；核查是否误导玩家为真实失去装备，保留公开基础档案但明确未确认加成。commitCollection 对无变化统一映射 duplicate，写入失败/不可用亦有兼容映射，禁止 pending 当明确未扣费；按实际验证最小调整，不收紧合法历史双域差异或新增持久账本/锁/键/依赖。尚未通过真实浏览器复现这些风险，不能宣称正常玩家路径已发生重复扣费。
+
+**冻结验收矩阵：** 复用既有定向 Vitest 与 E2E，真实召唤得碎片→打造→穿戴→图鉴/人物档案数值及刷新/另一标签一致；四配方精确扣除/库存唯一，碎片不足、非法配方、无契约、重复打造/同装备同人物、槽位替换与跨人物转移、月纱双卡同装备且最高阶、属性100上限和不影响无关人物；两标签同配方争锁及召唤/打造交错守恒、两个目标争穿最终唯一归属；写入拒绝/写后确认异常、锁不可用、未恢复召唤日志、坏档/未知版本/合法历史字段及原字节保护，区分未提交与 pending，不自动重放；1440×900/390×844 真实浏览器及装备/属性实际截图人工复核，同 SHA Quality/Desktop/Gameplay full 零失败零 flaky，合并后 main Quality/Pages 与线上七路由核查。仅 I09，不改变现有经济、概率、剧情、人物及原装备规则、不提前 I10。
+
+**环境阻塞与停止点：** 本轮实际 git ls-remote DNS 失败（Could not resolve host: github.com），无仓库工作树、pnpm/bun 与固定依赖/提交前双端验证环境。按 AGENTS/执行手册和用户要求不直接向 main 提交高风险运行代码，不自动沿用 I08 临时候选授权。本轮仅两份既有 Markdown 记录启动审计及冻结边界；无运行代码、测试、工作流、版本、资源、分支或 PR 变更，未执行新专项/故障/浏览器、未发布 I09、未重评商业发行。待取得可执行验证环境或用户明确授权仅 I09 的一次性临时验收分支及 PR（建议 i09-equipment-attribute-acceptance）后实施；I09 保持唯一任务且未关闭，新纯文档 SHA 的常规 Quality/Pages 另核。
 
 ## I08 · 召唤结算与收藏（2026-12-14，原定范围已通过并关闭）
 
