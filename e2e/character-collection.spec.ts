@@ -210,8 +210,11 @@ test('corrupt collections remain untouched and cannot award cards',async({page})
     localStorage.setItem('monster-apartment:character-collection:v1','{bad-original');
   },INITIAL_GACHA_STATE);
   await page.reload();
-  await page.getByTestId('collection-summon').click();
+  await expect(page.getByTestId('collection-summon')).toBeDisabled();
+  await expect(page.getByTestId('collection-summon-ten')).toBeDisabled();
   await expect(page.getByText(/角色收藏存档已损坏或不可用/)).toBeVisible();
+  await expect(page.getByTestId('collection-reveal')).toHaveCount(0);
+  expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe(JSON.stringify(INITIAL_GACHA_STATE));
   expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:character-collection:v1')))
     .toBe('{bad-original');
 });

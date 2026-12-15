@@ -168,6 +168,9 @@ export function rollSingleGacha(
 type SummonResult={success:boolean;characters:SummonableCharacter[];error?:string;newState?:GachaState;pending?:true};
 const PENDING_DRAW:SummonResult={success:false,characters:[],pending:true,error:'召唤结算暂未确认；请刷新核对余额与历史，不要重复召唤。'};
 export function executeSummon(count:1|10,poolId='mythic-eclipse'):Promise<SummonResult>{
+  // Reject invalid commands before locking, recovering, drawing or writing.
+  if(count!==1&&count!==10)return Promise.resolve({success:false,characters:[],error:'召唤次数无效；未消耗资源。'});
+  if(!GACHA_POOLS.some(pool=>pool.id===poolId))return Promise.resolve({success:false,characters:[],error:'召唤卡池无效；未消耗资源。'});
   return withSummonSave<SummonResult>(()=>executeSummonLocked(count,poolId),
     {success:false,characters:[],error:'召唤存档暂不可用，或浏览器不支持安全事务；请检查存储。'},PENDING_DRAW);
 }
@@ -191,7 +194,8 @@ function executeSummonLocked(count:1|10,poolId:string):SummonResult{
   if(summonPairStatus({gacha:previousGacha,collection:previousCollection})!=='ok')
     return {success:false,characters:[],error:'召唤与收藏存档存在缺失冲突，已暂停结算以保护原始进度。'};
   const current=parsed;
-  const pool = GACHA_POOLS.find((p) => p.id === poolId) || GACHA_POOLS[0];
+  const pool = GACHA_POOLS.find((p) => p.id === poolId);
+  if(!pool)return {success:false,characters:[],error:'召唤卡池无效；未消耗资源。'};
 
   // Currency deduction: Prefer tickets first, then blood crystals
   const ticketsToUse = Math.min(current.tickets, count);
@@ -223,6 +227,9 @@ function executeSummonLocked(count:1|10,poolId:string):SummonResult{
       poolId,
       forceSR
     );
+    if(!character||!character.baseCardKey||character.id!==character.baseCardKey||
+      !CHARACTER_CARDS.some(card=>card.key===character.baseCardKey))
+      return {success:false,characters:[],error:'契约卡定义不可读取；未消耗资源。'};
     results.push(character);
     currentPity = nextPity;
     if (character.rarity === 'SSR-Mythic' || character.rarity === 'SSR-Legend' || character.rarity === 'SR') {
@@ -263,7 +270,8 @@ function executeSummonLocked(count:1|10,poolId:string):SummonResult{
   let shards=collection.shards;
   for(let i=0;i<results.length;i++){
     const character=results[i];
-    if(!character.baseCardKey)continue;
+    if(!character.baseCardKey||character.baseCardKey!==character.id)
+      return {success:false,characters:[],error:'契约卡定义不可读取；未消耗资源。'};
     const card=character.baseCardKey;
     const duplicate=draws.includes(card);
     draws.push(card);
@@ -278,7 +286,11 @@ function executeSummonLocked(count:1|10,poolId:string):SummonResult{
   // Journal both keys BEFORE modifying either one. A crash after only one
   // write is recoverable on the next read; a completed write is not rerolled.
   const nextCollection={...collection,draws,shards};
-  if(!validGachaState(nextState)||!validCharacterCollection(nextCollection))
+  // Validate only the new batch, never require historical keys to have equal counts.
+  if(results.length!==count||newRecords.length!==count||draws.length!==collection.draws.length+count||
+    results.some((card,index)=>card.id!==newRecords[index].characterId||card.baseCardKey!==draws[collection.draws.length+index])||
+    shards-collection.shards!==results.reduce((sum,card)=>sum+(card.awardedShards??0),0)||
+    !validGachaState(nextState)||!validCharacterCollection(nextCollection))
     return {success:false,characters:[],error:'召唤存档容量或数值超过有效范围；未消耗资源。'};
   const settled=commitSummonTransaction(
     {gacha:previousGacha,collection:previousCollection},

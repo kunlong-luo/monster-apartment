@@ -1,10 +1,10 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {GACHA_STATE_KEY,INITIAL_GACHA_STATE,claimProgressTickets,executeSummon,
-  readGachaState,rollSingleGacha,claimTrialTicket,validGachaState,gachaSaveStatus,selectGachaPool,claimTrialTicketResult,claimProgressTicketsResult,progressTicketEligibility,selectGachaPoolResult} from '../src/lib/summon/gacha-engine';
+  readGachaState,rollSingleGacha,GACHA_CHARACTERS,GACHA_POOLS,claimTrialTicket,validGachaState,gachaSaveStatus,selectGachaPool,claimTrialTicketResult,claimProgressTicketsResult,progressTicketEligibility,selectGachaPoolResult} from '../src/lib/summon/gacha-engine';
 import {decodeGachaSnapshot} from '../src/lib/summon/use-gacha';
 import {workshopStorage,collectionStorage,gachaStateStorage,characterLifeStorage,welcomeEnteredStorage,gothicMotionStorage} from '../src/lib/game/storage-service';
 import {COLLECTION_KEY,commitCollection} from '../src/lib/game/character-collection-store';
-import {characterPotentialTier,validCharacterCollection} from '../src/core/character-collection';
+import {CHARACTER_CARDS,characterPotentialTier,validCharacterCollection} from '../src/core/character-collection';
 import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
 import {newWorkshop,runShift} from '../engine/src/workshop-engine';
 import {advanceSafeAutoContractDay} from '../engine/src/workshop-production';
@@ -554,5 +554,93 @@ describe('I06 read-only access and historical domain isolation',()=>{
     expect(saved.get(GACHA_STATE_KEY)).toBe('{"version":999}');
     expect(saved.get(WORKSHOP_SAVE_KEY)).toBe(bad);
     expect(JSON.parse(saved.get(CHARACTER_LIFE_KEY)!).visited).toEqual(['yuesha','brook']);
+  });
+});
+
+describe('I08 settlement batch invariants',()=>{
+  it('rejects invalid runtime counts and themes without RNG, lock or writes',async()=>{
+    const before=JSON.stringify({...INITIAL_GACHA_STATE,tickets:10});
+    saved.set(GACHA_STATE_KEY,before);
+    for(const count of [0,2,-1,1.5,NaN,Infinity]){
+      expect(await executeSummon(count as 1|10)).toMatchObject({success:false,characters:[]});
+    }
+    expect(await executeSummon(1,'unknown-pool')).toMatchObject({success:false,characters:[]});
+    expect(Math.random).not.toHaveBeenCalled();
+    expect(lockNames).toEqual([]);
+    expect([...saved]).toEqual([[GACHA_STATE_KEY,before]]);
+  });
+  it('rejects a missing or mismatched collection mapping without partial settlement',async()=>{
+    const card=GACHA_CHARACTERS.find(c=>c.id==='brook-tide')!;
+    const original=card.baseCardKey;
+    try{
+      for(const mapping of [undefined,'fern-spring'] as const){
+        card.baseCardKey=mapping;
+        expect(await executeSummon(1)).toMatchObject({success:false,characters:[]});
+        expect(saved.size).toBe(0);
+      }
+    }finally{card.baseCardKey=original;}
+  });
+  it('keeps every theme on the same rates and records the selected theme',async()=>{
+    saved.set(GACHA_STATE_KEY,JSON.stringify({...INITIAL_GACHA_STATE,tickets:5}));
+    for(const pool of GACHA_POOLS){
+      const result=await executeSummon(1,pool.id);
+      expect(result.characters[0]).toMatchObject({id:'brook-tide',baseCardKey:'brook-tide'});
+      expect(readGachaState().history[0]).toMatchObject({poolId:pool.id,poolName:pool.name,characterId:'brook-tide'});
+    }
+    expect(JSON.parse(saved.get(COLLECTION_KEY)!)).toMatchObject({draws:Array(5).fill('brook-tide'),shards:9});
+  });
+  it('settles an ordered ten-pull with same-batch duplicates, SR guarantee and capped history without reconciling old saves',async()=>{
+    const record={id:'historic',timestamp:1,poolId:'mythic-eclipse',poolName:'legacy',characterId:'yuesha-vow',name:'月纱',title:'旧记录',rarity:'SSR-Legend',rarityZh:'SSR 传说'};
+    const old=Array.from({length:100},(_,i)=>({...record,id:'historic-'+i}));
+    saved.set(GACHA_STATE_KEY,JSON.stringify({...INITIAL_GACHA_STATE,tickets:2,crystals:1280,moonstones:7,totalSummons:105,history:old,ownedIds:['yuesha-vow']}));
+    const collection={version:1,draws:['yuesha-eclipse'],shards:4,inventory:[],equipped:{},legacy:'keep'};
+    saved.set(COLLECTION_KEY,JSON.stringify(collection));
+    const result=await executeSummon(10,'bond-echo');
+    expect(result.success).toBe(true);
+    const state=readGachaState();
+    const after=JSON.parse(saved.get(COLLECTION_KEY)!);
+    const keys=[...Array(9).fill('brook-tide'),'cinder-ember'];
+    expect(result.characters.map(c=>c.id)).toEqual(keys);
+    expect(result.characters.map(c=>c.firstAcquired)).toEqual([true,...Array(8).fill(false),true]);
+    expect(result.characters.map(c=>c.awardedShards)).toEqual([1,...Array(8).fill(2),1]);
+    expect(after).toEqual({...collection,draws:[...collection.draws,...keys],shards:22});
+    expect(state).toMatchObject({tickets:0,crystals:0,moonstones:7,totalSummons:115,pityCountdown:80,ownedIds:['yuesha-vow','brook-tide','cinder-ember']});
+    expect(state.history.slice(0,10).map(r=>r.characterId)).toEqual(keys);
+    expect(state.history.slice(10)).toEqual(old.slice(0,90));
+    expect(new Set(state.history.map(r=>r.id)).size).toBe(100);
+    expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
+  });
+  it('competing ten-pulls spend one available batch and award every card exactly once',async()=>{
+    saved.set(GACHA_STATE_KEY,JSON.stringify({...INITIAL_GACHA_STATE,tickets:10,pityCountdown:1}));
+    const results=await Promise.all([executeSummon(10),executeSummon(10)]);
+    expect(results.filter(r=>r.success)).toHaveLength(1);
+    const winner=results.find(r=>r.success)!;
+    expect(winner.characters).toHaveLength(10);
+    const state=readGachaState(),collection=JSON.parse(saved.get(COLLECTION_KEY)!);
+    expect(state).toMatchObject({tickets:0,totalSummons:10,pityCountdown:81});
+    expect(collection.draws).toEqual(winner.characters.map(c=>c.id));
+    expect(state.history.map(r=>r.characterId)).toEqual(collection.draws);
+    const seen=new Set<string>();
+    let shards=0;
+    for(const card of winner.characters){
+      const tier=CHARACTER_CARDS.find(c=>c.key===card.id)!.tier;
+      expect(card.firstAcquired).toBe(!seen.has(card.id));
+      shards+=1+(seen.has(card.id)?tier:0);
+      seen.add(card.id);
+    }
+    expect(collection.shards).toBe(shards);
+    expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
+  });
+  it('ten-pull second-write failure restores both original byte strings, without reward or reveal',async()=>{
+    const before=JSON.stringify({...INITIAL_GACHA_STATE,tickets:10});
+    const collection='{"version":1,"draws":[],"shards":0,"inventory":[],"equipped":{},"legacy":"keep"}';
+    saved.set(GACHA_STATE_KEY,before);
+    saved.set(COLLECTION_KEY,collection);
+    vi.spyOn(window.localStorage,'setItem').mockImplementation((key:string,val:string)=>{
+      if(key===GACHA_STATE_KEY)throw Error('quota exceeded at second write');
+      saved.set(key,val);
+    });
+    expect(await executeSummon(10)).toMatchObject({success:false,characters:[]});
+    expect([...saved]).toEqual([[GACHA_STATE_KEY,before],[COLLECTION_KEY,collection]]);
   });
 });

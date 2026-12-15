@@ -6,7 +6,11 @@
 
 状态：待办 / 候选（已提交但未验）/ 通过（有同 SHA 证据）/ 阻塞。一个任务或一个不可分割的缺陷簇完成后更新此表；先验收前置再继续，未通过不扩展。无需另建任务文档；涉及后续产品设计的具体数值在实施前验证，不提前伪造。
 
-**2026-12-14 当前权威状态（覆盖下方历史候选记录）：** U01–U16、I01–I04 原定范围均通过并关闭。I04 合并 9281a4b 的 Quality/Pages/Desktop/Gameplay full 均 success，收口文档 [619d6a9](https://github.com/kunlong-luo/monster-apartment/commit/619d6a9aefe00cf7f7aa6c483cecaae0b63eaa98) 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954109900)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954181561) 均 success。I04 临时分支 i04-resource-acceptance 仍待用户删除（无独有未合并变更）；不重开 I04。设计基线 [b2a4ab3](https://github.com/kunlong-luo/monster-apartment/commit/b2a4ab364afaf8dfe0f5d5f7b3430da22270b4c6) 同 SHA [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49042886345)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49042965196) 均 success；原定 I05 设计范围已通过并关闭。 I06 原定范围已通过并关闭（PR #68 合并 6d57caf，主线四项 CI 成功及线上七路由核验通过）。I07 原定范围已通过并关闭（PR #69 合并 5383144，候选及主线各四项 CI 成功、四张双端人工截图、线上七路由核验通过）。下一唯一待办 **I08 连接召唤结算与收藏（已启动定向审计，提交前验收环境阻塞）**。三条已合并临时分支待用户清理；I06 收口 235fd0d Quality/Pages 均 success，本轮文档 SHA 常规 Quality/Pages 另核；不重评商业发行。
+**2026-12-14 当前权威状态（覆盖下方历史候选记录）：** U01–U16、I01–I04 原定范围均通过并关闭。I04 合并 9281a4b 的 Quality/Pages/Desktop/Gameplay full 均 success，收口文档 [619d6a9](https://github.com/kunlong-luo/monster-apartment/commit/619d6a9aefe00cf7f7aa6c483cecaae0b63eaa98) 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954109900)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/48954181561) 均 success。I04 临时分支 i04-resource-acceptance 仍待用户删除（无独有未合并变更）；不重开 I04。设计基线 [b2a4ab3](https://github.com/kunlong-luo/monster-apartment/commit/b2a4ab364afaf8dfe0f5d5f7b3430da22270b4c6) 同 SHA [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49042886345)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49042965196) 均 success；原定 I05 设计范围已通过并关闭。 I06 原定范围已通过并关闭（PR #68 合并 6d57caf，主线四项 CI 成功及线上七路由核验通过）。I07 原定范围已通过并关闭（PR #69 合并 5383144，候选及主线各四项 CI 成功、四张双端人工截图、线上七路由核验通过）。下一唯一待办 **I08 连接召唤结算与收藏（首轮CI全绿但移动端结果奖励裁切，局部修复候选待复验）**。三条已合并临时分支待用户清理；I06 收口 235fd0d Quality/Pages 均 success，本轮文档 SHA 常规 Quality/Pages 另核；不重评商业发行。
+
+**I08 首轮正式 CI 与人工审查（2026-12-14，未满足发布门禁）：** 固定 [88483c5](https://github.com/kunlong-luo/monster-apartment/commit/88483c544dcb0406ce94f18671dfe047119c30c0)，[Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49422775483)、[Desktop](https://github.com/kunlong-luo/monster-apartment/actions/runs/49422775477)、[Gameplay full](https://github.com/kunlong-luo/monster-apartment/actions/runs/49422775534) 全部 success，63/63 文件、356/356 Vitest、46/46 召唤专项，294 项浏览器=291 passed/3 既有 skipped/0 failed/0 flaky（27.5m），I06/I07/I08 截图门禁通过。固定候选全树未截断，逐份扫描 app/src/engine/src 157/157 TS/TSX/JS、0 读取失败，未发现第二授卡入口（定向静态符号/键扫描，非任意动态引用证明）。实际下载 [同SHA归档 16826013068](https://github.com/kunlong-luo/monster-apartment/actions/runs/49422775534/artifacts/16826013068)，67 entries，逐张查看四张实图：1440×900 十连结果完整、10/10 与主卡首次收录及碎片可见，收藏4/5、23碎片；390×844 收藏3/5、18碎片，正常滚动，返回按钮可见；390×844 十连结果主卡右侧越界裁切、碎片奖励不可完整读取。PC/手机独立随机批次，不要求相同收藏数。I08-V01 为直接影响结算反馈的发布阻塞；自动测试此前只校验视觉隐藏的 thumbnail DOM 奖励及存档，未校验主卡实际边界。此轮仅在既有 summon-result.css 移动断点约束 overlay/result/focus 网格宽度和主卡尺寸、保留横向缩略图滚动；扩展既有双端十连测试选中首次/重复卡、校验真实主卡碎片文字和全量 bounding rect（卡、focus、viewport、奖励及碎片标签），切换展示不写档；截图选中重复卡。未改经济、事务、原画、布局其他场景或门禁。必须新SHA正式 CI 全绿及四张实际截图重审后才合并、发布；首轮全绿不替代修复候选。PR #70 仍 Draft，不关闭 I08、不启动 I09。
+
+**I08 首次授权候选实施（历史记录）：** 用户明确授权唯一临时分支 i08-summon-collection-acceptance 及 PR。现有引擎入口拒绝非法次数/主题，拒绝缺失或错配卡牌映射，校验新增批次长度、顺序和碎片增量，不回填历史差异。主召唤按钮同步两域有效状态，历史不可读明确展示非空状态；原事务恢复、概率、经济和装备/剧情不变。既有 Vitest 增加6项批次、非法命令、主题、保底、历史截断、并发及故障测试，既有 E2E 增加双端十连争锁/实际结果奖励/收藏/刷新及坏历史，保留原坏档原字节断言；新增四张双端结果与收藏截图归档门禁。尚未取得新SHA CI或人工阅图，未合并、未发布；全仓剩余符号审计与正式回归仍待完成。I09 不启动。
 
 **I08 启动审计及环境阻塞（2026-12-14）：** 固定 [3126723](https://github.com/kunlong-luo/monster-apartment/commit/3126723f93f14e21b8c4e7150561702ed1689969) 同 SHA [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49419230596)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49419377882) 均 success。三临时分支实查 ahead 0/behind 21、8、2，仍待用户清理。现行单/十连已共用 I06 锁及双键日志，真实结果/扣费/历史/收藏同批，首次1、重复1+tier，五主题同概率，月纱双卡独立同人；不得重做事务或据历史字段补发。定向源码审计发现运行时 count/poolId、可选 baseCardKey 跳过及不可用展示边界待验证；保留 I06 合法历史双键差异 fixture，不强制旧账等量。完整树157份运行文件未逐份审完，未复现正常玩家路径的重复扣费或虚假授卡。详细调用链、冻结验收及风险见[现行架构 I08](../CURRENT_ARCHITECTURE.md)。本地 git DNS 失败、无工作树/pnpm及固定依赖/双端验收环境；本轮仅更新两份既有 Markdown，不提交运行代码或新增测试、不创建分支/PR，不沿用 I07 授权；待可执行验证环境或用户明确授权 I08 一次性临时验收分支后继续。不降低同SHA CI/人工验收及发布门禁，不重评、不关闭 I08、不启动 I09。新文档 SHA Quality/Pages 另核。
 
@@ -81,7 +85,7 @@
 | U15 | 完整回归 | U14 | 同 SHA Quality、Desktop、Pixel、Gameplay full 全通过，0 flaky | 通过（33287e6 同 SHA 四项 CI，324/324 Vitest；275/278 browser，3 skipped、0 failed、0 flaky） |
 | U16 | 合并发布 | U15 | PR 合并，main 同 SHA Quality/Pages 与线上核验 | 通过（5146909 四项 CI；6369958 合并/Quality/Pages、线上七路由 HTTP 200 + 内容核验；仅 main） |
 
-### I · 人物与成长统一（I01–I07 已通过并关闭；下一唯一任务 I08，审计中/环境阻塞）
+### I · 人物与成长统一（I01–I07 已通过并关闭；下一唯一任务 I08，视觉阻塞修复候选待复验）
 
 | ID | 任务 | 前置 | 验收 |
 | --- | --- | --- | --- |
@@ -92,7 +96,7 @@
 | I05 | 设计共同事务与旧专项存档迁移（设计通过、已关闭） | I04 | 现行四域权威/旧键版本、共同锁、V1 双键日志状态机、缺失域/失败/重试/幂等/原档保留与旧客户端限制，I06 冻结验证矩阵；b2a4ab3 Quality/Pages 成功，仅设计通过，未实施迁移 |
 | I06 | 实现迁移验证与事务边界（通过、已关闭） | I05 | 93300df 三项候选 CI、8张异常双端截图人工复核；6d57caf 主线四项 CI、349 Vitest、287 E2E 通过/3既有跳过/0失败/0 flaky、线上七路由 HTTP 200；两旧分支待用户清理 |
 | I07 | 连接真实经营奖励与人物成长（已通过并关闭，PR #69 / 5383144） | I06 | 原累计资格、真实领取与人物章节接通，双端验收及正式发布通过 |
-| I08 | 连接召唤结算与收藏（唯一当前任务，审计中/环境阻塞） | I06 | 保留概率、保底、十连、扣费和重复卡奖励；按现行架构 I08 冻结验收，尚未提交运行候选 |
+| I08 | 连接召唤结算与收藏（唯一当前任务，I08-V01 移动结果裁切修复待复验） | I06 | 保留概率、保底、十连、扣费和重复卡奖励；按现行架构 I08 冻结验收，运行候选待同SHA正式验收 |
 | I09 | 连接装备打造与人物属性 | I07–08 | 真实材料扣除、装备归属和属性计算 |
 | I10 | 验证属性与生产或剧情的明确收益 | I09 | 显示值与实际效果一致、没有虚假属性 |
 | I11 | 合并人物/经济切片回归 | I10 | 同 SHA 回归、旧档及发布通过 |
