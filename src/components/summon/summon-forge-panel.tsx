@@ -2,17 +2,19 @@
 
 import {FORGE_RECIPES,type CollectionState} from '@/core/character-collection';
 import {CHARACTER_NAMES,type CharacterId} from '@/core/character-life';
-import {commitCollection,type CollectionStatus} from '@/lib/game/character-collection-store';
+import type {CollectionAction,CollectionStatus} from '@/lib/game/character-collection-store';
 
 /** Forge/equip UI uses one existing collection store and its guarded actions. */
 export function SummonForgePanel({
   collection,collectionStatus,ownedEquipmentCharacters,selectedEquipTarget,
-  onSelectEquipTarget,forgeNotice,onForgeNotice
+  onSelectEquipTarget,forgeNotice,actionState,onEquipmentAction
 }:{
   collection:CollectionState;collectionStatus:CollectionStatus;
   ownedEquipmentCharacters:CharacterId[];selectedEquipTarget:CharacterId|null;
-  onSelectEquipTarget:(id:CharacterId)=>void;forgeNotice:string;onForgeNotice:(text:string)=>void;
+  onSelectEquipTarget:(id:CharacterId)=>void;forgeNotice:string;
+  actionState:'idle'|'busy'|'pending';onEquipmentAction:(action:CollectionAction,success:string)=>Promise<void>;
 }){
+  const blocked=collectionStatus!=='ok'||actionState!=='idle';
   return (
               <div className="border-t border-[#7a543855] pt-3">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -21,7 +23,7 @@ export function SummonForgePanel({
                     装备人物
                     <select data-testid="collection-equip-target"
                       value={selectedEquipTarget??''}
-                      disabled={ownedEquipmentCharacters.length===0||collectionStatus!=='ok'}
+                      disabled={ownedEquipmentCharacters.length===0||blocked}
                       onChange={e=>onSelectEquipTarget(e.target.value as CharacterId)}
                       className="min-h-9 rounded border border-[#b58d62] bg-[#241222] px-3 text-[#ffe3bd]">
                       {ownedEquipmentCharacters.length===0&&<option value="">先获得人物契约</option>}
@@ -42,24 +44,22 @@ export function SummonForgePanel({
                       <div>
                         <strong className="block text-xs text-[#ffe5be]">{recipe.name}</strong>
                         <span className="text-[10px] text-[#cca583]">{recipe.description}</span>
+                        {collectionStatus==='ok'&&collection.inventory.includes(recipe.id)&&<span className="block text-[10px] text-[#e9ceaf]" data-testid={'collection-owner-'+recipe.id}>
+                          {Object.entries(collection.equipped).filter(([,slots])=>slots[recipe.slot]===recipe.id).map(([id])=>CHARACTER_NAMES[id as CharacterId]).join('')||'未穿戴'}
+                        </span>}
                       </div>
                       <div className="ml-2 flex shrink-0 flex-col gap-1.5">
                         <button type="button" data-testid={'collection-gear-' + recipe.id}
-                          disabled={collectionStatus!=='ok'||collection.inventory.includes(recipe.id)||collection.shards<recipe.cost}
-                          onClick={async()=>{
-                            const result=await commitCollection({type:'forge',id:recipe.id});
-                            onForgeNotice(result.status==='applied'?recipe.name+'已打造，可以选择人物穿戴。':result.status==='pending'?'打造结果暂未确认，请刷新核对碎片与装备，不要重复操作。':'打造未完成，请检查碎片或存档。');
-                          }}
+                          disabled={blocked||collection.inventory.includes(recipe.id)||collection.shards<recipe.cost}
+                          onClick={()=>void onEquipmentAction({type:'forge',id:recipe.id},recipe.name+'已打造，可以选择人物穿戴。')}
                           className="min-h-9 rounded border border-[#c49a62] bg-[#3f1f33] px-2 py-1 text-[11px] text-[#ffe2be] hover:bg-[#522542] disabled:cursor-not-allowed disabled:opacity-50">
                           {collection.inventory.includes(recipe.id)?'已打造':'打造 ('+recipe.cost+' 碎片)'}
                         </button>
                         {collection.inventory.includes(recipe.id)&&<button
                           type="button" data-testid={'collection-equip-'+recipe.id}
-                          disabled={!selectedEquipTarget||collectionStatus!=='ok'}
-                          onClick={async()=>{
-                            if(!selectedEquipTarget)return;
-                            const result=await commitCollection({type:'equip',character:selectedEquipTarget,id:recipe.id});
-                            onForgeNotice(result.status==='applied'?'装备已穿戴，人物属性已更新。':result.status==='pending'?'穿戴结果暂未确认，请刷新核对装备，不要重复操作。':'穿戴未完成，请检查是否已获得该人物的契约。');
+                          disabled={!selectedEquipTarget||blocked||collection.equipped[selectedEquipTarget]?.[recipe.slot]===recipe.id}
+                          onClick={()=>{
+                            if(selectedEquipTarget)void onEquipmentAction({type:'equip',character:selectedEquipTarget,id:recipe.id},'装备已穿戴，人物属性已更新。');
                           }}
                           className="min-h-9 rounded border border-[#d8ab78] bg-[#722844] px-2 py-1 text-[11px] text-[#ffe4c1] hover:brightness-110 disabled:opacity-50">
                           {selectedEquipTarget&&collection.equipped[selectedEquipTarget]?.[recipe.slot]===recipe.id?'已穿戴':'穿戴'}

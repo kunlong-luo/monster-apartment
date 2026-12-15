@@ -125,6 +125,14 @@ jobs:
               test -s "test-results/i08-${state}-${width}.png" || { echo "Missing I08 screenshot: ${state}-${width}"; exit 1; }
             done
           done
+      - name: Verify I09 equipment screenshots
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.suite == 'full' }}
+        run: |
+          for width in 1440 390; do
+            for state in forge attributes pending; do
+              test -s "test-results/i09-${state}-${width}.png" || { echo "Missing I09 screenshot: ${state}-${width}"; exit 1; }
+            done
+          done
       - name: Upload milestone screenshots
         if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'full') }}
         uses: actions/upload-artifact@v4
@@ -137,6 +145,7 @@ jobs:
             test-results/i06-*.png
             test-results/i07-*.png
             test-results/i08-*.png
+            test-results/i09-*.png
             test-results/gothic-lobby-desktop.png
             test-results/gothic-lobby-mobile.png
             test-results/gothic-apartment-desktop.png

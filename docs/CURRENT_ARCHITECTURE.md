@@ -133,7 +133,9 @@
 
 **收口与分支治理：** 2026-12-14 实查 main 5383144，开放 PR 0；i04-resource-acceptance ahead 0/behind 20、i06-transaction-acceptance ahead 0/behind 7、i07-delivery-growth-acceptance ahead 0/behind 1，均为 main 祖先，无独有未合并变更。现有接口未提供删除 ref，依执行手册由用户在 [Branches](https://github.com/kunlong-luo/monster-apartment/branches) 清理三条已合并临时分支；单列治理欠账，不虚称已删除，不改变全局设置或重开已验收任务。I07 原定代码、验收、发布、线上核查完成，关闭；下一唯一待办 I08（连接召唤结算与收藏），另会话开始，尚未实施。此次仅两份现有 Markdown 收口，新的纯文档 SHA 常规 Quality/Pages 另核，不重复已通过的完整玩法验收。
 
-## I09 · 装备打造与人物属性（2026-12-14，启动审计完成／实施阻塞）
+## I09 · 装备打造与人物属性（2026-12-14，授权候选待验）
+
+**授权候选增量（待正式验收）：** 本次独立授权 i09-equipment-attribute-acceptance 及 PR。复用现有收藏事务入口；收藏弹窗在途及 pending 防重复操作（关闭/再开保留，刷新核对，不是跨重启持久收据），显示实际装备归属；不可读档案明确基础值/未确认装备。既有测试增加真实召唤与打造交错、唯一归属转移、拒写原字节、双端真实十连后两标签同配方争锁、穿戴属性、确认异常防重、刷新及六张截图门禁。未改变配方、公式、存档、概率或经营、剧情；尚未执行新候选正式 CI 或人工阅图，待全矩阵与主线发布核验，不关闭 I09、不启动 I10。
 
 **固定基线与治理：** 实查 main [b6a62a5](https://github.com/kunlong-luo/monster-apartment/commit/b6a62a5411c3829ff0591649f38dcf60dd35d9fa)，I08 文档 SHA 的 [Quality](https://github.com/kunlong-luo/monster-apartment/actions/runs/49449451789)、[Pages](https://github.com/kunlong-luo/monster-apartment/actions/runs/49449591882) 均 success。开放 PR 0；i04-resource-acceptance / i06-transaction-acceptance / i07-delivery-growth-acceptance / i08-summon-collection-acceptance 相对 main ahead 均0、behind 分别26/13/7/2，均仍存在；当前接口无删除 ref，用户清理，不重开前置任务。固定 Git 树未截断，逐份读取 app/src/engine/src 157/157 TS/TSX/JS，0 失败；按装备、属性、碎片、事务、存档键及消费者符号定向静态扫描，未发现第二套装备写入入口或属性算法；非任意动态调用、旧外部 bundle 或全部历史档证明。
 

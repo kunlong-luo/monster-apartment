@@ -1,5 +1,7 @@
 import {expect,test} from '@playwright/test';
 import {INITIAL_GACHA_STATE} from '../src/lib/summon/gacha-engine';
+import {CHARACTER_CARDS,characterAbilities,type CollectionState} from '../src/core/character-collection';
+import {WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
 
 test('A05 character gallery displays five human contracts and opens the real summon scene',async({page})=>{
   test.setTimeout(90_000);
@@ -344,5 +346,121 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     await page.reload();
     await expect(page.getByTestId('collection-tickets')).toHaveText('2');
     await expect.poll(snapshot).toEqual({...committed,journal:null});
+  });
+}
+
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  test(`I09 real summon, competing forge and equipped attributes at ${viewport.width}px`,async({page,context})=>{
+    test.setTimeout(120_000);
+    const key='monster-apartment:character-collection:v1';
+    await page.setViewportSize(viewport);
+    await page.goto('/characters/#summon-screen');
+    await expect(page.getByTestId('gothic-summon-stage')).toBeVisible();
+    await page.evaluate(gacha=>{
+      localStorage.setItem('monster-apartment:gacha-v2',JSON.stringify(gacha));
+      localStorage.setItem('monster-apartment:gothic-motion-reduced','1');
+    },{...INITIAL_GACHA_STATE,tickets:10,pityCountdown:1});
+    await page.reload();
+    await page.getByTestId('collection-summon-ten').click();
+    await expect(page.getByTestId('collection-reveal-award')).toHaveCount(10,{timeout:30000});
+    await page.getByTestId('collection-reveal-view-collection').click();
+    const archive=page.getByRole('dialog',{name:'角色契约图鉴与装备锻造'});
+    const read=()=>page.evaluate(key=>localStorage.getItem(key),key);
+    const original=JSON.parse((await read())!) as CollectionState;
+    const gacha=await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'));
+    expect(original.draws).toHaveLength(10);
+    expect(original.shards).toBeGreaterThanOrEqual(10);
+    const peer=await context.newPage();
+    try{
+      await peer.setViewportSize(viewport);
+      await peer.goto('/characters/#summon-screen');
+      await peer.getByRole('button',{name:'查看已收录契约、首饰和装备'}).click();
+      const other=peer.getByRole('dialog',{name:'角色契约图鉴与装备锻造'});
+      for(const dialog of [archive,other])await expect(dialog.getByTestId('collection-shards')).toHaveText(String(original.shards));
+      await page.evaluate(lock=>new Promise<void>((ready,reject)=>{
+        void navigator.locks.request(lock,()=>new Promise<void>(release=>{
+          window.addEventListener('i09-release-forge-lock',()=>release(),{once:true});
+          ready();
+        })).catch(reject);
+      }),WORKSHOP_SAVE_LOCK);
+      try{
+        await Promise.all([archive,other].map(dialog=>dialog.getByTestId('collection-gear-moon-pendant').click()));
+        await expect.poll(()=>page.evaluate(async lock=>(await navigator.locks.query()).pending?.filter(x=>x.name===lock).length??0,WORKSHOP_SAVE_LOCK)).toBeGreaterThanOrEqual(2);
+        expect(JSON.parse((await read())!)).toEqual(original);
+      }finally{await page.evaluate(()=>window.dispatchEvent(new Event('i09-release-forge-lock')));}
+      for(const dialog of [archive,other]){
+        await expect(dialog.getByTestId('collection-shards')).toHaveText(String(original.shards-2));
+        await expect(dialog.getByTestId('collection-gear-moon-pendant')).toBeDisabled();
+      }
+      const card=CHARACTER_CARDS.find(c=>original.draws.includes(c.key))!;
+      await archive.getByTestId('collection-equip-target').selectOption(card.character);
+      await archive.getByTestId('collection-equip-moon-pendant').click();
+      await expect(archive.getByTestId('collection-forge-feedback')).toContainText('属性已更新');
+      const equipped=JSON.parse((await read())!) as CollectionState;
+      expect(equipped.inventory).toEqual(['moon-pendant']);
+      expect(equipped.equipped[card.character]?.jewelry).toBe('moon-pendant');
+      expect(equipped.shards).toBe(original.shards-2);
+      await expect(other.getByTestId('collection-owner-moon-pendant')).not.toHaveText('未穿戴');
+      await archive.getByTestId('collection-owner-moon-pendant').scrollIntoViewIfNeeded();
+      await page.screenshot({path:`test-results/i09-forge-${viewport.width}.png`,animations:'disabled'});
+      const expected=characterAbilities(card.character,equipped);
+      expect(expected.spirit).toBe(Math.min(100,characterAbilities(card.character,original).spirit+6));
+      await page.goto('/characters/');
+      await page.locator(`[data-card-key="${card.key}"]`).click();
+      const stat=page.locator('.cg-stat').filter({hasText:'灵能'});
+      await expect(stat).toHaveAttribute('aria-label','灵能 '+expected.spirit+' / 100');
+      await stat.scrollIntoViewIfNeeded();
+      await page.screenshot({path:`test-results/i09-attributes-${viewport.width}.png`,animations:'disabled'});
+      await page.getByRole('tab',{name:'详情'}).click();
+      await expect(page.getByTestId('life-equipped-'+card.character)).toContainText('月纹吊坠');
+      await page.reload();
+      expect(JSON.parse((await read())!)).toEqual(equipped);
+      expect(await page.evaluate(()=>localStorage.getItem('monster-apartment:gacha-v2'))).toBe(gacha);
+    }finally{await peer.close();}
+  });
+  test(`I09 denied write and uncertain confirmation stop equipment replay at ${viewport.width}px`,async({page})=>{
+    test.setTimeout(90000);
+    await page.setViewportSize(viewport);
+    await page.goto('/characters/#summon-screen');
+    const raw=JSON.stringify({version:1,draws:['brook-tide'],shards:6,inventory:[],equipped:{},legacy:'keep'});
+    const key='monster-apartment:character-collection:v1';
+    await page.evaluate(({key,raw,gacha})=>{
+      localStorage.setItem(key,raw);
+      localStorage.setItem('monster-apartment:gacha-v2',JSON.stringify(gacha));
+    },{key,raw,gacha:{...INITIAL_GACHA_STATE,totalSummons:1,ownedIds:['brook-tide']}});
+    await page.reload();
+    await page.getByRole('button',{name:'查看已收录契约、首饰和装备'}).click();
+    const dialog=page.getByRole('dialog',{name:'角色契约图鉴与装备锻造'});
+    await page.evaluate(key=>{
+      const write=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(k,v){if(k===key)throw Error('I09 write denied');return write.call(this,k,v);};
+    },key);
+    await dialog.getByTestId('collection-gear-moon-pendant').click();
+    await expect(dialog.getByTestId('collection-forge-feedback')).toContainText('未完成');
+    expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(raw);
+    await page.reload();
+    await page.getByRole('button',{name:'查看已收录契约、首饰和装备'}).click();
+    await page.evaluate(key=>{
+      const read=Storage.prototype.getItem,write=Storage.prototype.setItem;
+      let fail=false;
+      Storage.prototype.getItem=function(k){if(k===key&&fail){fail=false;throw Error('I09 confirmation lost');}return read.call(this,k);};
+      Storage.prototype.setItem=function(k,v){write.call(this,k,v);if(k===key)fail=true;};
+    },key);
+    await dialog.getByTestId('collection-gear-moon-pendant').click();
+    await expect(dialog.getByTestId('collection-forge-feedback')).toContainText('暂未确认');
+    await expect(dialog.getByTestId('collection-gear-swift-boots')).toBeDisabled();
+    await dialog.getByRole('button',{name:'返回契约大厅'}).click();
+    await page.getByRole('button',{name:'查看已收录契约、首饰和装备'}).click();
+    await expect(dialog.getByTestId('collection-gear-swift-boots')).toBeDisabled();
+    const committed=await page.evaluate(key=>localStorage.getItem(key),key);
+    expect(JSON.parse(committed!)).toMatchObject({shards:4,inventory:['moon-pendant'],legacy:'keep'});
+    await dialog.getByTestId('collection-forge-feedback').scrollIntoViewIfNeeded();
+    await page.screenshot({path:`test-results/i09-pending-${viewport.width}.png`,animations:'disabled'});
+    await page.reload();
+    await page.getByRole('button',{name:'查看已收录契约、首饰和装备'}).click();
+    await expect(dialog.getByTestId('collection-shards')).toHaveText('4');
+    await expect(dialog.getByTestId('collection-gear-moon-pendant')).toBeDisabled();
+    await expect(dialog.getByTestId('collection-gear-swift-boots')).toBeEnabled();
+    expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(committed);
   });
 }
