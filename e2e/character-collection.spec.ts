@@ -527,6 +527,8 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         await page.locator(`[data-card-key="${card}"]`).click();
         const spirit=actor==='brook'?87:73;
         await expect(page.locator('.cg-stat').filter({hasText:'灵能'})).toHaveAttribute('aria-label','灵能 '+spirit+' / 100');
+        const affinity=(actor==='brook'?83:72)+(actor===winner?4:0);
+        await expect(page.locator('.cg-stat').filter({hasText:'亲和'})).toHaveAttribute('aria-label','亲和 '+affinity+' / 100');
         await page.getByRole('tab',{name:'养成'}).click();
         await expect(page.getByTestId('cg-equipped-jewelry')).toContainText(actor===winner?'银辉指环':'可锻造');
       }
