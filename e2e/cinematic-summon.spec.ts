@@ -757,10 +757,12 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       expect(collection.draws).toEqual(gacha.history.map((r:{characterId:string})=>r.characterId));
       const seen=new Set<string>();
       let shards=0;
+      let duplicateIndex=-1;
       for(let i=0;i<10;i++){
         const id=collection.draws[i];
         const tier=CHARACTER_CARDS.find(c=>c.key===id)!.tier;
         const duplicate=seen.has(id),award=1+(duplicate?tier:0);
+        if(duplicate&&duplicateIndex<0)duplicateIndex=i;
         const displayed=winner.getByTestId('collection-reveal-award').nth(i);
         await expect(displayed).toContainText(duplicate?'重复契约':'首次收录');
         await expect(displayed).toContainText('+'+award);
@@ -768,6 +770,36 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       }
       expect(collection.shards).toBe(shards);
       expect(settled.journal).toBeNull();
+      // Thumbnail award nodes are intentionally visually hidden. Check the
+      // real feature card and its reward pixels inside the viewport as well.
+      expect(duplicateIndex).toBeGreaterThan(0);
+      for(const index of [0,duplicateIndex]){
+        await winner.getByTestId('summon-result-thumb').nth(index).click();
+        const feature=winner.getByTestId('collection-focus-card');
+        const award=feature.getByTestId('collection-focus-award');
+        const shardLabel=award.locator('.contract-card__shards');
+        const id=collection.draws[index];
+        const tier=CHARACTER_CARDS.find(c=>c.key===id)!.tier;
+        const amount=index===0?1:1+tier;
+        await expect(feature).toHaveAttribute('data-card-id',id);
+        await expect(award).toContainText(index===0?'首次收录':'重复契约');
+        await expect(shardLabel).toContainText('+'+amount+' 锻造碎片');
+        await expect(shardLabel).toBeVisible();
+        await expect.poll(async()=>{
+          return feature.evaluate(card=>{
+            const focus=card.closest('.summon-result__focus')!;
+            const bounds=focus.getBoundingClientRect();
+            const rect=card.getBoundingClientRect();
+            const reward=card.querySelector('.contract-card__award')!.getBoundingClientRect();
+            const label=card.querySelector('.contract-card__shards')!.getBoundingClientRect();
+            const inside=(a:DOMRect,b:{left:number;right:number;top:number;bottom:number})=>
+              a.width>0&&a.height>0&&a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1;
+            return inside(rect,bounds)&&inside(rect,{left:0,top:0,right:innerWidth,bottom:innerHeight})&&
+              inside(reward,rect)&&inside(label,reward);
+          });
+        },{message:'I08 feature card and full shard reward must fit inside the visible focus and viewport'}).toBe(true);
+      }
+      expect(await u10SummonRaw(winner)).toEqual(settled);
       await winner.screenshot({path:`test-results/i08-ten-result-${viewport.width}.png`,animations:'disabled'});
       await winner.getByTestId('collection-reveal-view-collection').click();
       const archive=winner.getByRole('dialog',{name:'角色契约图鉴与装备锻造'});

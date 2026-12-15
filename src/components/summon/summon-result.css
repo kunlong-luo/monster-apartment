@@ -198,14 +198,20 @@
   .summon-result__thumb{aspect-ratio:4/5}
 }
 @media(max-width:699px){
-  .summon-reveal-overlay{padding:6px}
-  .summon-result{grid-template-rows:auto minmax(0,1fr) auto auto;gap:5px}
+  /* I08: the scrollable filmstrip must not size the overlay's grid track.
+   * Bound the feature card by the viewport, not by its tall intrinsic ratio. */
+  .summon-reveal-overlay{padding:6px;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  .summon-result{width:100%;min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr) auto auto;gap:5px}
   .summon-result__heading{padding-top:6px}
   .summon-result__heading h2{font-size:18px;margin:3px 0}
   .summon-result__heading p{font-size:9px}
-  .summon-result__body{display:grid;grid-template-columns:minmax(0,1fr);gap:0;min-height:0}
+  .summon-result__body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:0;min-width:0;min-height:0}
   .summon-result__side{display:none}
-  .summon-result__focus{width:min(100%,360px);height:100%;justify-self:center}
+  .summon-result__focus{width:min(100%,360px);height:100%;justify-self:center;
+    grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  .summon-result__hero{width:100%;height:auto;max-height:100%;min-width:0;
+    grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
   .contract-card__head{top:12px;left:13px;right:13px}
   .contract-card__caption{padding:10px 14px}
   .contract-card__eyebrow,.contract-card__quote{font-size:9px}
@@ -214,7 +220,7 @@
   .contract-card__art-status{font-size:8px}
   .summon-result__filmstrip{grid-template-columns:none;grid-auto-flow:column;
     grid-auto-columns:clamp(56px,17vw,68px);justify-content:start;
-    gap:5px;width:100%;overflow-x:auto;scroll-snap-type:x proximity;
+    gap:5px;width:100%;min-width:0;max-width:100%;overflow-x:auto;scroll-snap-type:x proximity;
     padding:5px 3px;max-height:105px;scrollbar-width:thin}
   .summon-result__thumb{min-width:0;aspect-ratio:4/5;padding:1px;scroll-snap-align:center}
   .contract-card--thumbnail .contract-card__rarity{font-size:0;padding:1px}
