@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {Diamond,MoonStar,X} from 'lucide-react';
 import {ReliableImage as Image} from '@/components/game/reliable-image';
@@ -8,7 +8,7 @@ import {HEROINE_FACE_ART,getCardPortraitFallback,getCollectibleCardArt} from './
 import {CHARACTER_CARDS,type CollectionState,type CardKey} from '@/core/character-collection';
 import type {CharacterId} from '@/core/character-life';
 import {COVENANT_BEASTS} from '@/lib/summon/covenant-beasts';
-import type {CollectionStatus} from '@/lib/game/character-collection-store';
+import {commitCollection,type CollectionAction,type CollectionStatus} from '@/lib/game/character-collection-store';
 import {SummonForgePanel} from './summon-forge-panel';
 
 const ART_LORE:Record<CardKey,string>={
@@ -28,6 +28,29 @@ export function SummonCollectionArchive({open,collection,collectionStatus,onClos
 }){
   const [equipTarget,setEquipTarget]=useState<CharacterId>('yuesha');
   const [forgeNotice,setForgeNotice]=useState('');
+  const actionGate=useRef<'idle'|'busy'|'pending'>('idle');
+  const [actionState,setActionState]=useState<'idle'|'busy'|'pending'>('idle');
+  async function submitEquipment(action:CollectionAction,success:string){
+    if(actionGate.current!=='idle'||collectionStatus!=='ok')return;
+    actionGate.current='busy';
+    setActionState('busy');
+    setForgeNotice('正在确认装备事务…');
+    let pending=false;
+    try{
+      const result=await commitCollection(action);
+      pending=result.status==='pending';
+      setForgeNotice(result.status==='applied'?success:pending
+        ?'装备操作结果暂未确认，请刷新核对碎片与装备，不要重复操作。'
+        :result.status==='duplicate'?'装备状态未改变，请核对当前归属与碎片。'
+        :'装备操作未完成，请检查存档与操作条件。');
+    }catch{
+      pending=true;
+      setForgeNotice('装备操作结果暂未确认，请刷新核对碎片与装备，不要重复操作。');
+    }finally{
+      actionGate.current=pending?'pending':'idle';
+      setActionState(actionGate.current);
+    }
+  }
   const [selectedArtId,setSelectedArtId]=useState<string|null>(null);
   const artCard=selectedArtId?CHARACTER_CARDS.find(c=>c.key===selectedArtId):null;
   const artPreview=artCard?getCollectibleCardArt(artCard.key):null;
@@ -181,7 +204,7 @@ export function SummonCollectionArchive({open,collection,collectionStatus,onClos
 
               <SummonForgePanel collection={collection} collectionStatus={collectionStatus}
                 ownedEquipmentCharacters={ownedEquipmentCharacters} selectedEquipTarget={selectedEquipTarget}
-                onSelectEquipTarget={setEquipTarget} forgeNotice={forgeNotice} onForgeNotice={setForgeNotice}/>
+                onSelectEquipTarget={setEquipTarget} forgeNotice={forgeNotice} actionState={actionState} onEquipmentAction={submitEquipment}/>
             </div>}
 
             <div className="flex justify-end border-t border-[#c49a6244] pt-3">

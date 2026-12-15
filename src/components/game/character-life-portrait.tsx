@@ -20,6 +20,7 @@ export function CharacterLifePortrait({id,activity}:{id:CharacterId;activity?:st
         data-testid={'life-expand-'+id}>{expanded?'收起能力':'查看完整档案'}</button>
     </div>
     <p className="mt-2 text-xs leading-6 text-[#e4d0bd]">{actor.description}</p>
+    {status!=='ok'&&<p role="alert" className="mt-1 text-xs text-red-200">收藏存档暂不可读取；以下仅为基础属性，契约潜力与装备加成尚未确认。</p>}
     {potential>0&&<p className="mt-1 text-[11px] text-[#ffca9f]" data-testid={'life-potential-'+id}>
       契约品阶潜力：{potential} 阶 · 擅长能力 +{potential*2}
     </p>}
@@ -46,7 +47,7 @@ export function CharacterLifePortrait({id,activity}:{id:CharacterId;activity?:st
       </div>)}
       <p className="text-xs leading-5 text-[#cfb69e]">喜欢：{actor.likes}。心愿：{actor.goal}。</p>
       <p className="text-xs leading-5 text-[#cfb69e]">担忧：{actor.fear}。</p>
-      <p className="text-[10px] leading-5 text-[#b99e88]">数值包含已收录最高品阶的潜力加成，以及首饰与装备的实际属性加成；尚未接入工坊产能与训练。</p>
+      <p className="text-[10px] leading-5 text-[#b99e88]">{status==='ok'?'数值包含已收录最高品阶的潜力加成，以及首饰与装备的实际属性加成；尚未接入工坊产能与训练。':'仅显示人物基础属性，当前装备与潜力未确认。'}</p>
     </div>}
   </section>;
 }

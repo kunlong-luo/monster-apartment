@@ -150,7 +150,7 @@ export function CharacterGalleryScene({routeVisitor}:{routeVisitor?:WorkerCharac
           <h1>A05 人物立绘全集 <span>({collectedCount}/5)</span></h1>
           <p>五张契约卡 · 房间拜访无需抽卡</p>
           {status!=='ok'&&<p role="alert" className="cg-storage-error">
-            人物收藏存档暂不可读取，未修改原有数据。</p>}
+            人物收藏存档暂不可读取，未修改原有数据；仅显示基础属性，装备与潜力未确认。</p>}
         </header>
         <div className="cg-cards" data-testid="painted-worker-gallery">
           {cards.map((card,index)=>{
@@ -302,7 +302,7 @@ export function CharacterGalleryScene({routeVisitor}:{routeVisitor?:WorkerCharac
           </div>}
           {detailTab==='training'&&<div className="cg-detail__scroll">
             <p>已收录：{owned.has(selected.key)?'当前契约已获得':'此契约尚未获得'}</p>
-            <p>已穿戴装备：{installed.join('、')||'暂无'}</p>
+            <p>已穿戴装备：{status==='ok'?(installed.join('、')||'暂无'):'暂不可确认'}</p>
             <h3 className="cg-section-title">装备</h3>
             <div className="cg-equipment" aria-label="已装备首饰与防具">
               {([['equipment','装备'],['jewelry','首饰']] as const).map(([slot,label])=>{
@@ -311,11 +311,11 @@ export function CharacterGalleryScene({routeVisitor}:{routeVisitor?:WorkerCharac
                 return <button key={slot} type="button"
                   className={'cg-equipment__slot '+(recipe?'cg-equipment__slot--filled':'')}
                   onClick={()=>setArchiveOpen(true)}
-                  aria-label={label+'：'+(recipe?.name??'空位')+'，前往装备与锻造'}
+                  aria-label={label+'：'+(status==='ok'?(recipe?.name??'空位'):'暂不可确认')+'，前往装备与锻造'}
                   data-testid={'cg-equipped-'+slot}>
                   <span className="cg-equipment__icon"><SlotIcon size={24} strokeWidth={1.65}/></span>
                   <span className="cg-equipment__name"><strong>{label}</strong>
-                    <small>{recipe?.name??'可锻造'}</small>
+                    <small>{status==='ok'?(recipe?.name??'可锻造'):'暂不可确认'}</small>
                   </span>
                 </button>;
               })}
