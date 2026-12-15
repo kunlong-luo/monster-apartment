@@ -76,3 +76,18 @@ describe('character collection - contract summons, forging and safe saves',()=>{
     expect(characterAbilities('brook',mythic).spirit).toBe(85);
   });
 });
+
+describe('I09 original attribute formula boundaries',()=>{
+  it('caps gear and highest-contract bonuses at 100 and preserves all unrelated attributes and people',()=>{
+    const base:CollectionState={...newCharacterCollection(),draws:['cinder-ember','yuesha-vow','yuesha-eclipse'],shards:10};
+    const inventory=forgeEquipment(forgeEquipment(base,'warden-coat'),'moon-pendant');
+    const equipped=equipEquipment(equipEquipment(inventory,'cinder','warden-coat'),'yuesha','moon-pendant');
+    expect(characterAbilities('cinder',base).physique).toBe(95);
+    expect(characterAbilities('cinder',equipped)).toEqual({...characterAbilities('cinder',base),physique:100,endurance:94});
+    expect(characterAbilities('yuesha',equipped)).toEqual({...characterAbilities('yuesha',base),wisdom:100,spirit:79});
+    for(const id of ['brook','fern'] as const)expect(characterAbilities(id,equipped)).toEqual(characterAbilities(id,base));
+    expect(characterPotentialTier('yuesha',equipped)).toBe(5);
+    expect(equipped.shards).toBe(5);
+    expect(validCharacterCollection(equipped)).toBe(true);
+  });
+});

@@ -4,7 +4,7 @@ import {GACHA_STATE_KEY,INITIAL_GACHA_STATE,claimProgressTickets,executeSummon,
 import {decodeGachaSnapshot} from '../src/lib/summon/use-gacha';
 import {workshopStorage,collectionStorage,gachaStateStorage,characterLifeStorage,welcomeEnteredStorage,gothicMotionStorage} from '../src/lib/game/storage-service';
 import {COLLECTION_KEY,commitCollection} from '../src/lib/game/character-collection-store';
-import {CHARACTER_CARDS,characterPotentialTier,validCharacterCollection} from '../src/core/character-collection';
+import {CHARACTER_CARDS,characterPotentialTier,validCharacterCollection,characterAbilities,type GearId} from '../src/core/character-collection';
 import {WORKSHOP_SAVE_KEY,WORKSHOP_SAVE_LOCK} from '../engine/src/workshop-save-transaction';
 import {newWorkshop,runShift} from '../engine/src/workshop-engine';
 import {advanceSafeAutoContractDay} from '../engine/src/workshop-production';
@@ -688,5 +688,74 @@ describe('I09 equipment transactions',()=>{
     expect(saved.get(GACHA_STATE_KEY)).toBe(beforeGacha);
     write.mockRestore();
     expect(gacha).not.toBe(beforeGacha);
+  });
+});
+
+describe('I09 frozen equipment transaction matrix',()=>{
+  it('charges every existing recipe exactly once and preserves all non-collection domains and legacy fields',async()=>{
+    const draws=['brook-tide','fern-spring','cinder-ember','yuesha-vow','yuesha-eclipse'];
+    const gacha=JSON.stringify({...INITIAL_GACHA_STATE,totalSummons:5,ownedIds:draws});
+    saved.set(GACHA_STATE_KEY,gacha);
+    saved.set(COLLECTION_KEY,JSON.stringify({version:1,draws,shards:11,inventory:[],equipped:{},legacy:'keep'}));
+    setProgress(2,1);
+    const world=saved.get(WORKSHOP_SAVE_KEY),life=saved.get(CHARACTER_LIFE_KEY);
+    const recipes=[['moon-pendant',2],['silver-ring',3],['warden-coat',3],['swift-boots',2]] as const;
+    const inventory:GearId[]=[];
+    let shards=11;
+    for(const [id,cost] of recipes){
+      expect(await commitCollection({type:'forge',id})).toEqual({status:'applied'});
+      shards-=cost;inventory.push(id);
+      expect(JSON.parse(saved.get(COLLECTION_KEY)!)).toEqual({version:1,draws,shards,inventory,equipped:{},legacy:'keep'});
+      const raw=saved.get(COLLECTION_KEY);
+      expect(await commitCollection({type:'forge',id})).toEqual({status:'duplicate'});
+      expect(saved.get(COLLECTION_KEY)).toBe(raw);
+    }
+    const raw=saved.get(COLLECTION_KEY);
+    expect(await commitCollection({type:'forge',id:'invalid-recipe' as GearId})).toEqual({status:'duplicate'});
+    expect(await commitCollection({type:'equip',character:'brook',id:'invalid-recipe' as GearId})).toEqual({status:'duplicate'});
+    expect(saved.get(COLLECTION_KEY)).toBe(raw);
+    expect(saved.get(GACHA_STATE_KEY)).toBe(gacha);
+    expect(saved.get(WORKSHOP_SAVE_KEY)).toBe(world);
+    expect(saved.get(CHARACTER_LIFE_KEY)).toBe(life);
+    expect(saved.has(PENDING_SUMMON_KEY)).toBe(false);
+    expect(new Set(lockNames)).toEqual(new Set([WORKSHOP_SAVE_LOCK]));
+  });
+  it('serializes competing wear targets, preserves inventory and removes displaced bonuses',async()=>{
+    const draws=['brook-tide','yuesha-vow','yuesha-eclipse'];
+    const gacha=JSON.stringify({...INITIAL_GACHA_STATE,totalSummons:3,ownedIds:draws});
+    saved.set(GACHA_STATE_KEY,gacha);
+    const initial={version:1,draws,shards:4,inventory:['moon-pendant','silver-ring'],equipped:{},legacy:'keep'};
+    saved.set(COLLECTION_KEY,JSON.stringify(initial));
+    expect(await Promise.all([
+      commitCollection({type:'equip',character:'brook',id:'moon-pendant'}),
+      commitCollection({type:'equip',character:'yuesha',id:'moon-pendant'})
+    ])).toEqual([{status:'applied'},{status:'applied'}]);
+    const moved=JSON.parse(saved.get(COLLECTION_KEY)!);
+    expect(moved.equipped).toEqual({brook:{},yuesha:{jewelry:'moon-pendant'}});
+    expect(characterAbilities('brook',moved).spirit).toBe(87);
+    expect(characterAbilities('yuesha',moved).wisdom).toBe(100);
+    expect(characterAbilities('yuesha',moved).spirit).toBe(79);
+    const before=saved.get(COLLECTION_KEY);
+    expect(await commitCollection({type:'equip',character:'yuesha',id:'moon-pendant'})).toEqual({status:'duplicate'});
+    expect(saved.get(COLLECTION_KEY)).toBe(before);
+    expect(await commitCollection({type:'equip',character:'yuesha',id:'silver-ring'})).toEqual({status:'applied'});
+    const replaced=JSON.parse(saved.get(COLLECTION_KEY)!);
+    expect(replaced).toEqual({...initial,equipped:{brook:{},yuesha:{jewelry:'silver-ring'}}});
+    expect(characterAbilities('yuesha',replaced)).toMatchObject({wisdom:96,spirit:73,perception:83,affinity:76});
+    expect(characterPotentialTier('yuesha',replaced)).toBe(5);
+    expect(validCharacterCollection(replaced)).toBe(true);
+    expect(saved.get(GACHA_STATE_KEY)).toBe(gacha);
+    expect(new Set(lockNames)).toEqual(new Set([WORKSHOP_SAVE_LOCK]));
+  });
+  it('preserves corrupt and unknown-version collection bytes when forging or equipping',async()=>{
+    const gacha=JSON.stringify(INITIAL_GACHA_STATE);
+    saved.set(GACHA_STATE_KEY,gacha);
+    for(const raw of ['{bad-i09-original','{"version":999}']){
+      saved.set(COLLECTION_KEY,raw);
+      expect(await commitCollection({type:'forge',id:'moon-pendant'})).toEqual({status:'corrupt'});
+      expect(await commitCollection({type:'equip',character:'brook',id:'moon-pendant'})).toEqual({status:'corrupt'});
+      expect(saved.get(COLLECTION_KEY)).toBe(raw);
+      expect(saved.get(GACHA_STATE_KEY)).toBe(gacha);
+    }
   });
 });
