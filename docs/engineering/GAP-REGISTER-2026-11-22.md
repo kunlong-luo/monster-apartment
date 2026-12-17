@@ -1,5 +1,11 @@
 # 2026-11-22 缺口与风险台账（R12 / 迭代治理）
 
+**I09 定向复现候选：** 在现有 Gameplay 工作流增加仅授权修复 PR 生效的双端陈旧建造测试各五次（10 次，单 worker、零重试、trace=on），先归档独立诊断证据，再保留原全量回归及截图门禁。未改变测试断言、运行代码、超时或既有重试策略。定向结果及根因待正式 CI，不以重复通过替代根因定位；收口前移除临时诊断步骤。
+
+
+**I09 主线阻塞修复专项取证（2026-12-16）：** 已实际下载失败归档 16856696718，检查 error-context.md 与原尺寸 1440×900 test-failed-1.png。断言时 aria-pressed=false；后续失败截图显示水汽泵选定、待建造水汽泵、取消选定、91 星币。两时点状态不一致，尚不能确定是浏览器调度、生命周期恢复或其他竞态；未确认根因。用户已授权唯一临时分支 i09-main-flake-fix 与一次性 PR。先保留原断言、真实点击、存档及跨标签保护，进行定向复现和时序取证，再决定最小修复；禁止增加超时掩盖问题、盲目重跑或提前 I10。
+
+
 **2026-12-16 I09 最新权威状态：已合并部署，主线零 flaky 门禁未通过，禁止关闭或启动 I10。** 最终候选 [6077e9a](https://github.com/kunlong-luo/monster-apartment/commit/6077e9a6e2d1076ca9a9be5642b1a3974458be82) 三项 CI 成功，362/362 Vitest、299 browser passed/3 skipped/0 flaky，六张实际截图复审通过（[验收记录](https://github.com/kunlong-luo/monster-apartment/pull/71#issuecomment-7727067525)）。PR #71 保留祖先合并 [b745b70](https://github.com/kunlong-luo/monster-apartment/commit/b745b70acb9b8c089298baaed65f3012538dc2f4)，tree 与候选一致；主线 Quality 49487322995、Desktop 49487322890、Pages 49487463648 成功，362/362 Vitest、线上七路由 HTTP 200 与内容核查通过（[发布证据](https://github.com/kunlong-luo/monster-apartment/pull/71#issuecomment-7727964334)）。主线 [Gameplay 49487322838](https://github.com/kunlong-luo/monster-apartment/actions/runs/49487322838/job/152345136966) failure：302 项=298 passed/3 skipped/1 flaky，42.5m。既有 e2e/moonwork-next-workshop.spec.ts:1646 桌面 same-epoch empty plot rejects stale construction，在 pageshow 恢复后第二次 chooseBuild(page)（1685）断言 v2-build-well aria-pressed true 实为 false，5s 超时，重试通过。根因未确认，不归因于 I09，不降低门禁、不盲目重跑。下一步仅定位生命周期恢复与真实点击竞态，取得可复现证据并修复后独立全量验收；现有 PR 已关闭，新增验收 PR 需授权。五条已合并临时分支待用户清理。
 
 
