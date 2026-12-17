@@ -96,6 +96,17 @@ jobs:
       - name: Fast route/browser smoke
         if: ${{ inputs.suite == 'smoke' }}
         run: pnpm exec playwright test e2e/route-health.spec.ts e2e/gothic-desktop-hud.spec.ts e2e/gothic-desktop-scenes.spec.ts --workers=1 --retries=0
+      - name: I09 stale construction targeted repetition
+        if: ${{ github.head_ref == 'i09-main-flake-fix' }}
+        run: pnpm exec playwright test e2e/moonwork-next-workshop.spec.ts --grep 'same-epoch empty plot rejects stale construction' --workers=1 --retries=0 --repeat-each=5 --trace=on
+      - name: Upload I09 targeted diagnostic evidence
+        if: ${{ always() && github.head_ref == 'i09-main-flake-fix' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: i09-stale-construction-diagnostics
+          path: test-results/
+          if-no-files-found: error
+          retention-days: 14
       - name: Full gameplay/visual regression (milestone)
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.suite == 'full' }}
         # The milestone includes real foreground tabs and software WebGL.
